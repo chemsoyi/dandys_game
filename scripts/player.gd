@@ -68,7 +68,9 @@ var special := ""
 var special_cd := 0.0
 var special_cd_max := 20.0
 var specials_used := 0
-const STING_RANGE := 3.5
+var sting_ring: Node3D
+## Enemies must come this close (in metres) before Buzzby can sting them.
+const STING_RANGE := 2.5
 ## Gobble reaches the nearest enemy anywhere on the island.
 const EAT_RANGE := 1000.0
 # Map effects (set each frame by the world / zones).
@@ -139,6 +141,8 @@ func setup(d: Dictionary, w) -> void:
 	add_child(model)
 	_build_marker()
 	_build_jump_guide()
+	if special == "sting":
+		_build_sting_ring()
 
 
 # ---------------------------------------------------------------- main loop
@@ -358,6 +362,13 @@ func _fly(delta: float) -> void:
 ## Sting / eat: when ready, use it on the closest regular enemy in range. Bosses are immune.
 func _special(delta: float) -> void:
 	special_cd = maxf(special_cd - delta, 0.0)
+	if sting_ring:
+		# The ring shows the sting range, and only while the sting is ready.
+		sting_ring.visible = special_cd <= 0.0
+		if sting_ring.visible:
+			sting_ring.rotation.y += delta * 1.5
+			var g: float = world.ground_height_at(global_position)
+			sting_ring.global_position = Vector3(global_position.x, g + 0.06, global_position.z)
 	if special_cd > 0.0:
 		return
 	var reach := STING_RANGE if special == "sting" else EAT_RANGE
@@ -366,7 +377,11 @@ func _special(delta: float) -> void:
 	for e in world.get_enemies():
 		if not is_instance_valid(e) or e.dead or e.is_boss or e.emerge > 0.0:
 			continue
-		var d: float = e.global_position.distance_to(global_position)
+		var off: Vector3 = e.global_position - global_position
+		var d := Vector2(off.x, off.z).length()
+		# Sting range is measured across the ground (matching the ring), within flying height.
+		if special == "sting" and absf(off.y) > 4.0:
+			continue
 		if d < best_d:
 			best_d = d
 			best = e
@@ -568,6 +583,26 @@ func _animate(delta: float, moving: bool) -> void:
 # ---------------------------------------------------------------- visibility aids
 
 ## A gold ring at the feet and a bobbing arrow overhead, drawn on top of everything.
+## Buzzby: a dashed yellow ring on the ground marking how close enemies must be to get stung.
+func _build_sting_ring() -> void:
+	sting_ring = Node3D.new()
+	sting_ring.top_level = true  # stays on the ground even while Buzzby flies
+	add_child(sting_ring)
+	var mat := CharacterModel.overlay_mat(Color(1.0, 0.8, 0.15), 0.55)
+	var dash := BoxMesh.new()
+	dash.size = Vector3(0.08, 0.02, 0.32)
+	var n := 24
+	for i in n:
+		var a := TAU * i / n
+		var mi := MeshInstance3D.new()
+		mi.mesh = dash
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = Vector3(cos(a), 0.0, sin(a)) * STING_RANGE
+		mi.rotation.y = -a
+		sting_ring.add_child(mi)
+
+
 func _build_marker() -> void:
 	var tm := TorusMesh.new()
 	tm.inner_radius = 0.58

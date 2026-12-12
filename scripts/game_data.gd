@@ -56,7 +56,7 @@ const CHARACTERS := [
 		"color": Color(1.0, 0.7, 0.15), "max_hp": 90.0, "speed": 7.6, "jump": 10.5, "stomp": 22.0,
 		"weapon": "chain", "skill": "nectar", "abilities": ["fly", "sting"],
 		"skill_desc": "Nectar Sense: picks up crystals from much farther away and gains 25% more XP.
-Flight: hold Jump in mid-air to fly (up to 10 s).   Sting: every 20 s, stings a nearby enemy, defeating it at once (not bosses).",
+Flight: hold Jump in mid-air to fly (up to 10 s).   Sting: when an enemy comes inside the yellow ring, stings it, defeating it at once (recharges in 20 s; not bosses).",
 	},
 	{
 		"id": "sprig", "name": "Sprig", "role": "Skirmisher",
