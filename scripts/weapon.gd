@@ -81,7 +81,8 @@ func stats() -> Dictionary:
 			return {"cooldown": 0.6 if ev else 1.5 - 0.15 * lv, "count": 24 if ev else 8 + 2 * level,
 				"damage": 30.0 if ev else 9.0 + 4.0 * lv, "pierce": 3 if ev else 1}
 		"chain":
-			return {"cooldown": 0.45 if ev else 1.05 - 0.1 * lv, "count": 8 if ev else 2 + level,
+			# Slow-firing on purpose, so enemies get close enough for Buzzby's sting.
+			return {"cooldown": 1.1 if ev else 2.0 - 0.12 * lv, "count": 8 if ev else 2 + level,
 				"damage": 40.0 if ev else 12.0 + 5.0 * lv, "range": 6.5 if ev else 5.0}
 		"boomerang":
 			return {"cooldown": 0.6 if ev else 1.1 - 0.1 * lv, "count": 8 if ev else 2 + floori(lv / 2.0),
