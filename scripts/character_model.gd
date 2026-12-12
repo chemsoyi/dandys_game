@@ -7,7 +7,11 @@ extends RefCounted
 static func mat(color: Color, glow: float = 0.0, alpha: float = 1.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color(color.r, color.g, color.b, alpha)
-	m.roughness = 0.55
+	m.roughness = 0.5
+	# Rim light gives every rounded shape a bright edge, so models read as 3D.
+	m.rim_enabled = true
+	m.rim = 0.35
+	m.rim_tint = 0.4
 	if glow > 0.0:
 		m.emission_enabled = true
 		m.emission = color
@@ -130,39 +134,91 @@ static func build_hero(id: String) -> Node3D:
 			_glim(body)
 		"cobble":
 			_cobble(body)
+		"puffcap":
+			_puffcap(body)
+		"zephyr":
+			_zephyr(body)
+		"prickle":
+			_prickle(body)
+		"buzzby":
+			_buzzby(body)
+		"sprig":
+			_sprig(body)
+		"gourdon":
+			_gourdon(body)
 		_:
 			_lilypip(body)
 	return root
 
 
+## Thistle bud: a round green head of overlapping spiny bracts, crowned with a
+## shaggy purple brush of florets, on spiky leaves.
 static func _thistle(b: Node3D) -> void:
-	var purple := Color(0.6, 0.35, 0.85)
-	var light := Color(0.84, 0.64, 1.0)
-	var green := Color(0.32, 0.64, 0.3)
-	sphere(b, 0.15, green.darkened(0.15), Vector3(-0.2, 0.1, 0.05), Vector3(1.0, 0.7, 1.3))
-	sphere(b, 0.15, green.darkened(0.15), Vector3(0.2, 0.1, 0.05), Vector3(1.0, 0.7, 1.3))
-	sphere(b, 0.32, green, Vector3(0, 0.38, 0), Vector3(1.25, 0.75, 1.25))
-	for i in 6:
+	var purple := Color(0.62, 0.3, 0.85)
+	var pink := Color(0.85, 0.5, 1.0)
+	var green := Color(0.4, 0.62, 0.3)
+	var spine := Color(0.95, 0.95, 0.8)
+	# Spiny leaves at the base, with feet peeking out.
+	for side: float in [-1.0, 1.0]:
+		sphere(b, 0.13, green.darkened(0.2), Vector3(side * 0.18, 0.08, 0.1), Vector3(1.0, 0.6, 1.3))
+	for i in 5:
 		var piv := Node3D.new()
-		piv.position = Vector3(0, 0.4, 0)
-		piv.rotation.y = TAU * i / 6.0
+		piv.position = Vector3(0, 0.06, 0)
+		piv.rotation.y = TAU * i / 5.0 + 0.6
 		b.add_child(piv)
-		sphere(piv, 0.16, green.darkened(0.1), Vector3(0.34, 0.0, 0.0), Vector3(1.4, 0.35, 0.7))
-	sphere(b, 0.5, purple, Vector3(0, 0.88, 0))
-	for i in 12:
+		sphere(piv, 0.3, green.darkened(0.1), Vector3(0.36, 0.0, 0.0), Vector3(1.0, 0.1, 0.3))
+		for k in 3:
+			for side: float in [-1.0, 1.0]:
+				cone(piv, 0.03, 0.12, spine, Vector3(0.2 + k * 0.15, 0.02, side * 0.1), Vector3(side * 1.4, 0, 0))
+	# The bud: a green globe covered in rows of pointed bracts, each ending in a spine.
+	var c := Vector3(0, 0.62, 0)
+	var R := 0.42
+	sphere(b, R, green, c, Vector3(1.0, 1.05, 1.0))
+	var row := 0
+	for e: float in [-0.75, -0.35, 0.05, 0.45, 0.8]:
+		var n := 12 if absf(e) < 0.6 else 8
+		for i in n:
+			var a := TAU * (i + 0.5 * (row % 2)) / n
+			# Local +X maps to (cos a, 0, -sin a); keep the front clear for the face.
+			if -sin(a) > 0.55 and e > -0.5 and e < 0.6:
+				continue
+			var piv := Node3D.new()
+			piv.position = c
+			piv.rotation.y = a
+			b.add_child(piv)
+			var nrm := Vector2(cos(e), sin(e))
+			var dir := Vector2(-sin(e), cos(e)) + nrm * 0.6
+			dir = dir.normalized()
+			var tilt := -atan2(dir.x, dir.y)
+			var p := Vector3(nrm.x * R, nrm.y * R * 1.05, 0.0)
+			var col := green.lightened(0.08) if row % 2 == 0 else green.darkened(0.05)
+			cone(piv, 0.085, 0.22, col, p + Vector3(dir.x, dir.y, 0) * 0.06, Vector3(0, 0, tilt))
+			cone(piv, 0.016, 0.14, spine, p + Vector3(dir.x, dir.y, 0) * 0.22, Vector3(0, 0, tilt))
+		row += 1
+	# Shaggy purple brush of florets bursting from the top.
+	var top := c + Vector3(0, R * 0.95, 0)
+	sphere(b, 0.34, purple.darkened(0.1), top, Vector3(1.0, 0.45, 1.0))
+	var m := 44
+	for i in m:
+		var tilt := sqrt(float(i) / m) * 1.0
+		var a := i * 2.39996
 		var piv := Node3D.new()
-		piv.position = Vector3(0, 1.0, 0)
-		piv.rotation.y = TAU * i / 12.0
+		piv.position = top
+		piv.rotation.y = a
 		b.add_child(piv)
-		cone(piv, 0.07, 0.36, light, Vector3(0.42, 0.05 + 0.12 * (i % 2), 0.0), Vector3(0.0, 0.0, -0.9))
-	for i in 3:
-		cone(b, 0.06, 0.42, Color(1.0, 0.55, 0.8), Vector3((i - 1) * 0.12, 1.45, 0.0), Vector3(0.0, 0.0, -(i - 1) * 0.35))
-	sphere(b, 0.14, green, Vector3(-0.52, 0.62, 0.05), Vector3(0.6, 0.35, 1.1))
-	sphere(b, 0.14, green, Vector3(0.52, 0.62, 0.05), Vector3(0.6, 0.35, 1.1))
-	face(b, Vector3(0, 0.93, 0.43), 0.17, 0.12)
-	sphere(b, 0.06, Color(0.35, 0.1, 0.3), Vector3(0, 0.74, 0.47), Vector3(1.6, 0.6, 0.5))
-	sphere(b, 0.06, Color(1.0, 0.6, 0.78), Vector3(-0.3, 0.78, 0.4))
-	sphere(b, 0.06, Color(1.0, 0.6, 0.78), Vector3(0.3, 0.78, 0.4))
+		var len := 0.6 - tilt * 0.18
+		var d := Vector3(sin(tilt), cos(tilt), 0)
+		var col := pink if i % 3 == 0 else purple
+		cylinder(piv, 0.035, len, col, d * len * 0.5, Vector3(0, 0, -tilt))
+		sphere(piv, 0.05, pink.lightened(0.15), d * len, Vector3.ONE, 0.3)
+	# Leafy arms with spines.
+	for side: float in [-1.0, 1.0]:
+		sphere(b, 0.15, green, Vector3(side * 0.5, 0.55, 0.05), Vector3(0.6, 0.35, 1.1))
+		cone(b, 0.02, 0.12, spine, Vector3(side * 0.6, 0.6, 0.15), Vector3(0, 0, -side * 1.2))
+	face(b, c + Vector3(0, 0.05, R - 0.02), 0.15, 0.11)
+	sphere(b, 0.05, Color(0.2, 0.25, 0.1), c + Vector3(0, -0.13, R + 0.01), Vector3(1.6, 0.6, 0.5))
+	sphere(b, 0.055, Color(1.0, 0.6, 0.78), c + Vector3(-0.26, -0.07, R - 0.08))
+	sphere(b, 0.055, Color(1.0, 0.6, 0.78), c + Vector3(0.26, -0.07, R - 0.08))
 
 
 static func _glim(b: Node3D) -> void:
@@ -182,21 +238,45 @@ static func _glim(b: Node3D) -> void:
 	sphere(b, 0.05, Color(0.1, 0.05, 0.2), Vector3(0, 1.0, 0.46), Vector3(1.6, 0.6, 0.5))
 
 
+## A smooth, round river pebble with a soft blanket of moss draped over its top.
 static func _cobble(b: Node3D) -> void:
-	var stone := Color(0.6, 0.6, 0.64)
-	var moss := Color(0.4, 0.72, 0.32)
-	sphere(b, 0.2, stone.darkened(0.15), Vector3(-0.28, 0.14, 0.05), Vector3(1.1, 0.7, 1.3))
-	sphere(b, 0.2, stone.darkened(0.15), Vector3(0.28, 0.14, 0.05), Vector3(1.1, 0.7, 1.3))
-	sphere(b, 0.62, stone, Vector3(0, 0.72, 0), Vector3(1.12, 0.95, 1.0))
-	sphere(b, 0.5, moss, Vector3(0, 1.12, -0.05), Vector3(1.2, 0.42, 1.15))
-	cylinder(b, 0.02, 0.22, Color(0.3, 0.55, 0.25), Vector3(0.18, 1.38, 0.0))
-	sphere(b, 0.09, Color(1.0, 0.62, 0.78), Vector3(0.18, 1.5, 0.0), Vector3.ONE, 0.3)
-	sphere(b, 0.22, stone.darkened(0.08), Vector3(-0.74, 0.62, 0.05))
-	sphere(b, 0.22, stone.darkened(0.08), Vector3(0.74, 0.62, 0.05))
-	sphere(b, 0.08, stone.darkened(0.25), Vector3(0.38, 0.45, 0.47))
-	sphere(b, 0.06, stone.darkened(0.25), Vector3(-0.42, 0.95, 0.4))
-	face(b, Vector3(0, 0.84, 0.56), 0.21, 0.13)
-	sphere(b, 0.06, Color(0.2, 0.15, 0.2), Vector3(0, 0.62, 0.62), Vector3(2.0, 0.5, 0.5))
+	var stone := Color(0.62, 0.63, 0.66)
+	var moss := Color(0.38, 0.66, 0.26)
+	# Little pebble feet and hands.
+	for side: float in [-1.0, 1.0]:
+		sphere(b, 0.16, stone.darkened(0.18), Vector3(side * 0.3, 0.08, 0.12), Vector3(1.2, 0.6, 1.3))
+		sphere(b, 0.15, stone.darkened(0.08), Vector3(side * 0.8, 0.42, 0.08), Vector3(1.0, 0.8, 1.0))
+	# The pebble itself: wide, low and smooth.
+	var c := Vector3(0, 0.55, 0)
+	sphere(b, 0.62, stone, c, Vector3(1.25, 0.8, 1.05))
+	# Speckles and a pale band, like a real river stone.
+	for s in [Vector3(0.45, 0.42, 0.45), Vector3(-0.5, 0.35, 0.42), Vector3(0.62, 0.62, 0.2),
+			Vector3(-0.66, 0.55, 0.05), Vector3(0.3, 0.2, 0.52), Vector3(-0.2, 0.18, 0.56)]:
+		sphere(b, 0.045, stone.darkened(0.3), s, Vector3(1.0, 0.7, 0.5))
+	sphere(b, 0.63, stone.lightened(0.18), c + Vector3(0, -0.12, 0), Vector3(1.24, 0.06, 1.04))
+	# Moss: a thick cushion on top, with clumps spilling down the sides and back.
+	sphere(b, 0.56, moss, Vector3(0, 0.94, -0.04), Vector3(1.12, 0.36, 0.98))
+	sphere(b, 0.38, moss.lightened(0.1), Vector3(-0.12, 1.04, -0.05), Vector3(1.1, 0.4, 1.0))
+	for i in 9:
+		var a := TAU * i / 9.0 + 0.2
+		if sin(a) > 0.6:
+			continue  # keep the front clear for the face
+		var r := 0.16 + 0.04 * float(i % 3)
+		var col := moss.darkened(0.1) if i % 2 == 0 else moss.lightened(0.05)
+		sphere(b, r, col, Vector3(cos(a) * 0.62, 0.8 - 0.06 * float(i % 2), sin(a) * 0.5), Vector3(1.0, 0.65, 1.0))
+	# A few tufts, a clover sprout and a tiny flower growing out of the moss.
+	for t in [Vector3(0.3, 1.12, 0.1), Vector3(-0.35, 1.1, -0.2), Vector3(0.05, 1.15, -0.3)]:
+		sphere(b, 0.08, moss.lightened(0.2), t, Vector3(1.0, 0.8, 1.0))
+	cylinder(b, 0.02, 0.26, Color(0.3, 0.55, 0.22), Vector3(-0.2, 1.24, 0.05))
+	for side: float in [-1.0, 1.0]:
+		sphere(b, 0.08, Color(0.42, 0.75, 0.3), Vector3(-0.2 + side * 0.08, 1.38, 0.05), Vector3(1.0, 0.3, 0.8))
+	cylinder(b, 0.015, 0.18, Color(0.3, 0.55, 0.22), Vector3(0.28, 1.2, -0.08))
+	sphere(b, 0.07, Color(1.0, 0.95, 0.98), Vector3(0.28, 1.3, -0.08), Vector3(1.0, 0.5, 1.0), 0.2)
+	sphere(b, 0.03, Color(1.0, 0.85, 0.3), Vector3(0.28, 1.33, -0.08))
+	face(b, Vector3(0, 0.68, 0.58), 0.2, 0.12)
+	sphere(b, 0.05, Color(0.2, 0.18, 0.2), Vector3(0, 0.5, 0.64), Vector3(2.0, 0.5, 0.5))
+	sphere(b, 0.06, Color(0.95, 0.6, 0.65), Vector3(-0.33, 0.55, 0.55))
+	sphere(b, 0.06, Color(0.95, 0.6, 0.65), Vector3(0.33, 0.55, 0.55))
 
 
 static func _lilypip(b: Node3D) -> void:
@@ -217,45 +297,625 @@ static func _lilypip(b: Node3D) -> void:
 
 # ---------------------------------------------------------------- the Blight
 
+static func torus(parent: Node3D, radius: float, color: Color, pos: Vector3, glow: float = 1.0, alpha: float = 0.8) -> MeshInstance3D:
+	var m: Mesh = _mesh_cache.get("torus")
+	if m == null:
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.82
+		tm.outer_radius = 1.0
+		tm.rings = 40
+		tm.ring_segments = 6
+		m = _cached_mesh("torus", tm)
+	return _add(parent, m, color, pos, Vector3(radius, radius * 0.6, radius), Vector3.ZERO, glow, alpha)
+
+
+## Bright, unlit material drawn on top of everything (player marker, jump guide).
+static func overlay_mat(color: Color, alpha: float = 0.9) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(color.r, color.g, color.b, alpha)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.no_depth_test = true
+	m.render_priority = 10
+	return m
+
+
 static func build_enemy(kind: String, r: float) -> Node3D:
 	var parts := _new_root()
 	var root: Node3D = parts[0]
 	var b: Node3D = parts[1]
 	match kind:
 		"slime":
-			var c := Color(0.3, 0.24, 0.32)
-			sphere(b, r, c, Vector3(0, r * 0.8, 0), Vector3(1.0, 0.8, 1.0))
-			sphere(b, r * 0.25, Color(0.6, 0.85, 0.2), Vector3(r * 0.35, r * 1.2, r * 0.25), Vector3.ONE, 0.6)
-			sphere(b, r * 0.15, Color(0.6, 0.85, 0.2), Vector3(-r * 0.4, r * 0.9, r * 0.45), Vector3.ONE, 0.6)
-			face(b, Vector3(0, r * 1.05, r * 0.78), r * 0.32, r * 0.24, true)
+			_blightling(b, r)
 		"runner":
-			var c := Color(0.86, 0.33, 0.22)
-			sphere(b, r, c, Vector3(0, r, 0), Vector3(1.0, 0.9, 1.2))
-			for side: float in [-1.0, 1.0]:
-				cone(b, r * 0.22, r * 0.8, Color(0.3, 0.1, 0.1), Vector3(side * r * 0.4, r * 1.75, 0.0), Vector3(0.0, 0.0, -side * 0.4))
-				cylinder(b, r * 0.08, r * 0.6, Color(0.3, 0.1, 0.1), Vector3(side * r * 0.5, r * 0.2, r * 0.3))
-				cylinder(b, r * 0.08, r * 0.6, Color(0.3, 0.1, 0.1), Vector3(side * r * 0.5, r * 0.2, -r * 0.3))
-			face(b, Vector3(0, r * 1.1, r * 1.05), r * 0.35, r * 0.25, true)
+			_thorn_beetle(b, r)
+		"spitter":
+			_spore_spitter(b, r)
 		"brute":
-			var c := Color(0.32, 0.14, 0.38)
-			sphere(b, r, c, Vector3(0, r * 0.85, 0), Vector3(1.1, 0.85, 1.1), 0.1)
-			for i in 8:
-				var piv := Node3D.new()
-				piv.position = Vector3(0, r * 1.0, 0)
-				piv.rotation.y = TAU * i / 8.0
-				b.add_child(piv)
-				cone(piv, r * 0.15, r * 0.6, Color(0.6, 0.75, 0.3), Vector3(r * 0.85, 0.0, 0.0), Vector3(0.0, 0.0, -1.1))
-			face(b, Vector3(0, r * 0.95, r * 0.9), r * 0.3, r * 0.2, true)
+			_bramble_ogre(b, r)
+			torus(root, r * 1.5, Color(0.55, 1.0, 0.25), Vector3(0, 0.05, 0), 1.6, 0.75).name = "Aura"
+		"bomber":
+			_puffbomb(b, r)
+		"shielder":
+			_barkback(b, r)
+		"wisp":
+			_gloomwisp(b, r)
+		"splitter":
+			_gloop(b, r)
 		"boss":
-			cylinder(b, r * 0.55, r * 1.3, Color(0.92, 0.86, 0.74), Vector3(0, r * 0.65, 0))
-			sphere(b, r * 1.15, Color(0.72, 0.14, 0.22), Vector3(0, r * 1.45, 0), Vector3(1.0, 0.55, 1.0))
-			for i in 9:
-				var a := TAU * i / 9.0
-				var rr := r * (0.45 if i % 2 == 0 else 0.8)
-				sphere(b, r * 0.14, Color(1, 0.96, 0.9), Vector3(cos(a) * rr, r * 1.72, sin(a) * rr), Vector3(1.0, 0.4, 1.0))
-			for i in 5:
-				var a := TAU * i / 5.0
-				cone(b, r * 0.1, r * 0.4, Color(1.0, 0.8, 0.2), Vector3(cos(a) * r * 0.3, r * 2.1, sin(a) * r * 0.3), Vector3.ZERO, 0.8)
-			face(b, Vector3(0, r * 0.85, r * 0.52), r * 0.2, r * 0.15, true)
-			sphere(b, r * 0.1, Color(0.25, 0.05, 0.1), Vector3(0, r * 0.5, r * 0.55), Vector3(2.2, 0.8, 0.5))
+			_rot_king(b, r)
+			torus(root, r * 1.8, Color(1.0, 0.2, 0.3), Vector3(0, 0.06, 0), 2.0, 0.8).name = "Aura"
+			_add_spores(root, r)
+			_boss_tag(root, r, "boss", Color(1.0, 0.45, 0.45))
+		"golem":
+			_frost_golem(b, r)
+			torus(root, r * 1.8, Color(0.4, 0.85, 1.0), Vector3(0, 0.06, 0), 2.0, 0.8).name = "Aura"
+			_boss_tag(root, r, "golem", Color(0.6, 0.9, 1.0))
+		"beetle":
+			_magma_beetle(b, r)
+			torus(root, r * 1.8, Color(1.0, 0.55, 0.1), Vector3(0, 0.06, 0), 2.0, 0.8).name = "Aura"
+			_boss_tag(root, r, "beetle", Color(1.0, 0.65, 0.3))
 	return root
+
+
+static func _boss_tag(root: Node3D, r: float, kind: String, color: Color) -> void:
+	var tag := Label3D.new()
+	tag.text = GameData.BOSS_NAMES[kind]
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.no_depth_test = true
+	# Constant on-screen size, so the tag never fills the screen when the boss is close.
+	tag.fixed_size = true
+	tag.font_size = 40
+	tag.outline_size = 10
+	tag.pixel_size = 0.0012
+	tag.modulate = color
+	tag.position = Vector3(0, r * 2.7, 0)
+	root.add_child(tag)
+
+
+## Small blight slime: dark plum goo, glowing toxic drips, a wilted sprout and fangs.
+static func _blightling(b: Node3D, r: float) -> void:
+	var goo := Color(0.28, 0.2, 0.33)
+	var toxic := Color(0.6, 0.9, 0.2)
+	sphere(b, r, goo.darkened(0.2), Vector3(0, r * 0.18, 0), Vector3(1.25, 0.25, 1.25))
+	sphere(b, r, goo, Vector3(0, r * 0.75, 0), Vector3(1.0, 0.82, 1.0))
+	sphere(b, r * 0.18, toxic, Vector3(r * 0.75, r * 0.55, r * 0.3), Vector3(1.0, 1.6, 1.0), 1.2)
+	sphere(b, r * 0.14, toxic, Vector3(-r * 0.7, r * 0.45, r * 0.45), Vector3(1.0, 1.7, 1.0), 1.2)
+	sphere(b, r * 0.2, toxic, Vector3(r * 0.2, r * 1.3, -r * 0.3), Vector3.ONE, 1.0)
+	cylinder(b, r * 0.05, r * 0.4, Color(0.35, 0.25, 0.15), Vector3(0, r * 1.5, 0), Vector3(0, 0, 0.4))
+	sphere(b, r * 0.2, Color(0.4, 0.3, 0.15), Vector3(-r * 0.15, r * 1.72, 0), Vector3(1.4, 0.4, 0.8))
+	face(b, Vector3(0, r * 1.0, r * 0.78), r * 0.3, r * 0.22, true)
+	sphere(b, r * 0.2, Color(0.1, 0.03, 0.08), Vector3(0, r * 0.58, r * 0.84), Vector3(1.6, 0.6, 0.4))
+	for side: float in [-1.0, 1.0]:
+		cone(b, r * 0.06, r * 0.16, Color(1, 1, 0.95), Vector3(side * r * 0.14, r * 0.55, r * 0.9), Vector3(PI, 0, 0))
+
+
+## Fast thorn beetle: split red shell, mandibles, six legs.
+static func _thorn_beetle(b: Node3D, r: float) -> void:
+	var shell := Color(0.85, 0.25, 0.18)
+	var dark := Color(0.18, 0.08, 0.08)
+	for side: float in [-1.0, 1.0]:
+		sphere(b, r, shell, Vector3(side * r * 0.42, r * 0.85, -r * 0.1), Vector3(0.55, 0.7, 1.15))
+		cone(b, r * 0.1, r * 0.55, dark, Vector3(side * r * 0.25, r * 0.75, r * 1.2), Vector3(PI / 2.0, 0, -side * 0.5))
+		for k in 3:
+			var z := (k - 1) * r * 0.5
+			cylinder(b, r * 0.06, r * 0.75, dark, Vector3(side * r * 0.75, r * 0.35, z), Vector3(0, 0, side * 1.0))
+		sphere(b, r * 0.14, Color(1.0, 0.85, 0.3), Vector3(side * r * 0.42, r * 1.25, -r * 0.2), Vector3.ONE, 0.8)
+	box(b, Vector3(r * 0.08, r * 0.5, r * 2.0), dark, Vector3(0, r * 1.15, -r * 0.1))
+	sphere(b, r * 0.45, dark, Vector3(0, r * 0.75, r * 0.85))
+	face(b, Vector3(0, r * 0.85, r * 1.15), r * 0.2, r * 0.15, true)
+
+
+## Elite brute: bulky ogre with horns, thorny back, claws and glowing eyes.
+static func _bramble_ogre(b: Node3D, r: float) -> void:
+	var hide := Color(0.3, 0.13, 0.36)
+	var thorn := Color(0.55, 0.75, 0.25)
+	var bone := Color(0.95, 0.9, 0.78)
+	sphere(b, r, hide, Vector3(0, r * 0.9, 0), Vector3(1.15, 0.95, 1.05))
+	sphere(b, r * 0.65, hide.lightened(0.25), Vector3(0, r * 0.75, r * 0.45), Vector3(1.0, 0.9, 0.6))
+	for side: float in [-1.0, 1.0]:
+		cone(b, r * 0.2, r * 0.8, bone, Vector3(side * r * 0.55, r * 1.75, r * 0.1), Vector3(0.3, 0, -side * 0.7))
+		sphere(b, r * 0.32, hide.darkened(0.1), Vector3(side * r * 1.05, r * 0.6, r * 0.3))
+		for k in 3:
+			cone(b, r * 0.06, r * 0.25, bone, Vector3(side * r * 1.05 + (k - 1) * r * 0.12, r * 0.4, r * 0.6), Vector3(PI / 2.0, 0, 0))
+		sphere(b, r * 0.13, Color(1.0, 0.9, 0.2), Vector3(side * r * 0.3, r * 1.15, r * 0.78), Vector3(1.2, 0.8, 0.6), 2.5)
+		box(b, Vector3(r * 0.4, r * 0.1, r * 0.1), Color(0.1, 0.03, 0.1), Vector3(side * r * 0.3, r * 1.32, r * 0.8), Vector3(0, 0, side * 0.4))
+	for i in 7:
+		var piv := Node3D.new()
+		piv.position = Vector3(0, r * 1.2, -r * 0.3)
+		piv.rotation.y = PI * 0.65 + PI * 0.7 * i / 6.0
+		b.add_child(piv)
+		cone(piv, r * 0.13, r * 0.55, thorn, Vector3(r * 0.75, 0.0, 0.0), Vector3(0.0, 0.0, -1.0))
+	sphere(b, r * 0.22, Color(0.1, 0.03, 0.08), Vector3(0, r * 0.75, r * 0.95), Vector3(1.8, 0.5, 0.4))
+	for side: float in [-1.0, 1.0]:
+		cone(b, r * 0.07, r * 0.25, bone, Vector3(side * r * 0.25, r * 0.85, r * 1.0), Vector3.ZERO)
+
+
+## The boss: a giant crowned toadstool king with a cape, claws and burning eyes.
+static func _rot_king(b: Node3D, r: float) -> void:
+	var stem := Color(0.9, 0.84, 0.72)
+	var cap := Color(0.7, 0.1, 0.2)
+	var gold := Color(1.0, 0.78, 0.2)
+	var cape := Color(0.25, 0.08, 0.3)
+	sphere(b, r * 1.0, cape, Vector3(0, r * 0.9, -r * 0.35), Vector3(1.05, 1.0, 0.45))
+	cylinder(b, r * 0.58, r * 1.35, stem, Vector3(0, r * 0.68, 0))
+	sphere(b, r * 0.62, stem.darkened(0.1), Vector3(0, r * 0.12, 0), Vector3(1.2, 0.3, 1.2))
+	sphere(b, r * 1.25, cap, Vector3(0, r * 1.5, 0), Vector3(1.0, 0.55, 1.0))
+	sphere(b, r * 1.1, cap.darkened(0.35), Vector3(0, r * 1.33, 0), Vector3(1.05, 0.15, 1.05))
+	for i in 10:
+		var a := TAU * i / 10.0
+		var rr := r * (0.45 if i % 2 == 0 else 0.85)
+		sphere(b, r * 0.15, Color(1, 0.96, 0.88), Vector3(cos(a) * rr, r * 1.78 - (rr - r * 0.45) * 0.35, sin(a) * rr), Vector3(1.0, 0.35, 1.0))
+	cylinder(b, r * 0.4, r * 0.18, gold, Vector3(0, r * 2.15, 0), Vector3.ZERO, 0.6)
+	for i in 6:
+		var a := TAU * i / 6.0
+		cone(b, r * 0.09, r * 0.38, gold, Vector3(cos(a) * r * 0.37, r * 2.4, sin(a) * r * 0.37), Vector3.ZERO, 0.6)
+	sphere(b, r * 0.12, Color(0.3, 1.0, 0.9), Vector3(0, r * 2.2, r * 0.4), Vector3.ONE, 2.5)
+	for side: float in [-1.0, 1.0]:
+		sphere(b, r * 0.15, Color(1.0, 0.15, 0.1), Vector3(side * r * 0.22, r * 0.95, r * 0.55), Vector3(1.2, 0.7, 0.5), 3.0)
+		box(b, Vector3(r * 0.32, r * 0.07, r * 0.07), Color(0.15, 0.03, 0.05), Vector3(side * r * 0.22, r * 1.08, r * 0.58), Vector3(0, 0, side * 0.45))
+		cylinder(b, r * 0.12, r * 0.9, stem.darkened(0.15), Vector3(side * r * 0.8, r * 0.7, r * 0.2), Vector3(0.3, 0, side * 0.9))
+		for k in 3:
+			cone(b, r * 0.06, r * 0.3, Color(0.2, 0.08, 0.1), Vector3(side * r * 1.2, r * 0.35 + k * r * 0.08, r * 0.35 + (k - 1) * r * 0.1), Vector3(PI * 0.75, 0, 0))
+	sphere(b, r * 0.22, Color(0.12, 0.02, 0.05), Vector3(0, r * 0.62, r * 0.56), Vector3(1.8, 0.7, 0.4))
+	for i in 5:
+		cone(b, r * 0.05, r * 0.14, Color(1, 1, 0.95), Vector3((i - 2) * r * 0.1, r * 0.72, r * 0.62), Vector3(PI, 0, 0))
+
+
+## Glowing spores drifting up around the boss.
+static func _add_spores(root: Node3D, r: float) -> void:
+	var p := GPUParticles3D.new()
+	p.amount = 40
+	p.lifetime = 2.5
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = r * 1.3
+	pm.gravity = Vector3(0, 0.6, 0)
+	pm.initial_velocity_min = 0.1
+	pm.initial_velocity_max = 0.5
+	pm.scale_min = 0.6
+	pm.scale_max = 1.4
+	p.process_material = pm
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.07
+	mesh.height = 0.14
+	mesh.radial_segments = 6
+	mesh.rings = 3
+	mesh.material = mat(Color(0.75, 1.0, 0.35), 3.0)
+	p.draw_pass_1 = mesh
+	p.position = Vector3(0, r * 1.2, 0)
+	root.add_child(p)
+
+
+## Ranged plant: a squat bulb with a toxic mouth-cannon that lobs spore bombs.
+static func _spore_spitter(b: Node3D, r: float) -> void:
+	var skin := Color(0.2, 0.42, 0.25)
+	var toxic := Color(0.65, 0.95, 0.2)
+	for i in 5:
+		var piv := Node3D.new()
+		piv.rotation.y = TAU * i / 5.0
+		b.add_child(piv)
+		sphere(piv, r * 0.45, skin.darkened(0.2), Vector3(r * 0.75, r * 0.15, 0.0), Vector3(1.5, 0.3, 0.8))
+	sphere(b, r, skin, Vector3(0, r * 0.85, 0), Vector3(1.0, 0.95, 1.0))
+	sphere(b, r * 0.55, Color(0.55, 0.2, 0.6), Vector3(0, r * 1.55, -r * 0.1), Vector3(1.0, 0.6, 1.0))
+	for i in 4:
+		var a := TAU * i / 4.0 + 0.4
+		cone(b, r * 0.1, r * 0.4, toxic, Vector3(cos(a) * r * 0.3, r * 1.85, sin(a) * r * 0.3 - r * 0.1), Vector3.ZERO, 0.8)
+	cylinder(b, r * 0.3, r * 0.6, Color(0.5, 0.18, 0.55), Vector3(0, r * 0.9, r * 0.95), Vector3(PI / 2.0, 0, 0))
+	cylinder(b, r * 0.2, r * 0.62, toxic, Vector3(0, r * 0.9, r * 0.97), Vector3(PI / 2.0, 0, 0), 1.5)
+	face(b, Vector3(0, r * 1.3, r * 0.75), r * 0.32, r * 0.2, true)
+
+
+## Wooden chest with gold trim. Child "Lid" is the hinge pivot.
+static func build_chest() -> Node3D:
+	var root := Node3D.new()
+	var wood := Color(0.55, 0.32, 0.15)
+	var gold := Color(1.0, 0.8, 0.25)
+	box(root, Vector3(0.9, 0.5, 0.6), wood, Vector3(0, 0.25, 0))
+	box(root, Vector3(0.95, 0.08, 0.65), gold, Vector3(0, 0.08, 0), Vector3.ZERO, 0.4)
+	box(root, Vector3(0.1, 0.52, 0.66), gold, Vector3(-0.3, 0.26, 0), Vector3.ZERO, 0.4)
+	box(root, Vector3(0.1, 0.52, 0.66), gold, Vector3(0.3, 0.26, 0), Vector3.ZERO, 0.4)
+	var lid := Node3D.new()
+	lid.name = "Lid"
+	lid.position = Vector3(0, 0.5, -0.3)
+	root.add_child(lid)
+	box(lid, Vector3(0.92, 0.22, 0.62), wood.lightened(0.1), Vector3(0, 0.11, 0.3))
+	box(lid, Vector3(0.96, 0.06, 0.66), gold, Vector3(0, 0.22, 0.3), Vector3.ZERO, 0.4)
+	box(lid, Vector3(0.16, 0.18, 0.06), gold, Vector3(0, 0.02, 0.62), Vector3.ZERO, 0.8)
+	var glow := sphere(root, 0.6, Color(1.0, 0.85, 0.3), Vector3(0, 0.4, 0), Vector3(1.4, 0.8, 1.2), 1.2, 0.18)
+	glow.name = "Glow"
+	return root
+
+
+## A grassy stone pillar the guardian can climb onto. Visual only; the caller adds collision.
+static func build_pillar(parent: Node3D, r: float, h: float, rng: RandomNumberGenerator,
+		base_color: Color = Color(0.52, 0.5, 0.48), top_color: Color = Color(0.36, 0.62, 0.26)) -> void:
+	var stone := base_color.lerp(base_color.lightened(0.15), rng.randf())
+	cylinder(parent, r, h, stone, Vector3(0, h * 0.5, 0))
+	cylinder(parent, r * 1.12, 0.25, stone.darkened(0.15), Vector3(0, 0.12, 0))
+	cylinder(parent, r * 1.04, 0.14, top_color, Vector3(0, h + 0.02, 0))
+	for i in 5:
+		var a := rng.randf() * TAU
+		var d := rng.randf() * r * 0.7
+		cone(parent, 0.05, 0.3, Color(0.4, 0.7, 0.3), Vector3(cos(a) * d, h + 0.2, sin(a) * d))
+	for i in 3:
+		var a := rng.randf() * TAU
+		sphere(parent, rng.randf_range(0.2, 0.35), stone.darkened(0.1), Vector3(cos(a) * (r + 0.2), 0.12, sin(a) * (r + 0.2)), Vector3(1.3, 0.6, 1.0))
+	sphere(parent, r * 0.35, Color(0.32, 0.55, 0.25), Vector3(r * 0.6, h * 0.55, r * 0.6), Vector3(0.8, 1.6, 0.5))
+
+
+## Springy red toadstool. Returns the cap node so it can wobble when bounced on.
+static func build_bounce_mushroom(parent: Node3D) -> Node3D:
+	cylinder(parent, 0.35, 0.75, Color(0.95, 0.92, 0.85), Vector3(0, 0.37, 0))
+	var cap := Node3D.new()
+	cap.name = "Cap"
+	cap.position = Vector3(0, 0.8, 0)
+	parent.add_child(cap)
+	sphere(cap, 1.2, Color(0.95, 0.25, 0.3), Vector3(0, 0.05, 0), Vector3(1.0, 0.42, 1.0))
+	sphere(cap, 1.05, Color(0.98, 0.9, 0.8), Vector3(0, -0.05, 0), Vector3(1.0, 0.12, 1.0))
+	for i in 7:
+		var a := TAU * i / 7.0
+		var rr := 0.35 if i % 2 == 0 else 0.75
+		sphere(cap, 0.16, Color(1, 1, 1), Vector3(cos(a) * rr, 0.42 - rr * 0.18, sin(a) * rr), Vector3(1.0, 0.35, 1.0))
+	torus(parent, 1.35, Color(1.0, 0.6, 0.7), Vector3(0, 0.05, 0), 1.0, 0.5)
+	return cap
+
+
+# ---------------------------------------------------------------- new guardians
+
+## Upper half of a sphere, with its flat base at `pos` (for mushroom caps).
+static func dome(parent: Node3D, r: float, color: Color, pos: Vector3, scl: Vector3 = Vector3.ONE) -> MeshInstance3D:
+	var m: Mesh = _mesh_cache.get("dome")
+	if m == null:
+		var sm := SphereMesh.new()
+		sm.radius = 1.0
+		sm.height = 1.0
+		sm.is_hemisphere = true
+		sm.radial_segments = 24
+		sm.rings = 8
+		m = _cached_mesh("dome", sm)
+	var s := scl * r
+	var base := -m.get_aabb().position.y * s.y
+	return _add(parent, m, color, pos + Vector3(0, base, 0), s, Vector3.ZERO, 0.0, 1.0)
+
+
+## Sleepy toadstool: a red domed cap with white spots and gills, a white stem with a
+## frilly ring, and a bulb at the base, with drifting spores.
+static func _puffcap(b: Node3D) -> void:
+	var stem := Color(0.97, 0.94, 0.86)
+	var cap := Color(0.88, 0.16, 0.12)
+	var gills := Color(0.93, 0.86, 0.74)
+	# Bulb at the base (doubles as feet) and little stubby arms.
+	sphere(b, 0.36, stem.darkened(0.08), Vector3(0, 0.16, 0), Vector3(1.0, 0.5, 1.0))
+	for side: float in [-1.0, 1.0]:
+		sphere(b, 0.09, stem, Vector3(side * 0.36, 0.42, 0.05), Vector3(0.8, 1.3, 0.8))
+	# Stem, slightly wider at the bottom.
+	sphere(b, 0.3, stem, Vector3(0, 0.52, 0), Vector3(1.0, 1.5, 0.95))
+	# Frilly ring (skirt) just under the cap.
+	sphere(b, 0.36, stem.darkened(0.04), Vector3(0, 0.86, 0), Vector3(1.0, 0.16, 1.0))
+	for i in 12:
+		var a := TAU * i / 12.0
+		sphere(b, 0.07, stem.darkened(0.06), Vector3(cos(a) * 0.34, 0.8, sin(a) * 0.34), Vector3(1.0, 1.2, 1.0))
+	# Cap: a wide red dome over a pale gill disc.
+	var base := Vector3(0, 0.95, 0)
+	cylinder(b, 0.74, 0.05, gills, base + Vector3(0, -0.01, 0))
+	for i in 18:
+		var a := TAU * i / 18.0
+		box(b, Vector3(0.02, 0.03, 0.4), gills.darkened(0.15), base + Vector3(cos(a) * 0.48, -0.04, sin(a) * 0.48), Vector3(0, -a + PI / 2.0, 0))
+	dome(b, 1.0, cap, base, Vector3(0.78, 0.5, 0.78))
+	# White spots spread over the dome.
+	var spots := [[PI / 2.0, 0.0, 0.11]]
+	for i in 5:
+		spots.append([0.95, TAU * i / 5.0 + 0.3, 0.1])
+	for i in 8:
+		spots.append([0.38, TAU * i / 8.0, 0.085])
+	for sp in spots:
+		var e: float = sp[0]
+		var a: float = sp[1]
+		var d := Vector3(cos(e) * cos(a), sin(e), cos(e) * sin(a))
+		sphere(b, float(sp[2]), Color(1, 1, 1), base + Vector3(d.x * 0.77, d.y * 0.49, d.z * 0.77), Vector3(1.0, 0.55, 1.0))
+	face(b, Vector3(0, 0.56, 0.27), 0.12, 0.095)
+	# Sleepy half-closed lids.
+	for side: float in [-1.0, 1.0]:
+		sphere(b, 0.1, stem, Vector3(side * 0.12, 0.62, 0.28), Vector3(1.1, 0.6, 0.7))
+	sphere(b, 0.04, Color(0.4, 0.15, 0.2), Vector3(0, 0.42, 0.31), Vector3(1.5, 0.6, 0.5))
+	sphere(b, 0.05, Color(1.0, 0.6, 0.65), Vector3(-0.21, 0.47, 0.24))
+	sphere(b, 0.05, Color(1.0, 0.6, 0.65), Vector3(0.21, 0.47, 0.24))
+	for i in 3:
+		sphere(b, 0.05, Color(0.65, 1.0, 0.4), Vector3(-0.5 + i * 0.5, 1.6 + i * 0.12, -0.2), Vector3.ONE, 2.0)
+
+
+## Dandelion "clock": a white puffball of seed tufts on a green stem, with jagged leaves at the base.
+static func _zephyr(b: Node3D) -> void:
+	var leaf := Color(0.3, 0.6, 0.25)
+	var stem := Color(0.45, 0.68, 0.32)
+	var fluff := Color(0.97, 0.98, 1.0)
+	var head := Vector3(0, 1.0, 0)
+	# Rosette of jagged dandelion leaves.
+	for i in 5:
+		var piv := Node3D.new()
+		piv.position = Vector3(0, 0.06, 0)
+		piv.rotation.y = TAU * i / 5.0 + 0.3
+		b.add_child(piv)
+		sphere(piv, 0.3, leaf, Vector3(0.32, 0.0, 0.0), Vector3(1.0, 0.08, 0.28))
+		for k in 3:
+			sphere(piv, 0.08, leaf.lightened(0.05), Vector3(0.18 + k * 0.15, 0.0, 0.07), Vector3(1.0, 0.1, 0.5))
+			sphere(piv, 0.08, leaf.lightened(0.05), Vector3(0.18 + k * 0.15, 0.0, -0.07), Vector3(1.0, 0.1, 0.5))
+	# Stem and the green sepals curling down under the head.
+	cylinder(b, 0.08, 0.62, stem, Vector3(0, 0.4, 0))
+	for i in 6:
+		var piv := Node3D.new()
+		piv.position = Vector3(0, 0.68, 0)
+		piv.rotation.y = TAU * i / 6.0
+		b.add_child(piv)
+		cone(piv, 0.04, 0.22, stem.darkened(0.1), Vector3(0.1, -0.06, 0.0), Vector3(0, 0, -2.4))
+	sphere(b, 0.12, stem, Vector3(0, 0.72, 0))
+	# Puffball: a soft core with seed tufts spread evenly over a sphere (Fibonacci spiral),
+	# leaving the front clear for the face.
+	sphere(b, 0.36, Color(0.95, 0.94, 0.88), head)
+	var n := 52
+	for i in n:
+		var y := 1.0 - (i + 0.5) / float(n) * 2.0
+		var rr := sqrt(1.0 - y * y)
+		var phi := i * 2.39996
+		var dirv := Vector3(cos(phi) * rr, y, sin(phi) * rr)
+		if dirv.z > 0.72:
+			continue
+		sphere(b, 0.025, Color(0.85, 0.85, 0.8), head + dirv * 0.4)
+		sphere(b, 0.09, fluff, head + dirv * 0.5, Vector3(1.0, 1.0, 1.0), 0.25, 0.9)
+	# A couple of seeds drifting away on the wind.
+	for s in [Vector3(0.55, 1.65, -0.2), Vector3(-0.4, 1.8, -0.35)]:
+		cylinder(b, 0.012, 0.18, Color(0.85, 0.85, 0.8), s)
+		sphere(b, 0.07, fluff, s + Vector3(0, 0.12, 0), Vector3(1.0, 0.5, 1.0), 0.25, 0.9)
+	face(b, head + Vector3(0, 0.03, 0.34), 0.13, 0.1)
+	sphere(b, 0.04, Color(0.35, 0.25, 0.2), head + Vector3(0, -0.12, 0.36), Vector3(1.5, 0.6, 0.5))
+	sphere(b, 0.05, Color(1.0, 0.7, 0.75), head + Vector3(-0.22, -0.07, 0.29))
+	sphere(b, 0.05, Color(1.0, 0.7, 0.75), head + Vector3(0.22, -0.07, 0.29))
+
+
+## Saguaro cactus in a terracotta pot: a tall ribbed column with two bent-up arms,
+## clusters of white spines along the ribs and a pink flower on top.
+static func _prickle(b: Node3D) -> void:
+	var green := Color(0.3, 0.6, 0.3)
+	var rib := green.darkened(0.12)
+	var clay := Color(0.82, 0.45, 0.28)
+	var spine := Color(1.0, 0.98, 0.88)
+	# Terracotta pot with a rim and soil.
+	cylinder(b, 0.34, 0.36, clay, Vector3(0, 0.18, 0))
+	cylinder(b, 0.41, 0.12, clay.lightened(0.1), Vector3(0, 0.38, 0))
+	cylinder(b, 0.36, 0.02, Color(0.35, 0.22, 0.14), Vector3(0, 0.445, 0))
+	# The column: straight body with a rounded top and vertical ribs.
+	var base_y := 0.44
+	var body_h := 0.72
+	var r := 0.3
+	cylinder(b, r, body_h, green, Vector3(0, base_y + body_h * 0.5, 0))
+	sphere(b, r, green, Vector3(0, base_y + body_h, 0), Vector3(1.0, 0.85, 1.0))
+	for i in 8:
+		var a := TAU * (i + 0.5) / 8.0
+		var off := Vector3(cos(a), 0, sin(a)) * (r - 0.02)
+		cylinder(b, 0.055, body_h, rib, off + Vector3(0, base_y + body_h * 0.5, 0))
+		sphere(b, 0.055, rib, off * 0.8 + Vector3(0, base_y + body_h + 0.1, 0))
+		# Spine clusters (white areoles with little spines) along each rib, away from the face.
+		if sin(a) > 0.6:
+			continue
+		for y: float in [0.62, 0.86, 1.06]:
+			var p := off * 1.18 + Vector3(0, y, 0)
+			sphere(b, 0.028, spine, p)
+			var piv := Node3D.new()
+			piv.position = p
+			piv.rotation.y = -a
+			b.add_child(piv)
+			for t: float in [-0.5, 0.5]:
+				cone(piv, 0.012, 0.12, spine, Vector3(0.05, t * 0.08, 0), Vector3(0, 0, -PI / 2.0 + t))
+	# Two L-shaped arms that bend upward, at different heights.
+	for side: float in [-1.0, 1.0]:
+		var y := 0.72 if side < 0.0 else 0.86
+		var up := 0.3 if side < 0.0 else 0.24
+		cylinder(b, 0.11, 0.3, green, Vector3(side * 0.42, y, 0), Vector3(0, 0, side * PI / 2.0))
+		sphere(b, 0.11, green, Vector3(side * 0.57, y, 0))
+		cylinder(b, 0.11, up, green, Vector3(side * 0.57, y + up * 0.5, 0))
+		sphere(b, 0.11, green, Vector3(side * 0.57, y + up, 0), Vector3(1.0, 0.9, 1.0))
+		for t: float in [0.3, 0.75]:
+			cone(b, 0.012, 0.11, spine, Vector3(side * 0.69, y + up * t, 0), Vector3(0, 0, -side * PI / 2.0))
+		cone(b, 0.012, 0.11, spine, Vector3(side * 0.57, y + up + 0.14, 0))
+	# Pink flower on top.
+	var ft := Vector3(0, base_y + body_h + r * 0.85 + 0.02, 0)
+	for i in 6:
+		var a := TAU * i / 6.0
+		sphere(b, 0.08, Color(1.0, 0.5, 0.72), ft + Vector3(cos(a) * 0.09, 0.02, sin(a) * 0.09), Vector3(1.0, 0.5, 1.0), 0.2)
+	sphere(b, 0.05, Color(1.0, 0.9, 0.3), ft + Vector3(0, 0.05, 0))
+	face(b, Vector3(0, 0.88, r + 0.01), 0.12, 0.095)
+	sphere(b, 0.04, Color(0.2, 0.3, 0.12), Vector3(0, 0.72, r + 0.04), Vector3(1.6, 0.6, 0.5))
+	sphere(b, 0.05, Color(1.0, 0.6, 0.7), Vector3(-0.2, 0.76, r - 0.04))
+	sphere(b, 0.05, Color(1.0, 0.6, 0.7), Vector3(0.2, 0.76, r - 0.04))
+
+
+## Round, fuzzy bumblebee with stripes, see-through wings and a little stinger.
+static func _buzzby(b: Node3D) -> void:
+	var yellow := Color(1.0, 0.76, 0.18)
+	var black := Color(0.14, 0.11, 0.12)
+	var c := Vector3(0, 0.75, 0)
+	var r := 0.5
+	for side: float in [-1.0, 1.0]:
+		sphere(b, 0.1, black, Vector3(side * 0.18, 0.12, 0.08), Vector3(1.0, 0.7, 1.3))
+		cylinder(b, 0.03, 0.22, black, Vector3(side * 0.18, 0.25, 0.08))
+		sphere(b, 0.09, black, Vector3(side * 0.5, 0.62, 0.12))
+	sphere(b, r, yellow, c)
+	# Stripes: thin bands that follow the body's curve.
+	for d: float in [-0.12, -0.32]:
+		var band := sqrt(r * r - d * d) + 0.012
+		sphere(b, band, black, c + Vector3(0, d, 0), Vector3(1.0, 0.075 / band, 1.0))
+	# Fuzzy collar of soft tufts.
+	for i in 10:
+		var a := TAU * i / 10.0
+		sphere(b, 0.09, Color(1.0, 0.93, 0.7), c + Vector3(cos(a) * 0.4, 0.26, sin(a) * 0.4), Vector3.ONE, 0.1)
+	cone(b, 0.08, 0.26, black, c + Vector3(0, -0.15, -0.55), Vector3(-PI / 2.0, 0, 0))
+	for side: float in [-1.0, 1.0]:
+		var wing := sphere(b, 0.3, Color(0.85, 0.95, 1.0), c + Vector3(side * 0.32, 0.42, -0.25),
+			Vector3(0.18, 0.6, 1.0), 0.3, 0.45)
+		wing.name = "WingL" if side < 0.0 else "WingR"
+		cylinder(b, 0.02, 0.36, black, c + Vector3(side * 0.13, 0.62, 0.2), Vector3(0.3, 0.0, -side * 0.4))
+		sphere(b, 0.06, black, c + Vector3(side * 0.22, 0.79, 0.27))
+	face(b, c + Vector3(0, 0.12, 0.44), 0.15, 0.11)
+	sphere(b, 0.04, Color(0.35, 0.15, 0.1), c + Vector3(0, -0.03, 0.49), Vector3(1.5, 0.6, 0.5))
+	sphere(b, 0.06, Color(1.0, 0.55, 0.45), c + Vector3(-0.28, 0.0, 0.4))
+	sphere(b, 0.06, Color(1.0, 0.55, 0.45), c + Vector3(0.28, 0.0, 0.4))
+
+
+## A living maple leaf: the whole body is a five-lobed, toothed leaf with veins and a face,
+## standing on twig legs, with the leaf stalk trailing behind like a tail.
+static func _sprig(b: Node3D) -> void:
+	var leaf := Color(0.93, 0.33, 0.12)
+	var vein := Color(0.7, 0.18, 0.08)
+	var twig := Color(0.45, 0.3, 0.18)
+	var c := Vector3(0, 0.98, 0)
+	var depth := 0.09
+	# Twig legs and arms with little leaf-bud hands and feet.
+	for side: float in [-1.0, 1.0]:
+		cylinder(b, 0.035, 0.6, twig, Vector3(side * 0.13, 0.32, 0.0))
+		sphere(b, 0.08, twig.darkened(0.2), Vector3(side * 0.13, 0.04, 0.06), Vector3(1.0, 0.6, 1.4))
+		cylinder(b, 0.03, 0.34, twig, c + Vector3(side * 0.36, -0.22, 0.1), Vector3(0, 0, side * 1.0))
+		sphere(b, 0.06, Color(0.98, 0.6, 0.2), c + Vector3(side * 0.5, -0.32, 0.1))
+	# The leaf stalk (petiole) curving down and back.
+	cylinder(b, 0.03, 0.45, twig, c + Vector3(0, -0.45, -0.18), Vector3(-0.6, 0, 0))
+	# Palm of the leaf.
+	sphere(b, 0.34, leaf, c, Vector3(1.0, 0.95, depth / 0.34))
+	# Five lobes: a long top lobe, two upper side lobes and two short lower ones,
+	# each with a pointed tip, jagged teeth and a central vein.
+	var lobes := [[0.0, 0.66], [0.95, 0.58], [-0.95, 0.58], [1.95, 0.38], [-1.95, 0.38]]
+	for lb in lobes:
+		var piv := Node3D.new()
+		piv.position = c
+		piv.rotation.z = float(lb[0])
+		b.add_child(piv)
+		var len: float = lb[1]
+		sphere(piv, 1.0, leaf, Vector3(0, len * 0.5, 0), Vector3(0.18, len * 0.5, depth * 0.85))
+		cone(piv, 0.08, 0.2, leaf, Vector3(0, len + 0.06, 0), Vector3.ZERO)
+		for side: float in [-1.0, 1.0]:
+			for t: float in [0.45, 0.78]:
+				cone(piv, 0.055, 0.16, leaf, Vector3(side * 0.15, len * t, 0), Vector3(0, 0, -side * 0.95))
+		cylinder(piv, 0.013, len + 0.08, vein, Vector3(0, (len + 0.08) * 0.5, depth * 0.8))
+		# Side veins branching off.
+		for side: float in [-1.0, 1.0]:
+			cylinder(piv, 0.009, 0.16, vein, Vector3(side * 0.05, len * 0.6, depth * 0.78), Vector3(0, 0, -side * 0.8))
+	face(b, c + Vector3(0, 0.04, depth + 0.02), 0.13, 0.095)
+	sphere(b, 0.035, Color(0.35, 0.1, 0.05), c + Vector3(0, -0.12, depth + 0.03), Vector3(1.6, 0.6, 0.5))
+	sphere(b, 0.05, Color(1.0, 0.62, 0.5), c + Vector3(-0.21, -0.06, depth + 0.01), Vector3(1.0, 1.0, 0.4))
+	sphere(b, 0.05, Color(1.0, 0.62, 0.5), c + Vector3(0.21, -0.06, depth + 0.01), Vector3(1.0, 1.0, 0.4))
+
+
+## Grumpy ribbed pumpkin with a curly vine and a leaf on its stem.
+static func _gourdon(b: Node3D) -> void:
+	var orange := Color(0.95, 0.55, 0.15)
+	var green := Color(0.3, 0.55, 0.22)
+	for side: float in [-1.0, 1.0]:
+		sphere(b, 0.15, green.darkened(0.2), Vector3(side * 0.28, 0.08, 0.1), Vector3(1.2, 0.6, 1.3))
+		sphere(b, 0.13, green, Vector3(side * 0.74, 0.5, 0.05), Vector3(0.8, 1.0, 0.8))
+	var c := Vector3(0, 0.6, 0)
+	sphere(b, 0.45, orange.darkened(0.1), c, Vector3(1.0, 0.9, 1.0))
+	for i in 8:
+		var a := TAU * i / 8.0 + PI / 8.0
+		var col := orange if i % 2 == 0 else orange.lightened(0.08)
+		sphere(b, 0.38, col, c + Vector3(cos(a) * 0.27, 0.0, sin(a) * 0.27), Vector3(0.72, 1.0, 0.72))
+	cylinder(b, 0.08, 0.28, Color(0.42, 0.35, 0.18), c + Vector3(0, 0.45, 0), Vector3(0.0, 0.0, 0.25))
+	sphere(b, 0.22, green, c + Vector3(0.22, 0.47, -0.08), Vector3(1.0, 0.15, 0.7))
+	for i in 4:
+		sphere(b, 0.04, green.lightened(0.1), c + Vector3(-0.12 - i * 0.07, 0.42 + sin(i * 1.6) * 0.06, -0.1 + cos(i * 1.6) * 0.06))
+	face(b, c + Vector3(0, 0.1, 0.52), 0.17, 0.11, true)
+	box(b, Vector3(0.22, 0.04, 0.05), Color(0.35, 0.15, 0.05), c + Vector3(0, -0.13, 0.57))
+
+
+# ---------------------------------------------------------------- new enemies
+
+## Walking bomb with a sparking fuse. Child "Spark" glows when the fuse is lit.
+static func _puffbomb(b: Node3D, r: float) -> void:
+	var shell := Color(0.22, 0.16, 0.28)
+	for side: float in [-1.0, 1.0]:
+		sphere(b, r * 0.25, Color(0.15, 0.1, 0.15), Vector3(side * r * 0.4, r * 0.15, 0), Vector3(1.0, 0.6, 1.3))
+	sphere(b, r, shell, Vector3(0, r * 1.0, 0))
+	box(b, Vector3(r * 2.02, r * 0.22, r * 0.22), Color(0.85, 0.2, 0.15), Vector3(0, r * 1.0, 0), Vector3(0, 0.5, 0), 0.4)
+	cylinder(b, r * 0.12, r * 0.5, Color(0.55, 0.45, 0.35), Vector3(r * 0.15, r * 2.1, 0), Vector3(0, 0, -0.4))
+	var spark := sphere(b, r * 0.2, Color(1.0, 0.6, 0.1), Vector3(r * 0.3, r * 2.4, 0), Vector3.ONE, 3.0)
+	spark.name = "Spark"
+	face(b, Vector3(0, r * 1.1, r * 0.82), r * 0.3, r * 0.22, true)
+
+
+## Armoured turtle with a bark shell; weapons barely scratch it.
+static func _barkback(b: Node3D, r: float) -> void:
+	var bark := Color(0.42, 0.28, 0.16)
+	var skin := Color(0.5, 0.6, 0.35)
+	for i in 4:
+		var sx := -1.0 if i < 2 else 1.0
+		var sz := -1.0 if i % 2 == 0 else 1.0
+		cylinder(b, r * 0.18, r * 0.5, skin, Vector3(sx * r * 0.55, r * 0.2, sz * r * 0.5))
+	sphere(b, r, bark, Vector3(0, r * 0.65, 0), Vector3(1.15, 0.7, 1.2))
+	for i in 6:
+		var a := TAU * i / 6.0
+		sphere(b, r * 0.35, bark.darkened(0.25), Vector3(cos(a) * r * 0.55, r * 1.05, sin(a) * r * 0.55), Vector3(1.0, 0.35, 1.0))
+	sphere(b, r * 0.4, bark.darkened(0.3), Vector3(0, r * 1.2, 0), Vector3(1.0, 0.4, 1.0))
+	sphere(b, r * 0.3, Color(0.35, 0.6, 0.25), Vector3(r * 0.3, r * 1.3, -r * 0.2), Vector3(1.4, 0.4, 1.0))
+	sphere(b, r * 0.38, skin, Vector3(0, r * 0.6, r * 1.15))
+	face(b, Vector3(0, r * 0.72, r * 1.42), r * 0.17, r * 0.13, true)
+
+
+## Floating ghost flame. The model floats; the enemy script moves it up and down.
+static func _gloomwisp(b: Node3D, r: float) -> void:
+	var c := Color(0.45, 0.85, 0.9)
+	sphere(b, r, c, Vector3(0, 0, 0), Vector3(1.0, 0.9, 1.0), 1.2, 0.75)
+	cone(b, r * 0.7, r * 1.4, c.lightened(0.2), Vector3(0, r * 1.1, -r * 0.1), Vector3(-0.3, 0, 0), 1.5)
+	for i in 3:
+		sphere(b, r * (0.3 - i * 0.07), c, Vector3(0, -r * (0.7 + i * 0.35), -r * (0.3 + i * 0.3)), Vector3.ONE, 1.0, 0.6)
+	for side: float in [-1.0, 1.0]:
+		sphere(b, r * 0.2, Color(0.15, 0.05, 0.3), Vector3(side * r * 0.35, r * 0.15, r * 0.8), Vector3(1.0, 1.3, 0.5))
+		sphere(b, r * 0.08, Color(1.0, 1.0, 0.6), Vector3(side * r * 0.35, r * 0.2, r * 0.9), Vector3.ONE, 3.0)
+
+
+## Big translucent slime with little slimes visible inside - it splits when popped.
+static func _gloop(b: Node3D, r: float) -> void:
+	var c := Color(0.45, 0.7, 0.3)
+	sphere(b, r * 0.4, Color(0.28, 0.2, 0.33), Vector3(-r * 0.3, r * 0.6, 0), Vector3.ONE)
+	sphere(b, r * 0.35, Color(0.28, 0.2, 0.33), Vector3(r * 0.35, r * 0.75, -r * 0.1), Vector3.ONE)
+	sphere(b, r * 0.3, Color(0.28, 0.2, 0.33), Vector3(0, r * 1.05, -r * 0.3), Vector3.ONE)
+	sphere(b, r, c, Vector3(0, r * 0.8, 0), Vector3(1.05, 0.85, 1.05), 0.2, 0.55)
+	sphere(b, r * 0.2, c.lightened(0.5), Vector3(r * 0.4, r * 1.3, r * 0.3), Vector3.ONE, 0.5, 0.7)
+	face(b, Vector3(0, r * 1.0, r * 0.82), r * 0.28, r * 0.2, true)
+
+
+# ---------------------------------------------------------------- new bosses
+
+## Hulking ice golem: stacked boulders, glowing crystals and huge fists.
+static func _frost_golem(b: Node3D, r: float) -> void:
+	var rock := Color(0.55, 0.65, 0.78)
+	var ice := Color(0.55, 0.9, 1.0)
+	for side: float in [-1.0, 1.0]:
+		sphere(b, r * 0.35, rock.darkened(0.15), Vector3(side * r * 0.45, r * 0.25, 0), Vector3(1.0, 0.8, 1.1))
+		sphere(b, r * 0.4, rock.darkened(0.1), Vector3(side * r * 1.0, r * 1.0, r * 0.2))
+		sphere(b, r * 0.45, rock, Vector3(side * r * 1.15, r * 0.45, r * 0.45))
+	sphere(b, r * 0.9, rock, Vector3(0, r * 1.0, 0), Vector3(1.1, 0.9, 0.9))
+	sphere(b, r * 0.55, rock.lightened(0.1), Vector3(0, r * 1.8, r * 0.1))
+	sphere(b, r * 0.5, Color(0.95, 0.97, 1.0), Vector3(0, r * 2.1, 0), Vector3(1.2, 0.4, 1.1))
+	for i in 7:
+		var a := PI * 0.7 + PI * 0.6 * i / 6.0
+		cone(b, r * 0.15, r * 0.7, ice, Vector3(cos(a) * r * 0.6, r * 1.5, sin(a) * r * 0.5 - r * 0.2), Vector3(0.0, 0.0, -cos(a) * 0.6), 1.5)
+	for side: float in [-1.0, 1.0]:
+		sphere(b, r * 0.13, Color(0.4, 0.95, 1.0), Vector3(side * r * 0.2, r * 1.85, r * 0.55), Vector3(1.3, 0.7, 0.5), 3.0)
+	box(b, Vector3(r * 0.5, r * 0.08, r * 0.1), Color(0.1, 0.15, 0.3), Vector3(0, r * 1.62, r * 0.6))
+
+
+## Giant black beetle with glowing magma cracks and a battering-ram horn.
+static func _magma_beetle(b: Node3D, r: float) -> void:
+	var shell := Color(0.15, 0.1, 0.1)
+	var magma := Color(1.0, 0.45, 0.1)
+	for side: float in [-1.0, 1.0]:
+		for k in 3:
+			cylinder(b, r * 0.08, r * 1.0, shell, Vector3(side * r * 0.95, r * 0.35, (k - 1) * r * 0.6), Vector3(0, 0, side * 1.0))
+		sphere(b, r * 0.95, shell, Vector3(side * r * 0.42, r * 0.85, -r * 0.15), Vector3(0.55, 0.7, 1.2))
+	box(b, Vector3(r * 0.12, r * 0.5, r * 2.2), magma, Vector3(0, r * 1.25, -r * 0.15), Vector3.ZERO, 2.5)
+	for i in 4:
+		box(b, Vector3(r * 0.9, r * 0.07, r * 0.07), magma, Vector3(0, r * 1.15, -r * 0.8 + i * r * 0.45), Vector3(0, 0.3 * (i % 2 * 2 - 1), 0), 2.0)
+	sphere(b, r * 0.55, shell, Vector3(0, r * 0.85, r * 1.0))
+	cone(b, r * 0.25, r * 1.3, Color(0.3, 0.15, 0.1), Vector3(0, r * 1.3, r * 1.5), Vector3(1.0, 0, 0))
+	cone(b, r * 0.12, r * 0.4, magma, Vector3(0, r * 1.75, r * 2.0), Vector3(1.0, 0, 0), 2.0)
+	for side: float in [-1.0, 1.0]:
+		sphere(b, r * 0.12, Color(1.0, 0.8, 0.2), Vector3(side * r * 0.25, r * 1.0, r * 1.45), Vector3.ONE, 3.0)
+		cone(b, r * 0.08, r * 0.45, shell, Vector3(side * r * 0.3, r * 0.65, r * 1.55), Vector3(PI / 2.0, 0, -side * 0.5))

@@ -1,5 +1,11 @@
 extends CharacterBody3D
 ## A Blight creature. Chases the guardian, hurts on touch, and can be stomped from above.
+## Special kinds: spitter (lobs bombs), bomber (explodes), shielder (armoured), wisp (flies),
+## splitter (splits on death). Bosses: boss (Rot King), golem (Frost Golem), beetle (Magma Beetle).
+
+const ShotScript := preload("res://scripts/enemy_shot.gd")
+const ZoneScript := preload("res://scripts/zone.gd")
+const BOSSES := ["boss", "golem", "beetle"]
 
 var kind := "slime"
 var hp := 20.0
@@ -15,6 +21,8 @@ var dead := false
 var world
 var model: Node3D
 var body: Node3D
+var aura: Node3D
+var shape_node: CollisionShape3D
 var knock := Vector3.ZERO
 var pop := 0.0
 var anim_t := 0.0
@@ -22,65 +30,115 @@ var hit_times := {}
 var slam_timer := 4.0
 var telegraphed := false
 var summon_timer := 7.0
+var shoot_timer := 1.8
+var strafe := 1.0
+var emerge := 0.0
+var emerge_total := 0.7
+var burst_color := Color(0.45, 0.3, 0.5)
+var power := 1.0
+# bomber
+var fuse := -1.0
+# wisp
+var hover := 1.2
+# beetle charge
+var charge_state := ""
+var charge_timer := 4.0
+var charge_dir := Vector3.ZERO
+var fire_timer := 0.0
+var volley_timer := 5.0
 
 
-func setup(k: String, w, difficulty: float) -> void:
+func setup(k: String, w, difficulty: float, boss_power: float = 1.0) -> void:
 	kind = k
 	world = w
+	power = boss_power
 	anim_t = randf() * 10.0
+	strafe = 1.0 if randf() < 0.5 else -1.0
+	is_boss = k in BOSSES
 	match k:
 		"slime":
-			max_hp = 16.0 * difficulty
-			speed = 2.6
-			damage = 8.0
-			radius = 0.55
-			xp_value = 1
+			_stats(16.0, 2.6, 8.0, 0.55, 1, Color(0.5, 0.35, 0.55))
 		"runner":
-			max_hp = 9.0 * difficulty
-			speed = 5.2
-			damage = 7.0
-			radius = 0.4
-			xp_value = 1
+			_stats(9.0, 5.2, 7.0, 0.4, 1, Color(0.95, 0.35, 0.2))
+		"spitter":
+			_stats(24.0, 2.4, 6.0, 0.6, 3, Color(0.45, 0.8, 0.25))
 		"brute":
-			max_hp = 75.0 * difficulty
-			speed = 1.9
-			damage = 16.0
-			radius = 0.8
-			xp_value = 5
+			_stats(75.0, 1.9, 16.0, 0.8, 5, Color(0.55, 0.25, 0.6))
+		"bomber":
+			_stats(12.0, 4.2, 6.0, 0.45, 2, Color(1.0, 0.5, 0.15))
+		"shielder":
+			_stats(40.0, 1.8, 10.0, 0.65, 4, Color(0.5, 0.35, 0.2))
+		"wisp":
+			_stats(11.0, 3.4, 7.0, 0.4, 2, Color(0.5, 0.9, 0.95))
+		"splitter":
+			_stats(45.0, 2.0, 10.0, 0.85, 3, Color(0.5, 0.75, 0.3))
 		"boss":
-			max_hp = 3500.0
-			speed = 2.3
-			damage = 25.0
-			radius = 1.8
-			xp_value = 0
-			is_boss = true
-	if not is_boss:
+			_stats(3500.0, 2.3, 25.0, 1.9, 0, Color(0.9, 0.2, 0.3))
+		"golem":
+			_stats(3300.0, 1.8, 26.0, 1.9, 0, Color(0.6, 0.9, 1.0))
+		"beetle":
+			_stats(3000.0, 2.6, 24.0, 1.8, 0, Color(1.0, 0.5, 0.15))
+	if is_boss:
+		max_hp *= power * world.boss_hp_mult
+		speed *= 1.0 + (power - 1.0) * 0.3
+	else:
+		max_hp *= difficulty * world.enemy_hp_mult
 		speed *= minf(1.0 + (difficulty - 1.0) * 0.25, 1.6)
 		damage *= 1.0 + (difficulty - 1.0) * 0.3
+	damage *= world.enemy_dmg_mult
 	hp = max_hp
-	center_y = radius * 0.5 if is_boss else radius
+	if kind == "wisp":
+		center_y = hover
+	else:
+		center_y = radius * 0.5 if is_boss else radius
 	top_height = center_y + radius
 	add_to_group("enemies")
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	collision_layer = 2
-	collision_mask = 2
-	var cs := CollisionShape3D.new()
+	# Wisps float through pillars; everything else walks around them.
+	collision_mask = 2 if kind == "wisp" else (2 | 8)
+	shape_node = CollisionShape3D.new()
 	var sh := SphereShape3D.new()
 	sh.radius = radius
-	cs.shape = sh
-	cs.position.y = center_y
-	add_child(cs)
+	shape_node.shape = sh
+	shape_node.position.y = center_y
+	add_child(shape_node)
 	model = CharacterModel.build_enemy(k, radius)
 	body = model.get_node("Body")
+	aura = model.get_node_or_null("Aura")
 	add_child(model)
+	emerge_total = 1.6 if is_boss else 0.7
+	emerge = emerge_total
+	model.scale = Vector3.ONE * 0.05
+
+
+func _stats(h: float, s: float, d: float, r: float, xp: int, col: Color) -> void:
+	max_hp = h
+	speed = s
+	damage = d
+	radius = r
+	xp_value = xp
+	burst_color = col
 
 
 func center() -> Vector3:
-	return global_position + Vector3(0.0, minf(center_y, 1.2), 0.0)
+	return global_position + Vector3(0.0, minf(center_y, 1.6), 0.0)
 
 
 func _physics_process(delta: float) -> void:
 	if dead:
+		return
+	anim_t += delta
+	if aura:
+		aura.rotate_y(delta * 1.2)
+		var pulse := 1.0 + sin(anim_t * 4.0) * 0.08
+		aura.scale = Vector3(pulse, 1.0, pulse)
+	if emerge > 0.0:
+		emerge -= delta
+		var k := clampf(1.0 - emerge / emerge_total, 0.0, 1.0)
+		var s := k * k * (3.0 - 2.0 * k)
+		model.scale = Vector3.ONE * maxf(s, 0.05)
+		model.position.y = -0.4 * (1.0 - s)
 		return
 	var p = world.player
 	var to: Vector3 = p.global_position - global_position
@@ -89,61 +147,210 @@ func _physics_process(delta: float) -> void:
 	var dir := Vector3.ZERO
 	if dist > 0.01:
 		dir = to / dist
-	velocity = dir * speed + knock
+	var move := dir
+	var spd := speed
+	match kind:
+		"spitter":
+			if dist < 6.0:
+				move = -dir
+			elif dist < 9.5:
+				move = dir.cross(Vector3.UP) * strafe * 0.6
+		"wisp":
+			move = (dir + dir.cross(Vector3.UP) * sin(anim_t * 2.0) * 0.6).normalized()
+		"bomber":
+			if fuse >= 0.0:
+				spd = 0.0
+		"beetle":
+			if charge_state == "aim":
+				spd = 0.0
+			elif charge_state == "charge":
+				move = charge_dir
+				spd = 17.0
+	velocity = move * spd + knock
 	velocity.y = 0.0
 	knock = knock.lerp(Vector3.ZERO, minf(1.0, 8.0 * delta))
 	move_and_slide()
 	global_position.y = 0.0
-	if dir != Vector3.ZERO:
+	if charge_state == "charge":
+		model.rotation.y = atan2(charge_dir.x, charge_dir.z)
+	elif dir != Vector3.ZERO:
 		model.rotation.y = atan2(dir.x, dir.z)
 
-	# Touching the guardian hurts it, unless the guardian is above us (stomping).
-	var player_y: float = p.global_position.y
-	if dist < radius + 0.4 and player_y < global_position.y + top_height - 0.25:
-		p.hurt(damage)
+	if kind == "wisp":
+		_wisp_hover(delta, p)
 
-	anim_t += delta
+	# Touching the guardian hurts it, unless the guardian is above us (stomping) or a giant.
+	var player_y: float = p.global_position.y
+	var above := player_y >= global_position.y + top_height - 0.25
+	var below := kind == "wisp" and player_y + 1.3 < center_y - radius
+	if dist < radius + 0.4 and not above and not below and not p.giant:
+		var dmg := damage * (1.6 if charge_state == "charge" else 1.0)
+		p.hurt(dmg)
+		if p.thorns and can_hit("thorns", 0.5):
+			take_damage(12.0 + p.stomp_damage * 0.3)
+
 	var squish := sin(anim_t * (10.0 if kind == "runner" else 6.0)) * 0.08
 	pop = maxf(pop - delta * 5.0, 0.0)
 	var grow := pop * 0.3
+	if fuse >= 0.0:
+		grow += absf(sin(anim_t * 25.0)) * 0.25
 	body.scale = Vector3(1.0 - squish + grow, 1.0 + squish + grow, 1.0 - squish + grow)
 
-	if is_boss:
-		_boss_logic(delta, dist)
+	match kind:
+		"spitter":
+			_spitter_logic(delta, dist, p)
+		"bomber":
+			_bomber_logic(delta, dist)
+		"boss":
+			_slam_logic(delta, dist, 7.0, 4.5)
+			_summon_logic(delta, "slime", 4, 8.0)
+		"golem":
+			_slam_logic(delta, dist, 6.0, 5.0)
+			_golem_volley(delta, p)
+		"beetle":
+			_beetle_charge(delta, p)
+			_summon_logic(delta, "runner", 3, 9.0)
 
 
-func _boss_logic(delta: float, dist: float) -> void:
+# ---------------------------------------------------------------- special behaviour
+
+## Wisps rise to reach a guardian standing on a pillar.
+func _wisp_hover(delta: float, p) -> void:
+	var py: float = p.global_position.y
+	var target_h := maxf(1.1, py + 0.7) + sin(anim_t * 3.0) * 0.2
+	hover = lerpf(hover, target_h, minf(1.0, 2.0 * delta))
+	center_y = hover
+	top_height = center_y + radius
+	shape_node.position.y = center_y
+	body.position.y = center_y
+
+
+func _spitter_logic(delta: float, dist: float, p) -> void:
+	shoot_timer -= delta
+	if shoot_timer > 0.0 or dist > 15.0:
+		return
+	shoot_timer = randf_range(2.6, 3.4)
+	var target: Vector3 = p.global_position + Vector3(p.velocity.x, 0.0, p.velocity.z) * 0.6
+	target.y = world.ground_height_at(target)
+	var shot := ShotScript.new()
+	world.add_child(shot)
+	shot.launch(world, global_position + Vector3(0.0, radius * 1.2, 0.0), target, 1.15, damage * 1.5)
+	pop = 1.0
+	Sfx.play("spit", -6.0, 0.1)
+
+
+## Runs up, lights its fuse (warning circle) and explodes - hurting the guardian and other Blight.
+func _bomber_logic(delta: float, dist: float) -> void:
+	if fuse < 0.0:
+		if dist < 2.2:
+			fuse = 0.9
+			world.warn_area(self, 2.5, 0.9)
+			Sfx.play("warn", -6.0, 0.1, 1.4)
+		return
+	fuse -= delta
+	if fuse <= 0.0:
+		world.explosion(global_position, 2.5, damage * 3.0, 45.0, self)
+		dead = true
+		remove_from_group("enemies")
+		world.on_enemy_killed(self)
+		queue_free()
+
+
+func _slam_logic(delta: float, dist: float, slam_radius: float, interval: float) -> void:
 	slam_timer -= delta
 	if slam_timer <= 0.9 and not telegraphed:
 		telegraphed = true
-		world.warn_area(self, 7.0, 0.9)
+		world.warn_area(self, slam_radius, 0.9)
+		Sfx.play("warn", -4.0, 0.0)
 	if slam_timer <= 0.0:
-		slam_timer = 4.5
+		slam_timer = interval / (1.0 + (power - 1.0) * 0.5)
 		telegraphed = false
-		world.ring_effect(global_position, 7.0, Color(0.85, 0.2, 0.3), 0.5)
+		world.ring_effect(global_position, slam_radius, burst_color, 0.5)
+		world.burst(global_position, Color(0.6, 0.45, 0.3) if kind == "boss" else Color(0.8, 0.95, 1.0), 24, 7.0)
 		world.shake(0.45)
+		Sfx.play("slam", 0.0, 0.03)
 		var p = world.player
-		if dist < 7.0 and p.is_on_floor():
+		if dist < slam_radius and p.is_on_floor():
 			p.hurt(damage)
+
+
+func _summon_logic(delta: float, minion: String, count: int, interval: float) -> void:
 	summon_timer -= delta
 	if summon_timer <= 0.0:
-		summon_timer = 8.0
-		for i in 4:
-			var a := TAU * i / 4.0
-			world.spawn_enemy("slime", global_position + Vector3(cos(a), 0.0, sin(a)) * 3.0)
+		summon_timer = interval
+		for i in count:
+			var a := TAU * i / float(count)
+			world.spawn_enemy(minion, global_position + Vector3(cos(a), 0.0, sin(a)) * 3.0)
 
 
-func take_damage(amount: float, stomp: bool = false) -> void:
+## The Frost Golem hurls a volley of ice boulders at and around the guardian.
+func _golem_volley(delta: float, p) -> void:
+	volley_timer -= delta
+	if volley_timer > 0.0:
+		return
+	volley_timer = 6.0 / (1.0 + (power - 1.0) * 0.5)
+	var center_t: Vector3 = p.global_position
+	for i in 3:
+		var off := Vector3.ZERO if i == 0 else Vector3(randf_range(-3.0, 3.0), 0.0, randf_range(-3.0, 3.0))
+		var target := center_t + off
+		target.y = world.ground_height_at(target)
+		var shot := ShotScript.new()
+		world.add_child(shot)
+		shot.launch(world, global_position + Vector3(0.0, radius * 2.2, 0.0), target, 1.3 + i * 0.15,
+			damage * 0.8, 1.9, Color(0.6, 0.9, 1.0))
+	pop = 1.0
+	Sfx.play("roar", -8.0, 0.1, 1.5)
+
+
+## The Magma Beetle aims (red lane), then charges in a straight line leaving fire behind.
+func _beetle_charge(delta: float, p) -> void:
+	charge_timer -= delta
+	match charge_state:
+		"":
+			if charge_timer <= 0.0:
+				charge_state = "aim"
+				charge_timer = 0.9
+				var to: Vector3 = p.global_position - global_position
+				to.y = 0.0
+				charge_dir = to.normalized() if to.length() > 0.1 else Vector3.FORWARD
+				world.warn_lane(global_position, charge_dir, 16.0, radius * 1.6, 0.9)
+				Sfx.play("roar", -4.0, 0.0, 0.9)
+		"aim":
+			if charge_timer <= 0.0:
+				charge_state = "charge"
+				charge_timer = 0.85
+				fire_timer = 0.0
+				world.shake(0.3)
+		"charge":
+			fire_timer -= delta
+			if fire_timer <= 0.0:
+				fire_timer = 0.12
+				var z := ZoneScript.new()
+				world.add_child(z)
+				z.global_position = Vector3(global_position.x, 0.0, global_position.z)
+				z.setup(world, "fire", 1.1, 16.0, 2.5)
+			if charge_timer <= 0.0:
+				charge_state = ""
+				charge_timer = 8.0 / (1.0 + (power - 1.0) * 0.5)
+
+
+# ---------------------------------------------------------------- damage
+
+## `heavy` hits (stomps, ground pounds, dashes, explosions) pierce a Barkback's armour.
+func take_damage(amount: float, heavy: bool = false) -> void:
 	if dead:
 		return
+	if kind == "shielder" and not heavy:
+		amount *= 0.25
 	hp -= amount
 	pop = 1.0
-	world.show_damage(global_position + Vector3(0.0, top_height + 0.3, 0.0), amount, stomp)
+	Sfx.play("hit", -13.0, 0.15)
+	world.show_damage(global_position + Vector3(0.0, top_height + 0.3, 0.0), amount, heavy)
 	if not is_boss:
 		var away: Vector3 = global_position - world.player.global_position
 		away.y = 0.0
 		if away.length() > 0.01:
-			knock = away.normalized() * (2.5 if kind == "brute" else 7.0)
+			knock = away.normalized() * (2.5 if kind in ["brute", "shielder", "splitter"] else 7.0)
 	if hp <= 0.0:
 		_die()
 
@@ -151,17 +358,22 @@ func take_damage(amount: float, stomp: bool = false) -> void:
 func _die() -> void:
 	dead = true
 	remove_from_group("enemies")
+	Sfx.play("pop", -8.0, 0.12)
+	if kind == "splitter":
+		for i in 3:
+			var a := TAU * i / 3.0
+			world.spawn_enemy("slime", global_position + Vector3(cos(a), 0.0, sin(a)) * 1.0, true)
 	world.on_enemy_killed(self)
 	queue_free()
 
 
-## Removes the enemy with a puff but no rewards (used when the boss falls).
+## Removes the enemy with a puff but no rewards (used when the last boss falls).
 func vanish() -> void:
 	if dead:
 		return
 	dead = true
 	remove_from_group("enemies")
-	world.ring_effect(global_position, 1.2, Color(0.8, 0.7, 1.0), 0.3)
+	world.burst(global_position, burst_color, 8, 3.0)
 	queue_free()
 
 
