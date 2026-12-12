@@ -1,0 +1,1231 @@
+extends Node
+## Entry point: title screen, guardian select, HUD, level-up / pause / game-over screens.
+## Also contains a headless test mode: run with `-- --autotest=<0-3> [--seconds=N] [--boss] [--ui]`.
+
+const WorldScript := preload("res://scripts/game_world.gd")
+const AudioScript := preload("res://scripts/audio.gd")
+
+const GOLD := Color(1.0, 0.86, 0.35)
+const INK := Color(0.18, 0.1, 0.05)
+
+var ui: CanvasLayer
+var theme_res: Theme
+var screen: Control
+var hud: Control
+var world
+var menu_world: Node3D
+var menu_heroes: Array[Node3D] = []
+var menu_mode := ""
+var menu_t := 0.0
+var selected := 0
+var card_buttons: Array[Button] = []
+var desc_label: Label
+var paused_overlay := false
+
+var hp_bar: ProgressBar
+var hp_label: Label
+var xp_bar: ProgressBar
+var info_label: Label
+var time_label: Label
+var weapon_label: Label
+var boss_box: VBoxContainer
+var boss_bar: ProgressBar
+var msg_label: Label
+var msg_tween: Tween
+var dash_bar: ProgressBar
+var fly_row: HBoxContainer
+var fly_bar: ProgressBar
+var special_row: HBoxContainer
+var special_name: Label
+var special_bar: ProgressBar
+var boss_name_label: Label
+var power_label: Label
+var combo_label: Label
+var combo_tween: Tween
+var menu_cam: Camera3D
+
+var autotest := false
+var auto_ui := false
+var auto_char := 0
+var auto_seconds := 120.0
+var auto_boss := false
+var auto_t := 0.0
+var auto_report := 0.0
+var auto_choice := ""
+var auto_choice_timer := 0.0
+var auto_levelups := 0
+var auto_quit_timer := -1.0
+var shot_dir := ""
+var shots_taken := {}
+var auto_mortal := false
+var auto_weakboss := false
+var auto_hearts := false
+var auto_keys := false
+var auto_flyhold := false
+var flyhold_step := 0
+var flyhold_pounds := 0
+var auto_crowd := false
+var auto_frail := false
+var auto_stomper := false
+var auto_choice_sent := false
+var jump_held := false
+var heart_stage := 0
+var heart_hp_before := 0.0
+var pause_stage := 0
+var pause_wait := 0.0
+var fps_min := 9999.0
+var fps_sum := 0.0
+var fps_n := 0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(AudioScript.new())
+	_setup_input()
+	_build_theme()
+	ui = CanvasLayer.new()
+	ui.layer = 10
+	add_child(ui)
+	_parse_args()
+	if autotest and not auto_ui:
+		_start_game(auto_char)
+	else:
+		_show_title()
+
+
+# ---------------------------------------------------------------- setup
+
+func _setup_input() -> void:
+	_add_keys("move_left", [KEY_A, KEY_LEFT])
+	_add_keys("move_right", [KEY_D, KEY_RIGHT])
+	_add_keys("move_up", [KEY_W, KEY_UP])
+	_add_keys("move_down", [KEY_S, KEY_DOWN])
+	_add_keys("jump", [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER])
+	_add_keys("pause", [KEY_ESCAPE, KEY_P])
+	_add_keys("toggle_music", [KEY_M])
+	_add_keys("dash", [KEY_SHIFT, KEY_K])
+	_add_keys("cam_left", [KEY_Q])
+	_add_keys("cam_right", [KEY_E])
+	_add_axis("move_left", JOY_AXIS_LEFT_X, -1.0)
+	_add_axis("move_right", JOY_AXIS_LEFT_X, 1.0)
+	_add_axis("move_up", JOY_AXIS_LEFT_Y, -1.0)
+	_add_axis("move_down", JOY_AXIS_LEFT_Y, 1.0)
+	var jb := InputEventJoypadButton.new()
+	jb.button_index = JOY_BUTTON_A
+	InputMap.action_add_event("jump", jb)
+	var pb := InputEventJoypadButton.new()
+	pb.button_index = JOY_BUTTON_START
+	InputMap.action_add_event("pause", pb)
+	for pair in [["dash", JOY_BUTTON_B], ["cam_left", JOY_BUTTON_LEFT_SHOULDER], ["cam_right", JOY_BUTTON_RIGHT_SHOULDER]]:
+		var ev := InputEventJoypadButton.new()
+		ev.button_index = pair[1]
+		InputMap.action_add_event(String(pair[0]), ev)
+
+
+func _add_keys(action: String, keys: Array) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+	for k in keys:
+		var ev := InputEventKey.new()
+		ev.physical_keycode = k
+		InputMap.action_add_event(action, ev)
+
+
+func _add_axis(action: String, axis: JoyAxis, value: float) -> void:
+	var ev := InputEventJoypadMotion.new()
+	ev.axis = axis
+	ev.axis_value = value
+	InputMap.action_add_event(action, ev)
+
+
+func _build_theme() -> void:
+	theme_res = Theme.new()
+	theme_res.default_font_size = 22
+	var normal := _box(Color(0.99, 0.94, 0.8), INK)
+	var hover := _box(Color(1.0, 0.98, 0.88), Color(0.85, 0.55, 0.1))
+	var pressed := _box(Color(1.0, 0.85, 0.45), Color(0.85, 0.55, 0.1))
+	var focus := _box(Color(0, 0, 0, 0), Color(1.0, 0.75, 0.2))
+	focus.draw_center = false
+	focus.set_border_width_all(5)
+	theme_res.set_stylebox("normal", "Button", normal)
+	theme_res.set_stylebox("hover", "Button", hover)
+	theme_res.set_stylebox("pressed", "Button", pressed)
+	theme_res.set_stylebox("hover_pressed", "Button", pressed)
+	theme_res.set_stylebox("focus", "Button", focus)
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		theme_res.set_color(c, "Button", Color(0.32, 0.18, 0.08))
+	theme_res.set_font_size("font_size", "Button", 24)
+	theme_res.set_color("font_color", "Label", Color(1, 1, 1))
+	theme_res.set_color("font_outline_color", "Label", INK)
+	theme_res.set_constant("outline_size", "Label", 8)
+
+
+func _box(bg: Color, border: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(4)
+	sb.set_corner_radius_all(16)
+	sb.content_margin_left = 18
+	sb.content_margin_right = 18
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 10
+	return sb
+
+
+func _parse_args() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--autotest"):
+			autotest = true
+			var parts := a.split("=")
+			if parts.size() > 1:
+				auto_char = clampi(int(parts[1]), 0, GameData.CHARACTERS.size() - 1)
+		elif a.begins_with("--seconds="):
+			auto_seconds = float(a.split("=")[1])
+		elif a == "--boss":
+			auto_boss = true
+		elif a == "--ui":
+			auto_ui = true
+		elif a.begins_with("--shots="):
+			shot_dir = a.split("=")[1]
+		elif a == "--mortal":
+			auto_mortal = true
+		elif a == "--weakboss":
+			auto_weakboss = true
+		elif a == "--hearts":
+			auto_hearts = true
+		elif a == "--keys":
+			auto_keys = true
+		elif a == "--flyhold":
+			auto_flyhold = true
+			auto_keys = true
+		elif a == "--crowd":
+			auto_crowd = true
+		elif a == "--stomper":
+			auto_stomper = true
+		elif a.begins_with("--level="):
+			selected_level = clampi(int(a.split("=")[1]), 0, GameData.LEVELS.size() - 1)
+		elif a.begins_with("--difficulty="):
+			selected_difficulty = a.split("=")[1]
+		elif a == "--frail":
+			auto_mortal = true
+			auto_frail = true
+
+
+## Saves a screenshot once per name when running with --shots=<dir> (needs a real window, not --headless).
+func _shot(shot_name: String) -> void:
+	if shot_dir == "" or shots_taken.has(shot_name):
+		return
+	shots_taken[shot_name] = true
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	DirAccess.make_dir_recursive_absolute(shot_dir)
+	var path := shot_dir.path_join(shot_name + ".png")
+	img.save_png(path)
+	print("SHOT saved ", path)
+
+
+# ---------------------------------------------------------------- UI helpers
+
+func _label(text: String, size: int, color: Color = Color(1, 1, 1), outline: int = 8) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_constant_override("outline_size", outline)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return l
+
+
+func _button(text: String, cb: Callable, min_size: Vector2 = Vector2(260, 64)) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = min_size
+	b.pressed.connect(_click)
+	b.pressed.connect(cb)
+	return b
+
+
+func _click() -> void:
+	Sfx.play("click", -6.0, 0.0)
+
+
+func _bar(color: Color) -> ProgressBar:
+	var b := ProgressBar.new()
+	b.show_percentage = false
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.1, 0.07, 0.12, 0.8)
+	bg.set_corner_radius_all(8)
+	bg.set_border_width_all(2)
+	bg.border_color = INK
+	var fg := StyleBoxFlat.new()
+	fg.bg_color = color
+	fg.set_corner_radius_all(8)
+	b.add_theme_stylebox_override("background", bg)
+	b.add_theme_stylebox_override("fill", fg)
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return b
+
+
+func _clear_screen() -> void:
+	if screen and is_instance_valid(screen):
+		screen.queue_free()
+	screen = null
+	paused_overlay = false
+
+
+func _new_screen(dim: float = 0.0) -> Control:
+	_clear_screen()
+	var s := Control.new()
+	s.theme = theme_res
+	s.mouse_filter = Control.MOUSE_FILTER_STOP if dim > 0.0 else Control.MOUSE_FILTER_IGNORE
+	ui.add_child(s)
+	s.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if dim > 0.0:
+		var bg := ColorRect.new()
+		bg.color = Color(0.05, 0.03, 0.08, dim)
+		s.add_child(bg)
+		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	screen = s
+	return s
+
+
+func _margin_column(parent: Control) -> VBoxContainer:
+	var m := MarginContainer.new()
+	parent.add_child(m)
+	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
+		m.add_theme_constant_override(side, 36)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	m.add_child(v)
+	return v
+
+
+func _center_column(parent: Control) -> VBoxContainer:
+	var c := CenterContainer.new()
+	parent.add_child(c)
+	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 18)
+	c.add_child(v)
+	return v
+
+
+func _row(parent: Control, sep: int = 24) -> HBoxContainer:
+	var r := HBoxContainer.new()
+	r.alignment = BoxContainer.ALIGNMENT_CENTER
+	r.add_theme_constant_override("separation", sep)
+	parent.add_child(r)
+	return r
+
+
+func _spacer(parent: Control) -> void:
+	var s := Control.new()
+	s.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(s)
+
+
+# ---------------------------------------------------------------- menu world
+
+func _ensure_menu_world() -> void:
+	if menu_world:
+		return
+	menu_world = Node3D.new()
+	add_child(menu_world)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	Scenery.add_sky_and_sun(menu_world)
+	# A large island keeps the ring of trees behind the camera, so nothing blocks the lineup.
+	Scenery.add_island(menu_world, 13.0, rng)
+	menu_heroes.clear()
+	var n := GameData.CHARACTERS.size()
+	for i in n:
+		var c: Dictionary = GameData.CHARACTERS[i]
+		var h := CharacterModel.build_hero(String(c["id"]))
+		# Staggered in two ranks so all the guardians fit in view.
+		h.position = Vector3(-5.6 + i * 11.2 / float(n - 1), 0.0, 1.2 if i % 2 == 0 else -0.3)
+		h.set_meta("home_z", h.position.z)
+		menu_world.add_child(h)
+		menu_heroes.append(h)
+	menu_cam = Camera3D.new()
+	menu_cam.fov = 50.0
+	menu_world.add_child(menu_cam)
+	menu_cam.global_position = Vector3(0.0, 2.0, 11.0)
+	menu_cam.look_at(Vector3(0.0, -0.6, 0.0))
+	menu_cam.current = true
+
+
+func _clear_menu_world() -> void:
+	if menu_world:
+		menu_world.queue_free()
+	menu_world = null
+	menu_heroes.clear()
+
+
+func _animate_menu(delta: float) -> void:
+	menu_t += delta
+	# A slow swing around the guardians shows off that the scene is 3D.
+	if menu_cam:
+		var a := sin(menu_t * 0.25) * 0.45
+		menu_cam.global_position = Vector3(sin(a) * 11.0, 2.0 + sin(menu_t * 0.4) * 0.2, cos(a) * 11.0)
+		# Aimed low so the lineup sits in the upper half, clear of the menu text and buttons.
+		menu_cam.look_at(Vector3(0.0, -0.6, 0.0))
+	for i in menu_heroes.size():
+		var h := menu_heroes[i]
+		var body := h.get_node("Body") as Node3D
+		var base := 0.25 if GameData.CHARACTERS[i]["id"] == "glim" else 0.0
+		if (menu_mode == "select" or menu_mode == "maps") and i == selected:
+			h.position.y = absf(sin(menu_t * 5.0)) * 0.45
+			h.rotation.y += delta * 2.5
+			h.scale = h.scale.lerp(Vector3.ONE * 1.25, minf(1.0, 8.0 * delta))
+			h.position.z = lerpf(h.position.z, 2.2, minf(1.0, 6.0 * delta))
+		else:
+			h.position.z = lerpf(h.position.z, float(h.get_meta("home_z", 1.0)), minf(1.0, 6.0 * delta))
+			h.position.y = 0.0
+			h.rotation.y = lerp_angle(h.rotation.y, 0.0, minf(1.0, 5.0 * delta))
+			h.scale = h.scale.lerp(Vector3.ONE, minf(1.0, 8.0 * delta))
+		body.position.y = base + absf(sin(menu_t * 2.5 + i * 0.8)) * 0.08
+
+
+# ---------------------------------------------------------------- screens
+
+func _show_title() -> void:
+	get_tree().paused = false
+	Engine.time_scale = 1.0
+	_clear_world()
+	_ensure_menu_world()
+	menu_mode = "title"
+	Sfx.music("menu")
+	var s := _new_screen()
+	var v := _margin_column(s)
+	v.add_child(_label(GameData.GAME_TITLE, 96, GOLD, 18))
+	v.add_child(_label("Defend the garden from the Blight!", 30))
+	_spacer(v)
+	var r := _row(v)
+	var play := _button("PLAY", _show_select)
+	r.add_child(play)
+	r.add_child(_button("QUIT", func() -> void: get_tree().quit()))
+	v.add_child(_label("Move: WASD     Jump: Space / Enter (land on enemies to stomp!)     Ground pound: tap Jump in mid-air     Dash: Shift", 20))
+	v.add_child(_label("Glim & Buzzby: hold Jump in mid-air to fly     Rotate camera: Q / E     Pause: Esc     Music: M", 20))
+	play.grab_focus()
+
+
+func _show_select() -> void:
+	get_tree().paused = false
+	_clear_world()
+	_ensure_menu_world()
+	menu_mode = "select"
+	Sfx.music("menu")
+	var s := _new_screen()
+	var v := _margin_column(s)
+	v.add_child(_label("CHOOSE YOUR GUARDIAN", 56, GOLD, 14))
+	_spacer(v)
+	desc_label = _label("", 22)
+	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc_label.custom_minimum_size = Vector2(900, 0)
+	v.add_child(desc_label)
+	card_buttons.clear()
+	var group := ButtonGroup.new()
+	var per_row := ceili(GameData.CHARACTERS.size() / 2.0)
+	var cards: HBoxContainer
+	for i in GameData.CHARACTERS.size():
+		if i % per_row == 0:
+			cards = _row(v, 10)
+		var c: Dictionary = GameData.CHARACTERS[i]
+		var b := Button.new()
+		b.text = "%s\n%s" % [c["name"], c["role"]]
+		b.custom_minimum_size = Vector2(170, 64)
+		b.add_theme_font_size_override("font_size", 19)
+		b.toggle_mode = true
+		b.button_group = group
+		var col: Color = c["color"]
+		b.add_theme_stylebox_override("pressed", _box(col.lightened(0.45), col.darkened(0.3)))
+		b.add_theme_stylebox_override("hover_pressed", _box(col.lightened(0.55), col.darkened(0.3)))
+		b.pressed.connect(_click)
+		b.pressed.connect(_select_char.bind(i))
+		b.focus_entered.connect(_select_char.bind(i))
+		cards.add_child(b)
+		card_buttons.append(b)
+	var r := _row(v)
+	r.add_child(_button("BACK", _show_title, Vector2(200, 60)))
+	r.add_child(_button("NEXT", _show_level_select, Vector2(260, 60)))
+	_select_char(selected)
+	card_buttons[selected].grab_focus()
+
+
+func _select_char(i: int) -> void:
+	selected = i
+	if i < card_buttons.size():
+		card_buttons[i].button_pressed = true
+	var c: Dictionary = GameData.CHARACTERS[i]
+	var w: Dictionary = GameData.WEAPONS[c["weapon"]]
+	var text := "%s the %s - %s\nHP %d    Speed %.1f    Jump %.1f    Stomp %d    Weapon: %s (evolves into %s)" % [
+		c["name"], c["role"], c["desc"], int(c["max_hp"]), float(c["speed"]), float(c["jump"]),
+		int(c["stomp"]), w["name"], w["evolved"]]
+	if String(c["skill_desc"]) != "":
+		text += "\nSkill - " + String(c["skill_desc"])
+	desc_label.text = text
+
+
+# ---------------------------------------------------------------- maps, difficulty, progress
+
+const PROGRESS_PATH := "user://progress.cfg"
+var selected_level := 0
+var selected_difficulty := "medium"
+var level_buttons: Array[Button] = []
+var map_desc_label: Label
+
+
+func _is_cleared(level_idx: int, diff: String) -> bool:
+	var cfg := ConfigFile.new()
+	if cfg.load(PROGRESS_PATH) != OK:
+		return false
+	return bool(cfg.get_value("cleared", "%d_%s" % [level_idx, diff], false))
+
+
+func _mark_cleared(level_idx: int, diff: String) -> void:
+	if autotest:
+		return
+	var cfg := ConfigFile.new()
+	cfg.load(PROGRESS_PATH)
+	cfg.set_value("cleared", "%d_%s" % [level_idx, diff], true)
+	cfg.save(PROGRESS_PATH)
+
+
+func _show_level_select() -> void:
+	get_tree().paused = false
+	_clear_world()
+	_ensure_menu_world()
+	menu_mode = "maps"
+	var s := _new_screen()
+	var bg := ColorRect.new()
+	bg.color = Color(0.05, 0.03, 0.08, 0.45)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	s.add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var v := _margin_column(s)
+	v.add_child(_label("CHOOSE A MAP", 52, GOLD, 14))
+	var diff_row := _row(v, 14)
+	diff_row.add_child(_label("Difficulty:", 24))
+	var dgroup := ButtonGroup.new()
+	for d: String in GameData.DIFFICULTY_ORDER:
+		var info: Dictionary = GameData.DIFFICULTIES[d]
+		var b := Button.new()
+		b.text = String(info["name"])
+		b.custom_minimum_size = Vector2(150, 50)
+		b.toggle_mode = true
+		b.button_group = dgroup
+		var col: Color = info["color"]
+		b.add_theme_stylebox_override("pressed", _box(col.lightened(0.3), col.darkened(0.35)))
+		b.add_theme_stylebox_override("hover_pressed", _box(col.lightened(0.4), col.darkened(0.35)))
+		b.button_pressed = d == selected_difficulty
+		b.pressed.connect(_click)
+		b.pressed.connect(func() -> void:
+			selected_difficulty = d
+			_refresh_level_buttons())
+		diff_row.add_child(b)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 12)
+	var center := CenterContainer.new()
+	center.add_child(grid)
+	v.add_child(center)
+	level_buttons.clear()
+	var lgroup := ButtonGroup.new()
+	for i in GameData.LEVELS.size():
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(370, 112)
+		b.toggle_mode = true
+		b.button_group = lgroup
+		var th := Scenery.theme(String(GameData.LEVELS[i]["theme"]))
+		var col: Color = th["sky_horizon"]
+		b.add_theme_stylebox_override("normal", _box(col.lerp(Color(1, 1, 1), 0.55), INK))
+		b.add_theme_stylebox_override("pressed", _box(col.lerp(Color(1, 1, 1), 0.2), Color(0.85, 0.55, 0.1)))
+		b.add_theme_stylebox_override("hover_pressed", _box(col.lerp(Color(1, 1, 1), 0.3), Color(0.85, 0.55, 0.1)))
+		b.add_theme_font_size_override("font_size", 19)
+		b.pressed.connect(_click)
+		b.pressed.connect(_select_level.bind(i))
+		b.focus_entered.connect(_select_level.bind(i))
+		grid.add_child(b)
+		level_buttons.append(b)
+	map_desc_label = _label("", 21)
+	map_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	map_desc_label.custom_minimum_size = Vector2(1000, 0)
+	v.add_child(map_desc_label)
+	_spacer(v)
+	var r := _row(v)
+	r.add_child(_button("BACK", _show_select, Vector2(200, 60)))
+	r.add_child(_button("START!", func() -> void: _start_game(selected), Vector2(260, 60)))
+	_refresh_level_buttons()
+	_select_level(selected_level)
+	level_buttons[selected_level].grab_focus()
+
+
+func _refresh_level_buttons() -> void:
+	for i in level_buttons.size():
+		var lv: Dictionary = GameData.LEVELS[i]
+		var bosses: Array = []
+		for b in lv["bosses"]:
+			bosses.append(String(GameData.BOSS_NAMES[b["kind"]]).capitalize())
+		var cleared: Array = []
+		for d: String in GameData.DIFFICULTY_ORDER:
+			if _is_cleared(i, d):
+				cleared.append(String(GameData.DIFFICULTIES[d]["name"]))
+		level_buttons[i].text = "%d. %s\nBoss: %s\n%s" % [i + 1, lv["name"], ", ".join(bosses),
+			("Cleared: " + ", ".join(cleared)) if not cleared.is_empty() else "Not cleared yet"]
+
+
+func _select_level(i: int) -> void:
+	selected_level = i
+	if i < level_buttons.size():
+		level_buttons[i].button_pressed = true
+	var lv: Dictionary = GameData.LEVELS[i]
+	var kinds: Array = []
+	for e in lv["enemies"]:
+		kinds.append(String(GameData.ENEMY_NAMES[e[0]]))
+	if map_desc_label:
+		map_desc_label.text = "%s\nHazard: %s     Enemies: %s" % [lv["desc"], GameData.HAZARD_NAMES[lv["hazard"]], ", ".join(kinds)]
+
+
+func _start_game(idx: int) -> void:
+	selected = idx
+	_clear_screen()
+	_clear_menu_world()
+	_clear_world()
+	menu_mode = ""
+	get_tree().paused = false
+	Engine.time_scale = 1.0
+	world = WorldScript.new()
+	world.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(world)
+	Sfx.music("battle")
+	world.hud_changed.connect(_update_hud)
+	world.level_up.connect(_on_level_up)
+	world.game_over.connect(_on_game_over)
+	world.message.connect(_show_message)
+	world.combo.connect(_show_combo)
+	_build_hud()
+	world.start(GameData.CHARACTERS[idx], selected_level, selected_difficulty)
+	if autotest and auto_boss:
+		world.compress_bosses(20.0)
+	if autotest:
+		world.player.use_ai = not auto_keys
+		world.player.god_mode = not auto_mortal
+		if auto_weakboss:
+			world.boss_hp_override = 150.0
+		if auto_frail:
+			world.player.max_hp = 1.0
+			world.player.hp = 1.0
+		if auto_crowd:
+			world.time_alive = 150.0
+			world.disable_bosses()
+			for i in 150:
+				world.spawn_enemy(["slime", "runner", "brute"][i % 3], world._spawn_point())
+		auto_t = 0.0
+		print("AUTOTEST start: %s on %s/%s (mortal=%s keys=%s weakboss=%s crowd=%s)" % [
+			world.char_data["name"], world.map_data["name"], world.difficulty_id, auto_mortal, auto_keys, auto_weakboss, auto_crowd])
+
+
+func _clear_world() -> void:
+	if world and is_instance_valid(world):
+		world.queue_free()
+	world = null
+	if hud and is_instance_valid(hud):
+		hud.queue_free()
+	hud = null
+
+
+# ---------------------------------------------------------------- HUD
+
+func _build_hud() -> void:
+	hud = Control.new()
+	hud.theme = theme_res
+	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(hud)
+	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	xp_bar = _bar(Color(0.4, 0.85, 1.0))
+	hud.add_child(xp_bar)
+	xp_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	xp_bar.offset_bottom = 14
+
+	var tl := VBoxContainer.new()
+	tl.position = Vector2(20, 24)
+	hud.add_child(tl)
+	hp_label = _label("", 22)
+	hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	tl.add_child(hp_label)
+	hp_bar = _bar(Color(0.95, 0.32, 0.38))
+	hp_bar.custom_minimum_size = Vector2(300, 22)
+	tl.add_child(hp_bar)
+	weapon_label = _label("", 20)
+	weapon_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	tl.add_child(weapon_label)
+	var dash_row := HBoxContainer.new()
+	dash_row.add_theme_constant_override("separation", 8)
+	tl.add_child(dash_row)
+	var dl := _label("DASH", 16)
+	dash_row.add_child(dl)
+	dash_bar = _bar(Color(0.4, 0.95, 0.9))
+	dash_bar.custom_minimum_size = Vector2(120, 14)
+	dash_bar.max_value = 1.0
+	dash_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	dash_row.add_child(dash_bar)
+	fly_row = HBoxContainer.new()
+	fly_row.add_theme_constant_override("separation", 8)
+	tl.add_child(fly_row)
+	fly_row.add_child(_label("FLIGHT", 16))
+	fly_bar = _bar(Color(1.0, 0.85, 0.3))
+	fly_bar.custom_minimum_size = Vector2(120, 14)
+	fly_bar.max_value = 1.0
+	fly_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	fly_row.add_child(fly_bar)
+	fly_row.visible = false
+	special_row = HBoxContainer.new()
+	special_row.add_theme_constant_override("separation", 8)
+	tl.add_child(special_row)
+	special_name = _label("STING", 16)
+	special_row.add_child(special_name)
+	special_bar = _bar(Color(1.0, 0.5, 0.6))
+	special_bar.custom_minimum_size = Vector2(120, 14)
+	special_bar.max_value = 1.0
+	special_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	special_row.add_child(special_bar)
+	special_row.visible = false
+	power_label =_label("", 24, Color(1.0, 0.85, 0.3), 10)
+	power_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	tl.add_child(power_label)
+
+	combo_label = _label("", 54, Color(1.0, 0.8, 0.2), 14)
+	hud.add_child(combo_label)
+	combo_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	combo_label.offset_left = -300
+	combo_label.offset_right = 300
+	combo_label.offset_top = 135
+	combo_label.offset_bottom = 210
+	combo_label.pivot_offset = Vector2(300, 37)
+	combo_label.modulate.a = 0.0
+
+	time_label = _label("", 32)
+	hud.add_child(time_label)
+	time_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	time_label.offset_top = 22
+	time_label.offset_bottom = 100
+
+	info_label = _label("", 22)
+	info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hud.add_child(info_label)
+	info_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	info_label.offset_top = 24
+	info_label.offset_right = -24
+	info_label.offset_bottom = 90
+
+	boss_box = VBoxContainer.new()
+	hud.add_child(boss_box)
+	boss_box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	boss_box.offset_left = 240
+	boss_box.offset_right = -240
+	boss_box.offset_top = -80
+	boss_box.offset_bottom = -24
+	boss_name_label = _label("", 24, Color(1.0, 0.55, 0.55))
+	boss_box.add_child(boss_name_label)
+	boss_bar = _bar(Color(0.85, 0.2, 0.3))
+	boss_bar.custom_minimum_size = Vector2(0, 20)
+	boss_box.add_child(boss_bar)
+	boss_box.visible = false
+
+	msg_label = _label("", 40, GOLD, 12)
+	hud.add_child(msg_label)
+	msg_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	msg_label.offset_bottom = -260
+	msg_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	msg_label.modulate.a = 0.0
+
+
+func _update_hud() -> void:
+	if world == null or hud == null or world.player == null:
+		return
+	var p = world.player
+	hp_bar.max_value = p.max_hp
+	hp_bar.value = p.hp
+	hp_label.text = "%s   HP %d / %d" % [world.char_data["name"], int(ceil(p.hp)), int(p.max_hp)]
+	weapon_label.text = "%s  (Lv %d)" % [world.weapon.display_name(), world.weapon.level]
+	dash_bar.value = 1.0 - clampf(p.dash_cd / p.dash_cooldown_max, 0.0, 1.0)
+	if world.powerup != "":
+		power_label.text = "%s  %ds" % [String(world.powerup).to_upper(), int(ceil(world.powerup_time))]
+	else:
+		power_label.text = ""
+	xp_bar.max_value = world.xp_next
+	xp_bar.value = world.xp
+	var t: float = world.time_alive
+	var line := "%02d:%02d" % [int(t) / 60, int(t) % 60]
+	var nb: Dictionary = world.next_boss_info()
+	if not nb.is_empty() and world._alive_boss() == null:
+		var left := maxf(float(nb["time"]) - t, 0.0)
+		line += "\n%s in %02d:%02d" % [String(nb["name"]).capitalize(), int(left) / 60, int(left) % 60]
+	time_label.text = line
+	info_label.text = "Level %d\nBlight cleared: %d\n%s (%s)" % [world.level, world.kills, world.map_data["name"],
+		GameData.DIFFICULTIES[world.difficulty_id]["name"]]
+	fly_row.visible = p.can_fly
+	fly_bar.value = p.fly_meter / p.FLY_MAX
+	special_row.visible = p.special != ""
+	if p.special != "":
+		special_name.text = "STING" if p.special == "sting" else "GULP"
+		special_bar.value = 1.0 - clampf(p.special_cd / p.special_cd_max, 0.0, 1.0)
+	var b = world._alive_boss()
+	if b != null:
+		boss_box.visible = true
+		boss_name_label.text = GameData.BOSS_NAMES[b.kind]
+		boss_bar.max_value = b.max_hp
+		boss_bar.value = b.hp
+	else:
+		boss_box.visible = false
+
+
+func _show_combo(count: int) -> void:
+	if combo_label == null or not is_instance_valid(combo_label):
+		return
+	combo_label.text = "COMBO x%d!" % count
+	if combo_tween:
+		combo_tween.kill()
+	combo_label.modulate.a = 1.0
+	combo_label.scale = Vector2.ONE * (1.6 + minf(count, 10) * 0.05)
+	combo_tween = combo_label.create_tween()
+	combo_tween.tween_property(combo_label, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	combo_tween.tween_interval(0.9)
+	combo_tween.tween_property(combo_label, "modulate:a", 0.0, 0.4)
+
+
+func _show_message(text: String) -> void:
+	if msg_label == null or not is_instance_valid(msg_label):
+		return
+	msg_label.text = text
+	if msg_tween:
+		msg_tween.kill()
+	msg_label.modulate.a = 1.0
+	msg_tween = msg_label.create_tween()
+	msg_tween.tween_interval(2.0)
+	msg_tween.tween_property(msg_label, "modulate:a", 0.0, 0.6)
+
+
+# ---------------------------------------------------------------- overlays
+
+func _on_level_up(options: Array) -> void:
+	if autotest and not auto_ui and not auto_keys:
+		auto_levelups += 1
+		world.apply_upgrade(String(options[0]["id"]))
+		return
+	get_tree().paused = true
+	var s := _new_screen(0.55)
+	var v := _center_column(s)
+	v.add_child(_label("LEVEL UP!", 64, GOLD, 14))
+	v.add_child(_label("Choose a blessing  (1 / 2 / 3)", 24))
+	var r := _row(v, 20)
+	var first: Button = null
+	for i in options.size():
+		var o: Dictionary = options[i]
+		var b := Button.new()
+		b.text = "%s\n\n%s" % [o["title"], o["desc"]]
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.custom_minimum_size = Vector2(290, 190)
+		b.pressed.connect(_click)
+		b.pressed.connect(_choose.bind(String(o["id"])))
+		r.add_child(b)
+		if first == null:
+			first = b
+	first.grab_focus()
+	if autotest:
+		auto_choice = String(options[0]["id"])
+		auto_choice_timer = 0.3
+
+
+func _choose(id: String) -> void:
+	_clear_screen()
+	get_tree().paused = false
+	if world:
+		world.apply_upgrade(id)
+
+
+func _toggle_pause() -> void:
+	if paused_overlay:
+		_clear_screen()
+		get_tree().paused = false
+		return
+	get_tree().paused = true
+	var s := _new_screen(0.5)
+	paused_overlay = true
+	var v := _center_column(s)
+	v.add_child(_label("PAUSED", 72, GOLD, 14))
+	var resume := _button("RESUME", _toggle_pause)
+	v.add_child(resume)
+	v.add_child(_button("RESTART", func() -> void: _start_game(selected)))
+	v.add_child(_button("MAIN MENU", _show_title))
+	resume.grab_focus()
+
+
+func _on_game_over(victory: bool) -> void:
+	Engine.time_scale = 1.0
+	if autotest:
+		_print_report("AUTOTEST_RESULT victory=%s" % victory)
+		if not auto_ui:
+			get_tree().quit()
+			return
+		auto_quit_timer = 1.0
+	get_tree().paused = true
+	Sfx.inst.stop_music()
+	Sfx.play("victory" if victory else "defeat", -2.0, 0.0)
+	var s := _new_screen(0.6)
+	var v := _center_column(s)
+	var map_name: String = world.map_data["name"]
+	var diff_name: String = GameData.DIFFICULTIES[world.difficulty_id]["name"]
+	if victory:
+		_mark_cleared(selected_level, selected_difficulty)
+		v.add_child(_label("VICTORY!", 84, GOLD, 16))
+		v.add_child(_label("%s cleared on %s!" % [map_name, diff_name], 28))
+	else:
+		v.add_child(_label("THE GARDEN HAS FALLEN", 64, Color(1.0, 0.45, 0.45), 14))
+		v.add_child(_label("%s - %s" % [map_name, diff_name], 24))
+	var t: float = world.time_alive
+	v.add_child(_label("Survived %02d:%02d     Level %d     Blight cleared: %d" % [int(t) / 60, int(t) % 60, world.level, world.kills], 26))
+	var r := _row(v, 16)
+	var first: Button
+	if victory and selected_level < GameData.LEVELS.size() - 1:
+		first = _button("NEXT MAP", func() -> void:
+			selected_level += 1
+			_start_game(selected), Vector2(220, 64))
+		r.add_child(first)
+	var again := _button("PLAY AGAIN", func() -> void: _start_game(selected), Vector2(220, 64))
+	r.add_child(again)
+	r.add_child(_button("CHANGE MAP", _show_level_select, Vector2(220, 64)))
+	r.add_child(_button("MAIN MENU", _show_title, Vector2(220, 64)))
+	(first if first else again).grab_focus()
+	if autotest:
+		_shot("6_gameover")
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("toggle_music"):
+		var on := Sfx.toggle_music()
+		_show_message("Music on" if on else "Music off")
+		return
+	if world == null:
+		return
+	if event.is_action_pressed("pause") and not world.awaiting_choice and not world.finished:
+		_toggle_pause()
+		get_viewport().set_input_as_handled()
+	elif world.awaiting_choice and event is InputEventKey and event.pressed and screen:
+		var idx: int = event.keycode - KEY_1
+		var buttons := screen.find_children("*", "Button", true, false)
+		if idx >= 0 and idx < buttons.size():
+			(buttons[idx] as Button).pressed.emit()
+
+
+# ---------------------------------------------------------------- loop & autotest
+
+func _process(delta: float) -> void:
+	if menu_world:
+		_animate_menu(delta)
+
+
+func _exit_tree() -> void:
+	# Release the shared mesh/material caches so nothing leaks at shutdown.
+	CharacterModel._mat_cache.clear()
+	CharacterModel._mesh_cache.clear()
+	Sfx.inst = null
+
+
+func _physics_process(delta: float) -> void:
+	if not autotest:
+		return
+	if auto_quit_timer >= 0.0:
+		auto_quit_timer -= delta
+		if auto_quit_timer < 0.0:
+			print("AUTOTEST_DONE")
+			get_tree().quit()
+		return
+	if auto_ui and world == null:
+		# Walk through the menus like a player would.
+		auto_t += delta
+		if menu_mode == "title" and auto_t > 0.4:
+			_shot("1_title")
+		if menu_mode == "title" and auto_t > 0.8:
+			selected = auto_char
+			_show_select()
+		elif menu_mode == "select" and auto_t > 1.3:
+			_shot("2_select")
+		if menu_mode == "select" and auto_t > 1.8:
+			_select_char(auto_char)
+			_show_level_select()
+		elif menu_mode == "maps" and auto_t > 2.3:
+			_shot("2b_maps")
+		if menu_mode == "maps" and auto_t > 2.8:
+			_start_game(auto_char)
+		return
+	if world == null or world.player == null:
+		return
+	if auto_choice != "":
+		auto_choice_timer -= delta
+		if auto_choice_timer < 0.15:
+			_shot("4_levelup")
+		if auto_choice_timer <= 0.0 and not auto_choice_sent:
+			auto_choice_sent = true
+			auto_levelups += 1
+			if auto_keys and auto_levelups % 2 == 1:
+				print("AUTOTEST input: picking level-up card 1 with the '1' key")
+				_send_key(KEY_1)
+			elif auto_keys:
+				print("AUTOTEST input: clicking level-up card 2 with the mouse")
+				_click_button(1)
+			else:
+				_choose(auto_choice)
+		if auto_choice_sent and not get_tree().paused:
+			if auto_keys:
+				print("AUTOTEST PASS level-up choice accepted -> %s Lv%d" % [world.weapon.display_name(), world.weapon.level])
+			auto_choice = ""
+			auto_choice_sent = false
+		elif auto_choice_sent and auto_choice_timer < -1.0:
+			print("AUTOTEST FAIL level-up input was ignored")
+			var id := auto_choice
+			auto_choice = ""
+			auto_choice_sent = false
+			_choose(id)
+		return
+	_pause_test(delta)
+	if get_tree().paused:
+		return
+	auto_t += delta
+	var p = world.player
+	var target := Vector3(cos(auto_t * 0.35), 0.0, sin(auto_t * 0.35)) * 10.0
+	var to: Vector3 = target - p.global_position
+	var want := Vector2(to.x, to.z).normalized()
+	var jump_now := fmod(auto_t, 0.7) < delta
+	if auto_flyhold:
+		_flyhold_test(p)
+		return
+	if auto_stomper:
+		# Chase the nearest enemy and jump on it, to exercise stomp combos.
+		var e = world.nearest_enemy(p.global_position, 30.0)
+		if e != null:
+			var off: Vector3 = e.global_position - p.global_position
+			want = Vector2(off.x, off.z).normalized()
+			jump_now = p.is_on_floor() and Vector2(off.x, off.z).length() < 2.2
+		p.ai_input = want
+		p.ai_jump = jump_now
+		_heart_test(delta)
+		if p.combo >= 4:
+			_shot("10_combo")
+		if world.powerup != "":
+			_shot("9_powerup_" + String(world.powerup))
+		auto_report += delta
+		if auto_report >= 10.0:
+			auto_report = 0.0
+			_print_report("AUTOTEST t=%.0f" % auto_t)
+		if auto_t >= auto_seconds:
+			_print_report("AUTOTEST_RESULT timeout")
+			print("AUTOTEST_DONE")
+			get_tree().quit()
+		return
+	if auto_keys:
+		_press_direction(want)
+		if jump_held:
+			Input.action_release("jump")
+			jump_held = false
+		elif jump_now:
+			Input.action_press("jump")
+			jump_held = true
+	else:
+		p.ai_input = want
+		if jump_now:
+			p.ai_jump = true
+		# Every third jump, ground-pound at the top of the arc; dash every few seconds.
+		if not p.is_on_floor() and p.air_time >= 0.35 and p.air_time < 0.37 and int(auto_t / 0.7) % 3 == 0:
+			p.ai_jump = true
+		if fmod(auto_t, 2.6) < delta:
+			p.ai_dash = true
+	if auto_keys and fmod(auto_t, 2.6) < delta:
+		Input.action_press("dash")
+	elif auto_keys:
+		Input.action_release("dash")
+	_heart_test(delta)
+	if auto_t > 3.0:
+		var fps := Engine.get_frames_per_second()
+		fps_min = minf(fps_min, fps)
+		fps_sum += fps
+		fps_n += 1
+	if auto_t > 14.0:
+		_shot("3_gameplay")
+	if auto_t > 6.0 and not p.is_on_floor() and p.velocity.y < -2.0:
+		_shot("7_jump_guide")
+	if world.swarm_at > 0.0 and world.swarm_at - world.time_alive < 1.5:
+		_shot("8_swarm_warning")
+	if auto_t > 45.0:
+		_shot("5_boss")
+	auto_report += delta
+	if auto_report >= 10.0:
+		auto_report = 0.0
+		_print_report("AUTOTEST t=%.0f" % auto_t)
+	if auto_t >= auto_seconds:
+		_print_report("AUTOTEST_RESULT timeout")
+		if auto_ui:
+			_toggle_pause()
+			_toggle_pause()
+			world.finished = true
+			_on_game_over(false)
+		else:
+			print("AUTOTEST_DONE")
+			get_tree().quit()
+
+
+func _send_key(k: Key) -> void:
+	for pressed: bool in [true, false]:
+		var ev := InputEventKey.new()
+		ev.keycode = k
+		ev.physical_keycode = k
+		ev.pressed = pressed
+		Input.parse_input_event(ev)
+
+
+func _click_button(index: int) -> void:
+	var buttons := screen.find_children("*", "Button", true, false)
+	if index >= buttons.size():
+		return
+	var pos := (buttons[index] as Button).get_global_rect().get_center()
+	var move := InputEventMouseMotion.new()
+	move.position = pos
+	move.global_position = pos
+	get_viewport().push_input(move, true)
+	for pressed: bool in [true, false]:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = pressed
+		ev.position = pos
+		ev.global_position = pos
+		get_viewport().push_input(ev, true)
+
+
+## Drives movement through the real input actions, as a keyboard or stick would.
+func _press_direction(v: Vector2) -> void:
+	var amounts := {"move_right": maxf(v.x, 0.0), "move_left": maxf(-v.x, 0.0),
+		"move_down": maxf(v.y, 0.0), "move_up": maxf(-v.y, 0.0)}
+	for action: String in amounts:
+		var s: float = amounts[action]
+		if s > 0.05:
+			Input.action_press(action, s)
+		else:
+			Input.action_release(action)
+
+
+## --flyhold: drives the real Jump action to check hold-to-fly for Glim / Buzzby.
+## Each step fires once when its time is reached.
+func _flyhold_test(p) -> void:
+	var steps := [
+		[1.0, "press"],                       # jump from the ground and keep holding
+		[3.0, "check_flying:hold from take-off flies"],
+		[4.0, "release"],
+		[4.1, "check_dropped:release stops flight without a pound"],
+		[6.0, "press"], [6.05, "release"],    # normal jump...
+		[6.4, "press_count"], [6.5, "release"],   # ...then a quick tap in mid-air
+		[6.55, "check_pound:quick tap in mid-air ground-pounds"],
+		[8.0, "press"], [8.05, "release"],
+		[8.4, "press"],                       # fresh press in mid-air, then hold
+		[9.8, "check_flying:fresh press in mid-air and hold flies"],
+		[10.0, "release"],
+		[10.1, "check_dropped:release after holding does not pound"],
+		[11.0, "done"],
+	]
+	if flyhold_step >= steps.size() or auto_t < float(steps[flyhold_step][0]):
+		return
+	var act: String = steps[flyhold_step][1]
+	flyhold_step += 1
+	var label := act.get_slice(":", 1)
+	match act.get_slice(":", 0):
+		"press":
+			Input.action_press("jump")
+		"press_count":
+			flyhold_pounds = p.pounds
+			Input.action_press("jump")
+		"release":
+			Input.action_release("jump")
+		"check_flying":
+			print("AUTOTEST %s %s (flying=%s meter=%.1f)" % ["PASS" if p.flying else "FAIL", label, p.flying, p.fly_meter])
+		"check_dropped":
+			var ok: bool = not p.flying and not p.pounding
+			print("AUTOTEST %s %s (flying=%s pounding=%s)" % ["PASS" if ok else "FAIL", label, p.flying, p.pounding])
+		"check_pound":
+			var ok: bool = p.pounding or p.pounds > flyhold_pounds
+			print("AUTOTEST %s %s (pounding=%s)" % ["PASS" if ok else "FAIL", label, p.pounding])
+		"done":
+			print("AUTOTEST_DONE")
+			get_tree().quit()
+
+
+## Opens and closes the pause menu with the real Esc key, checking each step.
+func _pause_test(delta: float) -> void:
+	if not auto_keys or world.awaiting_choice:
+		return
+	match pause_stage:
+		0:
+			if auto_t > 8.0:
+				print("AUTOTEST input: pressing Esc")
+				_send_key(KEY_ESCAPE)
+				pause_stage = 1
+				pause_wait = 0.0
+		1:
+			pause_wait += delta
+			if pause_wait > 0.25:
+				var ok := get_tree().paused and paused_overlay
+				print("AUTOTEST %s Esc opened the pause menu" % ("PASS" if ok else "FAIL"))
+				_send_key(KEY_ESCAPE)
+				pause_stage = 2
+				pause_wait = 0.0
+		2:
+			pause_wait += delta
+			if pause_wait > 0.25:
+				var ok := not get_tree().paused and not paused_overlay
+				print("AUTOTEST %s Esc closed the pause menu" % ("PASS" if ok else "FAIL"))
+				pause_stage = 3
+
+
+## Hurts the guardian, drops a heart beside it and checks that picking it up heals.
+func _heart_test(_delta: float) -> void:
+	if not auto_hearts:
+		return
+	var p = world.player
+	if heart_stage == 0 and auto_t > 3.0:
+		p.hp = p.max_hp * 0.5
+		heart_hp_before = p.hp
+		world._drop(p.global_position + Vector3(1.5, 0.0, 0.0), 0, "heart")
+		heart_stage = 1
+	elif heart_stage == 1 and auto_t > 6.0:
+		var ok: bool = world.hearts_collected == 1
+		print("AUTOTEST %s heart pickup: collected=%d hp %d -> %d (damage taken meanwhile is subtracted)" % [
+			"PASS" if ok else "FAIL", world.hearts_collected, int(heart_hp_before), int(p.hp)])
+		heart_stage = 2
+
+
+func _print_report(prefix: String) -> void:
+	if world == null:
+		return
+	var p = world.player
+	var fps_txt := ""
+	if fps_n > 0:
+		fps_txt = " | fps avg=%.0f min=%.0f" % [fps_sum / fps_n, fps_min]
+	prefix += " | survived=%ds hp=%d/%d%s" % [int(world.time_alive), int(p.hp), int(p.max_hp), fps_txt]
+	var b = world._alive_boss()
+	var boss_txt := "defeated=%d/%d" % [world.bosses_defeated, world.boss_schedule.size()]
+	if b != null:
+		boss_txt += " current=%s %d/%d" % [b.kind, int(b.hp), int(b.max_hp)]
+	print("%s | level=%d kills=%d enemies=%d gems=%d weapon=%s Lv%d | stomps=%d dmg_taken=%d levelups=%d | boss=%s" % [
+		prefix, world.level, world.kills, world.enemies_cache.size(), get_tree().get_node_count_in_group("gems"),
+		world.weapon.display_name(), world.weapon.level, p.stomps, int(p.damage_taken), auto_levelups, boss_txt])
+	print("    moves: dashes=%d pounds=%d bounces=%d max_combo=%d chests=%d powerups=%d obstacles=%d flights=%d air_jumps=%d meteors=%d revives=%d specials=%d" % [
+		p.dashes, p.pounds, p.bounces, p.max_combo, world.chests_opened, world.powerups_used, world.obstacles.size(),
+		p.flights, p.air_jumps_used, world.meteors, p.revives, p.specials_used])
+	var kinds := {}
+	for e in world.enemies_cache:
+		if is_instance_valid(e):
+			kinds[e.kind] = int(kinds.get(e.kind, 0)) + 1
+	print("    enemies on field: %s" % str(kinds))

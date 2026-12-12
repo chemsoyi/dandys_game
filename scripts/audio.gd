@@ -1,0 +1,142 @@
+class_name Sfx
+extends Node
+## Plays sound effects (pooled, rate-limited) and looping music with crossfades.
+## Call from anywhere: Sfx.play("jump"), Sfx.music("battle"), Sfx.toggle_music().
+
+const SOUNDS := ["jump", "stomp", "hit", "pop", "gem", "heart", "levelup", "hurt", "zap", "whoosh",
+	"boom", "slam", "roar", "warn", "horn", "click", "spawn", "victory", "defeat",
+	"dash", "boing", "combo", "chest", "powerup", "spit", "splat"]
+const TRACKS := ["menu", "battle", "boss"]
+const MUSIC_DB := -9.0
+const POOL_SIZE := 16
+## Minimum seconds between two plays of the same sound, so crowds don't turn into noise.
+const MIN_GAP := {"hit": 0.05, "pop": 0.04, "gem": 0.03, "zap": 0.06, "spawn": 0.15, "whoosh": 0.08}
+
+static var inst: Sfx
+
+var streams := {}
+var tracks := {}
+var pool: Array[AudioStreamPlayer] = []
+var next_player := 0
+var last_play := {}
+var music_a: AudioStreamPlayer
+var music_b: AudioStreamPlayer
+var current_track := ""
+var music_enabled := true
+## In headless runs (automated tests) there is no audio device; the dummy driver never
+## finishes playbacks, which shows up as leaks at exit. So stay silent there.
+var silent := false
+
+
+func _ready() -> void:
+	inst = self
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	silent = DisplayServer.get_name() == "headless"
+	for n: String in SOUNDS:
+		streams[n] = load("res://audio/sfx_%s.wav" % n)
+	for t: String in TRACKS:
+		var s: AudioStreamWAV = load("res://audio/music_%s.wav" % t)
+		if s:
+			s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			s.loop_begin = 0
+			s.loop_end = s.data.size() / 2  # 16-bit mono: 2 bytes per sample
+		tracks[t] = s
+	for i in POOL_SIZE:
+		var p := AudioStreamPlayer.new()
+		add_child(p)
+		pool.append(p)
+	music_a = AudioStreamPlayer.new()
+	music_b = AudioStreamPlayer.new()
+	add_child(music_a)
+	add_child(music_b)
+
+
+static func play(sound: String, volume_db: float = 0.0, pitch_jitter: float = 0.06, pitch: float = 1.0) -> void:
+	if inst:
+		inst._play(sound, volume_db, pitch_jitter, pitch)
+
+
+static func music(track: String) -> void:
+	if inst:
+		inst._music(track)
+
+
+static func toggle_music() -> bool:
+	if inst == null:
+		return false
+	inst.music_enabled = not inst.music_enabled
+	var t := inst.current_track
+	inst.current_track = ""
+	if inst.music_enabled:
+		inst._music(t)
+	else:
+		inst.music_a.stop()
+		inst.music_b.stop()
+		inst.current_track = t
+	return inst.music_enabled
+
+
+func _play(sound: String, volume_db: float, pitch_jitter: float, pitch: float = 1.0) -> void:
+	if silent:
+		return
+	var stream: AudioStream = streams.get(sound)
+	if stream == null:
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	var gap: float = MIN_GAP.get(sound, 0.0)
+	if now - float(last_play.get(sound, -10.0)) < gap:
+		return
+	last_play[sound] = now
+	var p := pool[next_player]
+	next_player = (next_player + 1) % pool.size()
+	p.stream = stream
+	p.volume_db = volume_db
+	p.pitch_scale = pitch * (1.0 + randf_range(-pitch_jitter, pitch_jitter))
+	p.play()
+
+
+func _music(track: String) -> void:
+	if track == current_track:
+		return
+	current_track = track
+	if not music_enabled or silent:
+		return
+	# Crossfade: the old track fades out on one player while the new one fades in on the other.
+	var old := music_a
+	var new := music_b
+	music_a = new
+	music_b = old
+	if old.playing:
+		var out := create_tween()
+		out.tween_property(old, "volume_db", -40.0, 0.8)
+		out.tween_callback(old.stop)
+	var stream: AudioStream = tracks.get(track)
+	if stream == null:
+		new.stop()
+		return
+	new.stream = stream
+	new.volume_db = -40.0
+	new.play()
+	var fade := create_tween()
+	fade.tween_property(new, "volume_db", MUSIC_DB, 0.8)
+
+
+func _exit_tree() -> void:
+	# Stop everything so no playback objects outlive the game at shutdown.
+	for p in pool:
+		p.stop()
+		p.stream = null
+	for p in [music_a, music_b]:
+		p.stop()
+		p.stream = null
+	streams.clear()
+	tracks.clear()
+
+
+func stop_music() -> void:
+	current_track = ""
+	for p in [music_a, music_b]:
+		if p.playing:
+			var out := create_tween()
+			out.tween_property(p, "volume_db", -40.0, 0.5)
+			out.tween_callback(p.stop)

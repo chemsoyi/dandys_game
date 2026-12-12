@@ -1,0 +1,129 @@
+# Garden Guard
+
+A 3D survivor-like made in **Godot 4.8** (GDScript). Pick one of ten garden guardians and hold off waves of the Blight until the Rot King appears, then defeat it.
+
+## Run
+
+Open `project.godot` in Godot 4.8 and press **F5**, or from a terminal:
+
+```
+"C:\Program Files\Godot_v4.8-stable_win64.exe\Godot_v4.8-stable_win64.exe" --path .
+```
+
+## Controls
+
+| Action | Keyboard | Gamepad |
+|---|---|---|
+| Move | WASD / Arrow keys | Left stick |
+| Jump (land on enemies to stomp them) | Space / Enter | A |
+| Ground pound (while in the air) | Space / Enter | A |
+| Fly – Glim and Buzzby (hold in the air) | Hold Space / Enter | Hold A |
+| Dash (brief invulnerability, hits enemies) | Shift / K | B |
+| Rotate camera 45° | Q / E | LB / RB |
+| Pause | Esc / P | Start |
+| Music on/off | M | |
+| Pick a level-up card | Click, or 1 / 2 / 3 | A |
+
+## Guardians
+
+| Guardian | Role | Weapon → evolution | Skill |
+|---|---|---|---|
+| Thistle | Bruiser | Thorn Whirl → Bramble Storm (orbiting thorns) | – |
+| Glim | Sharpshooter | Spark Shot → Starfall (homing sparks) | **Flight** – hold Jump in mid-air to fly, up to 10 s (let go to drop; meter recharges on the ground) |
+| Cobble | Tank | Quake Pulse → Earthshaker (area pulses) | – |
+| Lilypip | Jumper | Lily Disc → Lotus Cyclone (piercing discs) | Biggest jumps and stomps. **Gobble** – every 30 s, automatically snaps up the nearest enemy with its long tongue and heals 10 HP (not bosses) |
+| Puffcap | Alchemist | Toxic Cloud → Plague Garden (lingering poison clouds) | **Regrowth** – slowly regenerates HP |
+| Zephyr | Skyrunner | Gust Twister → Hurricane (tornadoes that drag enemies in) | **Updraft** – double jump |
+| Prickle | Defender | Needle Burst → Cactus Bloom (needles in every direction) | **Spiny** – enemies that touch it get pricked; 25% less contact damage |
+| Buzzby | Pollinator | Pollen Zap → Hive Storm (zaps that chain from enemy to enemy) | **Nectar Sense** – 2.5× pickup range and +25% XP. **Flight** like Glim (hold Jump, up to 10 s). **Sting** – when an enemy comes inside the dashed yellow ring (2.5 m) around Buzzby, it is stung and defeated at once; recharges in 20 s (not bosses) |
+| Sprig | Skirmisher | Maple Key → Autumn Gale (spinning seeds that fly out and come back) | **Quickstep** – dash recharges twice as fast and hits a wider path |
+| Gourdon | Bombardier | Seed Bomb → Pumpkin Barrage (lobbed bombs that explode on landing) | **Second Bloom** – once per run, survives a fatal hit with half HP and a blast |
+
+For Glim and Buzzby, a quick tap of Jump in mid-air is the ground pound (holding it flies). For Zephyr, a further Jump press after the double jump is the ground pound.
+
+## Maps and difficulty
+
+After choosing a guardian you pick a map and a difficulty (**Easy / Medium / Hard** – enemy health, damage, spawn rate and your HP all change). Cleared maps are remembered per difficulty, and winning offers **Next Map**.
+
+| # | Map | Hazard | Boss(es) |
+|---|---|---|---|
+| 1 | Sunny Garden | – | Rot King |
+| 2 | Frosty Peaks | Slippery ice | Frost Golem (ice boulder volleys + slam) |
+| 3 | Sunset Dunes | Quicksand pits slow you | Magma Beetle (telegraphed charges, fire trail) |
+| 4 | Moonlit Grove | Night; lots of bounce mushrooms | Rot King (empowered) |
+| 5 | Ember Volcano | Lava pools + meteor showers | Magma Beetle (empowered) |
+| 6 | Blight Core | Meteor showers | Frost Golem → Magma Beetle → Rot King |
+
+Weapons evolve when they reach level 5. Swarms are announced (horn + on-screen warning) at 0:40, 1:20, 2:00 and 2:40. Bosses arrive at 3:00 (the Blight Core has three, from 2:30); red circles and lanes on the ground warn of their attacks.
+
+While airborne, a dotted arc shows your jump and a ring marks the landing spot – it turns gold when you're about to stomp an enemy. The gold ring and yellow arrow always mark your guardian.
+
+### Moves and tricks
+
+- **Stomp combos** – chain stomps without touching the ground. Damage grows (up to 3×), every 3rd stomp drops bonus crystals, every 5th sends out a shockwave, and landing pays out bonus XP.
+- **Ground pound** – press jump in mid-air to slam down. The higher you fall, the bigger the shockwave.
+- **Bounce mushrooms** – land on the red toadstools to launch high into the air. Ground-pound onto one for a *super bounce*.
+- **Pillars** – climb the grassy stone pillars to get above the crowd (Spore Spitters will still lob bombs at you).
+- **Treasure chests** – dropped by Bramble Ogres (and sometimes Spitters). Each holds a 10-second power-up: **Frenzy** (2.5× attack speed), **Magnet** (all crystals fly to you) or **Giant** (grow and crush everything).
+
+### The Blight
+
+| Enemy | Notes |
+|---|---|
+| Blightling | Basic slime |
+| Thorn Beetle | Fast |
+| Spore Spitter | Keeps its distance and lobs bombs – watch for the red landing circle |
+| Bramble Ogre | Elite with a green aura; tough, may drop a chest |
+| Puffbomb | Runs at you, lights its fuse (red circle) and explodes – the blast hurts other Blight too |
+| Barkback | Armoured turtle: weapons do 25% damage, but stomps, pounds and dashes hit fully |
+| Gloomwisp | Flying ghost; floats through pillars and rises to reach you on top of them |
+| Gloop | Big slime that splits into three Blightlings when popped |
+
+Which enemies appear (and when) depends on the map – the map screen lists them.
+
+## Audio
+
+All music and sound effects are original and synthesised by [tools/gen_audio.py](tools/gen_audio.py) (Python standard library only). To regenerate `audio/`:
+
+```
+python tools/gen_audio.py
+```
+
+## Project layout
+
+- `scenes/main.tscn` – entry scene
+- `scripts/main.gd` – menus, HUD, overlays, automated test mode
+- `scripts/game_world.gd` – a run: spawning, XP, upgrades, boss, effects
+- `scripts/player.gd`, `enemy.gd`, `weapon.gd`, `projectile.gd`, `gem.gd` – gameplay
+- `scripts/character_model.gd` – all character/enemy models, built from primitive meshes
+- `scripts/scenery.gd` – sky, lighting, fog, island and decoration
+- `scripts/audio.gd` – sound effects and music (`Sfx.play(...)`, `Sfx.music(...)`)
+- `audio/` – generated music loops and sound effects
+- `scripts/game_data.gd` – title, guardian stats, weapon names
+
+## Automated test mode
+
+```
+# Headless simulated run (guardian 0-9), boss forced at 0:20
+Godot_v4.8-stable_win64_console.exe --headless --path . --fixed-fps 60 -- --autotest=0 --seconds=120 --boss
+
+# Also walk through the menus, and save screenshots (needs a window, so no --headless)
+Godot_v4.8-stable_win64_console.exe --path . --fixed-fps 60 -- --autotest=0 --seconds=50 --boss --ui --shots=C:/some/folder
+```
+
+Extra test flags (after `--`):
+
+| Flag | What it tests |
+|---|---|
+| `--mortal` | Bot can die (default is invincible) |
+| `--frail` | Bot has 1 HP – exercises the death / game-over path |
+| `--weakboss` | Boss has 150 HP – exercises the victory path |
+| `--hearts` | Drops a heart next to the hurt bot and checks it heals |
+| `--keys` | Drives movement/jump through real input actions; presses Esc to pause/unpause; picks level-ups with the `1` key and a mouse click |
+| `--flyhold` | Holds / taps the real Jump action to check hold-to-fly and tap-to-pound (use with Glim `1` or Buzzby `7`) |
+| `--crowd` | Starts with ~170 enemies; run without `--headless` and without `--fixed-fps` to measure real FPS |
+| `--stomper` | Bot chases enemies and stomps them, to exercise combos, chests and power-ups |
+| `--level=N` | Map 0–5 (default 0) |
+| `--difficulty=easy\|medium\|hard` | Difficulty (default medium) |
+
+`--autotest=N` picks the guardian (0–9). With `--boss`, a map's bosses arrive at 0:20, 0:40, 1:00.
