@@ -35,6 +35,9 @@ var msg_tween: Tween
 var dash_bar: ProgressBar
 var fly_row: HBoxContainer
 var fly_bar: ProgressBar
+var special_row: HBoxContainer
+var special_name: Label
+var special_bar: ProgressBar
 var boss_name_label: Label
 var power_label: Label
 var combo_label: Label
@@ -58,6 +61,9 @@ var auto_mortal := false
 var auto_weakboss := false
 var auto_hearts := false
 var auto_keys := false
+var auto_flyhold := false
+var flyhold_step := 0
+var flyhold_pounds := 0
 var auto_crowd := false
 var auto_frail := false
 var auto_stomper := false
@@ -94,7 +100,7 @@ func _setup_input() -> void:
 	_add_keys("move_right", [KEY_D, KEY_RIGHT])
 	_add_keys("move_up", [KEY_W, KEY_UP])
 	_add_keys("move_down", [KEY_S, KEY_DOWN])
-	_add_keys("jump", [KEY_SPACE])
+	_add_keys("jump", [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER])
 	_add_keys("pause", [KEY_ESCAPE, KEY_P])
 	_add_keys("toggle_music", [KEY_M])
 	_add_keys("dash", [KEY_SHIFT, KEY_K])
@@ -189,6 +195,9 @@ func _parse_args() -> void:
 		elif a == "--hearts":
 			auto_hearts = true
 		elif a == "--keys":
+			auto_keys = true
+		elif a == "--flyhold":
+			auto_flyhold = true
 			auto_keys = true
 		elif a == "--crowd":
 			auto_crowd = true
@@ -398,8 +407,8 @@ func _show_title() -> void:
 	var play := _button("PLAY", _show_select)
 	r.add_child(play)
 	r.add_child(_button("QUIT", func() -> void: get_tree().quit()))
-	v.add_child(_label("Move: WASD     Jump: Space (land on enemies to stomp!)     Ground pound: Space in mid-air     Dash: Shift", 20))
-	v.add_child(_label("Rotate camera: Q / E     Pause: Esc     Music: M", 20))
+	v.add_child(_label("Move: WASD     Jump: Space / Enter (land on enemies to stomp!)     Ground pound: tap Jump in mid-air     Dash: Shift", 20))
+	v.add_child(_label("Glim & Buzzby: hold Jump in mid-air to fly     Rotate camera: Q / E     Pause: Esc     Music: M", 20))
 	play.grab_focus()
 
 
@@ -675,7 +684,18 @@ func _build_hud() -> void:
 	fly_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	fly_row.add_child(fly_bar)
 	fly_row.visible = false
-	power_label = _label("", 24, Color(1.0, 0.85, 0.3), 10)
+	special_row = HBoxContainer.new()
+	special_row.add_theme_constant_override("separation", 8)
+	tl.add_child(special_row)
+	special_name = _label("STING", 16)
+	special_row.add_child(special_name)
+	special_bar = _bar(Color(1.0, 0.5, 0.6))
+	special_bar.custom_minimum_size = Vector2(120, 14)
+	special_bar.max_value = 1.0
+	special_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	special_row.add_child(special_bar)
+	special_row.visible = false
+	power_label =_label("", 24, Color(1.0, 0.85, 0.3), 10)
 	power_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	tl.add_child(power_label)
 
@@ -749,8 +769,12 @@ func _update_hud() -> void:
 	time_label.text = line
 	info_label.text = "Level %d\nBlight cleared: %d\n%s (%s)" % [world.level, world.kills, world.map_data["name"],
 		GameData.DIFFICULTIES[world.difficulty_id]["name"]]
-	fly_row.visible = p.skill == "fly"
+	fly_row.visible = p.can_fly
 	fly_bar.value = p.fly_meter / p.FLY_MAX
+	special_row.visible = p.special != ""
+	if p.special != "":
+		special_name.text = "STING" if p.special == "sting" else "GULP"
+		special_bar.value = 1.0 - clampf(p.special_cd / p.special_cd_max, 0.0, 1.0)
 	var b = world._alive_boss()
 	if b != null:
 		boss_box.visible = true
@@ -978,6 +1002,9 @@ func _physics_process(delta: float) -> void:
 	var to: Vector3 = target - p.global_position
 	var want := Vector2(to.x, to.z).normalized()
 	var jump_now := fmod(auto_t, 0.7) < delta
+	if auto_flyhold:
+		_flyhold_test(p)
+		return
 	if auto_stomper:
 		# Chase the nearest enemy and jump on it, to exercise stomp combos.
 		var e = world.nearest_enemy(p.global_position, 30.0)
@@ -1091,6 +1118,50 @@ func _press_direction(v: Vector2) -> void:
 			Input.action_release(action)
 
 
+## --flyhold: drives the real Jump action to check hold-to-fly for Glim / Buzzby.
+## Each step fires once when its time is reached.
+func _flyhold_test(p) -> void:
+	var steps := [
+		[1.0, "press"],                       # jump from the ground and keep holding
+		[3.0, "check_flying:hold from take-off flies"],
+		[4.0, "release"],
+		[4.1, "check_dropped:release stops flight without a pound"],
+		[6.0, "press"], [6.05, "release"],    # normal jump...
+		[6.4, "press_count"], [6.5, "release"],   # ...then a quick tap in mid-air
+		[6.55, "check_pound:quick tap in mid-air ground-pounds"],
+		[8.0, "press"], [8.05, "release"],
+		[8.4, "press"],                       # fresh press in mid-air, then hold
+		[9.8, "check_flying:fresh press in mid-air and hold flies"],
+		[10.0, "release"],
+		[10.1, "check_dropped:release after holding does not pound"],
+		[11.0, "done"],
+	]
+	if flyhold_step >= steps.size() or auto_t < float(steps[flyhold_step][0]):
+		return
+	var act: String = steps[flyhold_step][1]
+	flyhold_step += 1
+	var label := act.get_slice(":", 1)
+	match act.get_slice(":", 0):
+		"press":
+			Input.action_press("jump")
+		"press_count":
+			flyhold_pounds = p.pounds
+			Input.action_press("jump")
+		"release":
+			Input.action_release("jump")
+		"check_flying":
+			print("AUTOTEST %s %s (flying=%s meter=%.1f)" % ["PASS" if p.flying else "FAIL", label, p.flying, p.fly_meter])
+		"check_dropped":
+			var ok: bool = not p.flying and not p.pounding
+			print("AUTOTEST %s %s (flying=%s pounding=%s)" % ["PASS" if ok else "FAIL", label, p.flying, p.pounding])
+		"check_pound":
+			var ok: bool = p.pounding or p.pounds > flyhold_pounds
+			print("AUTOTEST %s %s (pounding=%s)" % ["PASS" if ok else "FAIL", label, p.pounding])
+		"done":
+			print("AUTOTEST_DONE")
+			get_tree().quit()
+
+
 ## Opens and closes the pause menu with the real Esc key, checking each step.
 func _pause_test(delta: float) -> void:
 	if not auto_keys or world.awaiting_choice:
@@ -1150,9 +1221,9 @@ func _print_report(prefix: String) -> void:
 	print("%s | level=%d kills=%d enemies=%d gems=%d weapon=%s Lv%d | stomps=%d dmg_taken=%d levelups=%d | boss=%s" % [
 		prefix, world.level, world.kills, world.enemies_cache.size(), get_tree().get_node_count_in_group("gems"),
 		world.weapon.display_name(), world.weapon.level, p.stomps, int(p.damage_taken), auto_levelups, boss_txt])
-	print("    moves: dashes=%d pounds=%d bounces=%d max_combo=%d chests=%d powerups=%d obstacles=%d flights=%d air_jumps=%d meteors=%d revives=%d" % [
+	print("    moves: dashes=%d pounds=%d bounces=%d max_combo=%d chests=%d powerups=%d obstacles=%d flights=%d air_jumps=%d meteors=%d revives=%d specials=%d" % [
 		p.dashes, p.pounds, p.bounces, p.max_combo, world.chests_opened, world.powerups_used, world.obstacles.size(),
-		p.flights, p.air_jumps_used, world.meteors, p.revives])
+		p.flights, p.air_jumps_used, world.meteors, p.revives, p.specials_used])
 	var kinds := {}
 	for e in world.enemies_cache:
 		if is_instance_valid(e):

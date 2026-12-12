@@ -58,6 +58,19 @@ var xp_bonus := 1.0
 var dash_reach := 0.6
 var revive_ready := false
 var revives := 0
+var can_fly := false
+var fly_tap := false
+var fly_hold_t := 0.0
+var ai_hold := 0.0
+const FLY_TAP_TIME := 0.2
+## Automatic special move: "sting" (Buzzby) or "eat" (Lilypip). Ready at the start, then on cooldown.
+var special := ""
+var special_cd := 0.0
+var special_cd_max := 20.0
+var specials_used := 0
+const STING_RANGE := 3.5
+## Gobble reaches the nearest enemy anywhere on the island.
+const EAT_RANGE := 1000.0
 # Map effects (set each frame by the world / zones).
 var ice := false
 var slow_factor := 1.0
@@ -104,6 +117,14 @@ func setup(d: Dictionary, w) -> void:
 		dash_cooldown_max *= 0.5
 		dash_reach = 1.5
 	revive_ready = skill == "revive"
+	var abilities: Array = d.get("abilities", [])
+	can_fly = skill == "fly" or abilities.has("fly")
+	if abilities.has("sting"):
+		special = "sting"
+		special_cd_max = 20.0
+	elif abilities.has("eat"):
+		special = "eat"
+		special_cd_max = 30.0
 	collision_layer = 1
 	collision_mask = 4 | 2 | 8
 	var cs := CollisionShape3D.new()
@@ -143,6 +164,11 @@ func _physics_process(delta: float) -> void:
 		air_time += delta
 	var jump_pressed := ai_jump if use_ai else Input.is_action_just_pressed("jump")
 	var dash_pressed := ai_dash if use_ai else Input.is_action_just_pressed("dash")
+	if use_ai and ai_jump:
+		# The test bot sometimes holds the button (to fly) and sometimes just taps it.
+		ai_hold = randf_range(0.4, 3.0) if randf() < 0.6 else 0.05
+	ai_hold = maxf(ai_hold - delta, 0.0)
+	var jump_held := ai_hold > 0.0 if use_ai else Input.is_action_pressed("jump")
 	ai_jump = false
 	ai_dash = false
 	jump_buffer = JUMP_BUFFER_TIME if jump_pressed else jump_buffer - delta
@@ -172,7 +198,20 @@ func _physics_process(delta: float) -> void:
 		else:
 			velocity.x = target.x
 			velocity.z = target.y
-		if flying:
+		# Flight is held: Glim and Buzzby fly only while Jump stays held in mid-air.
+		if can_fly and not on_floor:
+			if flying and not jump_held:
+				flying = false
+				if fly_tap and fly_hold_t < FLY_TAP_TIME:
+					_start_pound()  # a quick tap in mid-air is still a ground pound
+			elif not flying and jump_held and not jump_pressed and velocity.y <= 0.0 \
+					and air_time > 0.12 and fly_meter > 0.3:
+				# Kept holding Jump from take-off: start flying at the top of the jump.
+				_start_flight(false)
+		if pounding:
+			pass
+		elif flying:
+			fly_hold_t += delta
 			_fly(delta)
 		elif not on_floor:
 			velocity.y -= GRAVITY * delta
@@ -211,6 +250,8 @@ func _physics_process(delta: float) -> void:
 		_giant_crush()
 	if regen > 0.0 and hp < max_hp:
 		hp = minf(hp + regen * delta, max_hp)
+	if special != "":
+		_special(delta)
 	slow_factor = 1.0
 
 	invuln = maxf(invuln - delta, 0.0)
@@ -280,10 +321,8 @@ func _air_action() -> void:
 	if flying:
 		flying = false
 		_start_pound()
-	elif skill == "fly" and fly_meter > 0.3:
-		flying = true
-		flights += 1
-		Sfx.play("dash", -6.0, 0.0, 1.5)
+	elif can_fly and fly_meter > 0.3:
+		_start_flight(true)
 	elif skill == "double_jump" and air_jumps > 0:
 		air_jumps -= 1
 		air_jumps_used += 1
@@ -293,6 +332,15 @@ func _air_action() -> void:
 		world.ring_effect(global_position, 1.2, Color(0.85, 0.95, 1.0), 0.25)
 	elif air_time > 0.2:
 		_start_pound()
+
+
+## `tap`: started by a fresh press in mid-air, so releasing quickly counts as a ground pound.
+func _start_flight(tap: bool) -> void:
+	flying = true
+	fly_tap = tap
+	fly_hold_t = 0.0
+	flights += 1
+	Sfx.play("dash", -6.0, 0.0, 1.5)
 
 
 ## Flight: hold a cruising height a few metres above whatever is below, until the meter runs out.
@@ -305,6 +353,82 @@ func _fly(delta: float) -> void:
 		world.burst(global_position + Vector3(0, 0.3, 0), Color(1.0, 0.9, 0.4), 2, 1.0)
 	if fly_meter <= 0.0:
 		flying = false
+
+
+## Sting / eat: when ready, use it on the closest regular enemy in range. Bosses are immune.
+func _special(delta: float) -> void:
+	special_cd = maxf(special_cd - delta, 0.0)
+	if special_cd > 0.0:
+		return
+	var reach := STING_RANGE if special == "sting" else EAT_RANGE
+	var best = null
+	var best_d := reach
+	for e in world.get_enemies():
+		if not is_instance_valid(e) or e.dead or e.is_boss or e.emerge > 0.0:
+			continue
+		var d: float = e.global_position.distance_to(global_position)
+		if d < best_d:
+			best_d = d
+			best = e
+	if best == null:
+		return
+	special_cd = special_cd_max
+	specials_used += 1
+	if special == "sting":
+		_sting(best)
+	else:
+		_eat(best)
+
+
+## Buzzby darts its stinger into the enemy, defeating it outright.
+func _sting(e) -> void:
+	var to: Vector3 = e.center()
+	var dart := Node3D.new()
+	world.add_child(dart)
+	var from := global_position + Vector3(0, 0.7, 0)
+	dart.global_position = from
+	if from.distance_to(to) > 0.05:
+		dart.look_at(to, Vector3.UP)
+	CharacterModel.cone(dart, 0.07, 0.35, Color(0.15, 0.12, 0.1), Vector3.ZERO, Vector3(-PI / 2.0, 0, 0), 0.0)
+	var tw := dart.create_tween()
+	tw.tween_property(dart, "global_position", to, 0.12)
+	tw.tween_callback(dart.queue_free)
+	if is_instance_valid(e) and not e.dead:
+		e.take_damage(e.hp + 1.0, true)
+	world.burst(to, Color(1.0, 0.85, 0.2), 12, 4.0)
+	world.ring_effect(to, 1.2, Color(1.0, 0.85, 0.2), 0.25)
+	world.show_damage(to + Vector3(0, 0.8, 0), 0.0, true, "STING!")
+	Sfx.play("zap", -4.0, 0.0, 0.7)
+
+
+## Lilypip shoots out its tongue, reels the enemy in and gulps it down (heals a little).
+func _eat(e) -> void:
+	var mouth := global_position + Vector3(0, 0.66, 0) + facing * 0.4
+	var to: Vector3 = e.center()
+	var dist := mouth.distance_to(to)
+	var tongue := Node3D.new()
+	world.add_child(tongue)
+	tongue.global_position = mouth
+	if dist > 0.05:
+		tongue.look_at(to, Vector3.UP)
+	var strip := Node3D.new()
+	tongue.add_child(strip)
+	CharacterModel.cylinder(strip, 0.07, 1.0, Color(1.0, 0.45, 0.55), Vector3(0, 0, -0.5), Vector3(PI / 2.0, 0, 0), 0.2)
+	CharacterModel.sphere(strip, 0.14, Color(1.0, 0.4, 0.5), Vector3(0, 0, -1.0), Vector3(1.0, 1.0, 0.6), 0.2)
+	strip.scale = Vector3(1, 1, 0.01)
+	var tw := tongue.create_tween()
+	# Longer reaches take a little longer, so the tongue is visible shooting out and reeling in.
+	var out_t := 0.1 + dist * 0.012
+	var back_t := 0.22 + dist * 0.015
+	tw.tween_property(strip, "scale", Vector3(1, 1, dist), out_t)
+	tw.tween_property(strip, "scale", Vector3(1, 1, 0.01), back_t)
+	tw.tween_callback(tongue.queue_free)
+	if is_instance_valid(e) and not e.dead:
+		e.swallowed(mouth, out_t, back_t)
+	heal(10.0)
+	squash = 0.4
+	world.show_damage(global_position + Vector3(0, 1.8, 0), 0.0, true, "GULP!")
+	Sfx.play("pop", -2.0, 0.0, 0.6)
 
 
 func _start_pound() -> void:

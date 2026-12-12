@@ -730,36 +730,58 @@ static func _prickle(b: Node3D) -> void:
 	sphere(b, 0.05, Color(1.0, 0.6, 0.7), Vector3(0.2, 0.76, r - 0.04))
 
 
-## Round, fuzzy bumblebee with stripes, see-through wings and a little stinger.
+## Bumblebee: a big fuzzy abdomen striped yellow and black with a white tail, a black
+## fuzzy thorax with a yellow collar, a round head, see-through wings and a stinger.
 static func _buzzby(b: Node3D) -> void:
-	var yellow := Color(1.0, 0.76, 0.18)
-	var black := Color(0.14, 0.11, 0.12)
-	var c := Vector3(0, 0.75, 0)
-	var r := 0.5
+	var yellow := Color(1.0, 0.78, 0.15)
+	var black := Color(0.12, 0.1, 0.1)
+	var white := Color(0.98, 0.96, 0.9)
+	# Legs: two to stand on, plus little front legs.
 	for side: float in [-1.0, 1.0]:
-		sphere(b, 0.1, black, Vector3(side * 0.18, 0.12, 0.08), Vector3(1.0, 0.7, 1.3))
-		cylinder(b, 0.03, 0.22, black, Vector3(side * 0.18, 0.25, 0.08))
-		sphere(b, 0.09, black, Vector3(side * 0.5, 0.62, 0.12))
-	sphere(b, r, yellow, c)
-	# Stripes: thin bands that follow the body's curve.
-	for d: float in [-0.12, -0.32]:
-		var band := sqrt(r * r - d * d) + 0.012
-		sphere(b, band, black, c + Vector3(0, d, 0), Vector3(1.0, 0.075 / band, 1.0))
-	# Fuzzy collar of soft tufts.
-	for i in 10:
-		var a := TAU * i / 10.0
-		sphere(b, 0.09, Color(1.0, 0.93, 0.7), c + Vector3(cos(a) * 0.4, 0.26, sin(a) * 0.4), Vector3.ONE, 0.1)
-	cone(b, 0.08, 0.26, black, c + Vector3(0, -0.15, -0.55), Vector3(-PI / 2.0, 0, 0))
+		cylinder(b, 0.03, 0.42, black, Vector3(side * 0.14, 0.21, 0.08))
+		sphere(b, 0.07, black, Vector3(side * 0.14, 0.04, 0.13), Vector3(1.0, 0.6, 1.4))
+		cylinder(b, 0.025, 0.28, black, Vector3(side * 0.3, 0.62, 0.18), Vector3(0.4, 0, side * 0.9))
+	# Abdomen: plump segments following an egg-shaped profile, banded yellow / black
+	# with a white tail, so the stripes wrap all the way round.
+	var ac := Vector3(0, 0.6, -0.26)
+	var cols := [yellow, black, yellow, black, white, white]
+	for k in cols.size():
+		var dz := 0.36 - k * 0.15
+		var r := 0.44 * sqrt(1.0 - pow(dz / 0.58, 2.0))
+		sphere(b, r, cols[k], ac + Vector3(0, 0, dz), Vector3(1.0, 0.95, 0.6))
+	# A little fuzz along the stripe edges.
+	for k: int in [1, 3]:
+		var dz := 0.36 - k * 0.15
+		var r := 0.44 * sqrt(1.0 - pow(dz / 0.58, 2.0))
+		for i in 10:
+			var a := TAU * i / 10.0
+			sphere(b, 0.05, cols[k], ac + Vector3(cos(a) * r * 0.98, sin(a) * r * 0.93, dz + 0.04))
+	cone(b, 0.06, 0.2, black, ac + Vector3(0, -0.02, -0.62), Vector3(-PI / 2.0, 0, 0))
+	# Thorax: black and fuzzy, with a bright yellow collar.
+	var tc := Vector3(0, 0.74, 0.06)
+	sphere(b, 0.28, black, tc)
+	for i in 14:
+		var a := TAU * i / 14.0
+		sphere(b, 0.085, yellow.lightened(0.1), tc + Vector3(cos(a) * 0.25, 0.17, sin(a) * 0.25))
+	for i in 8:
+		var a := TAU * i / 8.0
+		sphere(b, 0.08, black.lightened(0.08), tc + Vector3(cos(a) * 0.24, -0.06, sin(a) * 0.24))
+	# Wings on top of the thorax, angled back.
 	for side: float in [-1.0, 1.0]:
-		var wing := sphere(b, 0.3, Color(0.85, 0.95, 1.0), c + Vector3(side * 0.32, 0.42, -0.25),
-			Vector3(0.18, 0.6, 1.0), 0.3, 0.45)
+		var wing := sphere(b, 0.34, Color(0.85, 0.95, 1.0), tc + Vector3(side * 0.3, 0.32, -0.25),
+			Vector3(0.16, 0.55, 1.0), 0.3, 0.45)
 		wing.name = "WingL" if side < 0.0 else "WingR"
-		cylinder(b, 0.02, 0.36, black, c + Vector3(side * 0.13, 0.62, 0.2), Vector3(0.3, 0.0, -side * 0.4))
-		sphere(b, 0.06, black, c + Vector3(side * 0.22, 0.79, 0.27))
-	face(b, c + Vector3(0, 0.12, 0.44), 0.15, 0.11)
-	sphere(b, 0.04, Color(0.35, 0.15, 0.1), c + Vector3(0, -0.03, 0.49), Vector3(1.5, 0.6, 0.5))
-	sphere(b, 0.06, Color(1.0, 0.55, 0.45), c + Vector3(-0.28, 0.0, 0.4))
-	sphere(b, 0.06, Color(1.0, 0.55, 0.45), c + Vector3(0.28, 0.0, 0.4))
+	# Head with antennae that bend at the tips.
+	var hc := Vector3(0, 1.1, 0.14)
+	sphere(b, 0.31, yellow, hc)
+	for side: float in [-1.0, 1.0]:
+		cylinder(b, 0.022, 0.32, black, hc + Vector3(side * 0.12, 0.38, 0.05), Vector3(0.2, 0.0, -side * 0.35))
+		cylinder(b, 0.02, 0.16, black, hc + Vector3(side * 0.25, 0.56, 0.12), Vector3(0.9, 0.0, -side * 0.6))
+		sphere(b, 0.05, black, hc + Vector3(side * 0.3, 0.6, 0.2))
+	face(b, hc + Vector3(0, 0.03, 0.27), 0.13, 0.1)
+	sphere(b, 0.035, Color(0.35, 0.15, 0.05), hc + Vector3(0, -0.12, 0.29), Vector3(1.6, 0.6, 0.5))
+	sphere(b, 0.05, Color(1.0, 0.55, 0.4), hc + Vector3(-0.2, -0.07, 0.23))
+	sphere(b, 0.05, Color(1.0, 0.55, 0.4), hc + Vector3(0.2, -0.07, 0.23))
 
 
 ## A living maple leaf: the whole body is a five-lobed, toothed leaf with veins and a face,
@@ -804,25 +826,76 @@ static func _sprig(b: Node3D) -> void:
 	sphere(b, 0.05, Color(1.0, 0.62, 0.5), c + Vector3(0.21, -0.06, depth + 0.01), Vector3(1.0, 1.0, 0.4))
 
 
-## Grumpy ribbed pumpkin with a curly vine and a leaf on its stem.
+## Triangular prism, e.g. for carved jack-o'-lantern eyes. Faces +Z; `spin` turns the triangle
+## (0 points one corner down).
+static func tri(parent: Node3D, size: float, depth: float, color: Color, pos: Vector3, spin: float, glow: float) -> MeshInstance3D:
+	var m: Mesh = _mesh_cache.get("tri")
+	if m == null:
+		var cm := CylinderMesh.new()
+		cm.top_radius = 1.0
+		cm.bottom_radius = 1.0
+		cm.height = 1.0
+		cm.radial_segments = 3
+		cm.rings = 1
+		m = _cached_mesh("tri", cm)
+	var piv := Node3D.new()
+	piv.position = pos
+	piv.rotation.z = spin
+	parent.add_child(piv)
+	return _add(piv, m, color, Vector3.ZERO, Vector3(size, depth, size), Vector3(PI / 2.0, 0, 0), glow, 1.0)
+
+
+## Pumpkin: a squat, deeply ribbed orange gourd with a thick curved stem, vine leaves and
+## a curly tendril, and a glowing carved jack-o'-lantern face (with a grumpy frown).
 static func _gourdon(b: Node3D) -> void:
-	var orange := Color(0.95, 0.55, 0.15)
-	var green := Color(0.3, 0.55, 0.22)
+	var orange := Color(0.98, 0.52, 0.1)
+	var green := Color(0.28, 0.52, 0.2)
+	var candle := Color(1.0, 0.8, 0.25)
 	for side: float in [-1.0, 1.0]:
-		sphere(b, 0.15, green.darkened(0.2), Vector3(side * 0.28, 0.08, 0.1), Vector3(1.2, 0.6, 1.3))
-		sphere(b, 0.13, green, Vector3(side * 0.74, 0.5, 0.05), Vector3(0.8, 1.0, 0.8))
-	var c := Vector3(0, 0.6, 0)
-	sphere(b, 0.45, orange.darkened(0.1), c, Vector3(1.0, 0.9, 1.0))
-	for i in 8:
-		var a := TAU * i / 8.0 + PI / 8.0
-		var col := orange if i % 2 == 0 else orange.lightened(0.08)
-		sphere(b, 0.38, col, c + Vector3(cos(a) * 0.27, 0.0, sin(a) * 0.27), Vector3(0.72, 1.0, 0.72))
-	cylinder(b, 0.08, 0.28, Color(0.42, 0.35, 0.18), c + Vector3(0, 0.45, 0), Vector3(0.0, 0.0, 0.25))
-	sphere(b, 0.22, green, c + Vector3(0.22, 0.47, -0.08), Vector3(1.0, 0.15, 0.7))
-	for i in 4:
-		sphere(b, 0.04, green.lightened(0.1), c + Vector3(-0.12 - i * 0.07, 0.42 + sin(i * 1.6) * 0.06, -0.1 + cos(i * 1.6) * 0.06))
-	face(b, c + Vector3(0, 0.1, 0.52), 0.17, 0.11, true)
-	box(b, Vector3(0.22, 0.04, 0.05), Color(0.35, 0.15, 0.05), c + Vector3(0, -0.13, 0.57))
+		sphere(b, 0.15, green.darkened(0.2), Vector3(side * 0.3, 0.06, 0.15), Vector3(1.2, 0.5, 1.3))
+		sphere(b, 0.12, green, Vector3(side * 0.8, 0.45, 0.05), Vector3(0.8, 1.0, 0.8))
+	var c := Vector3(0, 0.5, 0)
+	sphere(b, 0.5, orange.darkened(0.25), c, Vector3(1.0, 0.78, 1.0))
+	# Ten plump ribs; the shading alternates so the grooves between them show.
+	for i in 10:
+		var piv := Node3D.new()
+		piv.position = c
+		piv.rotation.y = TAU * i / 10.0 + PI / 2.0
+		b.add_child(piv)
+		var col := orange if i % 2 == 0 else orange.darkened(0.07)
+		sphere(piv, 0.4, col, Vector3(0.33, 0.0, 0.0), Vector3(0.78, 0.9, 0.55))
+	# Sunken top, thick curved stem with a flared cap.
+	var top := c + Vector3(0, 0.32, 0)
+	sphere(b, 0.16, orange.darkened(0.3), top, Vector3(1.0, 0.4, 1.0))
+	var stem := Color(0.4, 0.38, 0.18)
+	cylinder(b, 0.09, 0.2, stem, top + Vector3(0, 0.1, 0))
+	cylinder(b, 0.075, 0.2, stem, top + Vector3(0.05, 0.26, 0), Vector3(0, 0, -0.5))
+	sphere(b, 0.085, stem.lightened(0.1), top + Vector3(0.11, 0.35, 0), Vector3(1.0, 0.6, 1.0))
+	# Two big vine leaves.
+	for lf in [[Vector3(-0.22, 0.04, -0.05), 0.5], [Vector3(0.12, 0.02, -0.22), -0.9]]:
+		var piv := Node3D.new()
+		piv.position = top + (lf[0] as Vector3)
+		piv.rotation = Vector3(0.0, float(lf[1]), 0.25)
+		b.add_child(piv)
+		sphere(piv, 0.2, green, Vector3(-0.12, 0, 0), Vector3(1.0, 0.12, 0.8))
+		for k in 3:
+			sphere(piv, 0.1, green.lightened(0.06), Vector3(-0.2 - 0.06 * k, 0.01, (k - 1) * 0.13), Vector3(1.0, 0.12, 0.8))
+	# Curly tendril.
+	for i in 9:
+		var t := i * 0.7
+		sphere(b, 0.025, green.lightened(0.15), top + Vector3(0.18 + cos(t) * 0.07 + i * 0.015, 0.05 + i * 0.03, sin(t) * 0.07 + 0.1))
+	# Carved face: dark hollows with candle light glowing inside.
+	var f := c + Vector3(0, 0.0, 0.0)
+	for side: float in [-1.0, 1.0]:
+		var ep := f + Vector3(side * 0.17, 0.1, 0.55)
+		tri(b, 0.11, 0.1, Color(0.25, 0.08, 0.02), ep, PI + side * 0.35, 0.0)
+		tri(b, 0.08, 0.12, candle, ep + Vector3(0, 0, 0.01), PI + side * 0.35, 2.5)
+	tri(b, 0.05, 0.12, candle, f + Vector3(0, -0.02, 0.6), PI, 2.5)
+	# Grumpy frown: a slit that turns down at the corners, with a couple of teeth.
+	box(b, Vector3(0.22, 0.06, 0.1), candle, f + Vector3(0, -0.14, 0.57), Vector3.ZERO, 2.5)
+	for side: float in [-1.0, 1.0]:
+		box(b, Vector3(0.1, 0.055, 0.1), candle, f + Vector3(side * 0.14, -0.17, 0.55), Vector3(0, -side * 0.35, -side * 0.5), 2.5)
+		box(b, Vector3(0.045, 0.04, 0.11), orange, f + Vector3(side * 0.05, -0.125, 0.58))
 
 
 # ---------------------------------------------------------------- new enemies

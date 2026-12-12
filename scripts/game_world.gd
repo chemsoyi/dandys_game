@@ -968,12 +968,12 @@ func warn_area(owner_node: Node3D, radius: float, duration: float) -> void:
 	tw.tween_callback(mi.queue_free)
 
 
-func show_damage(pos: Vector3, amount: float, big: bool = false) -> void:
+func show_damage(pos: Vector3, amount: float, big: bool = false, text: String = "") -> void:
 	var l := Label3D.new()
-	l.text = str(int(round(amount)))
+	l.text = text if text != "" else str(int(round(amount)))
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
-	l.font_size = 64 if big else 44
+	l.font_size = 80 if text != "" else (64 if big else 44)
 	l.outline_size = 12
 	l.pixel_size = 0.006
 	l.modulate = Color(1.0, 0.9, 0.3) if big else Color(1, 1, 1)

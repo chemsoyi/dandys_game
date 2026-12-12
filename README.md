@@ -15,8 +15,9 @@ Open `project.godot` in Godot 4.8 and press **F5**, or from a terminal:
 | Action | Keyboard | Gamepad |
 |---|---|---|
 | Move | WASD / Arrow keys | Left stick |
-| Jump (land on enemies to stomp them) | Space | A |
-| Ground pound (while in the air) | Space | A |
+| Jump (land on enemies to stomp them) | Space / Enter | A |
+| Ground pound (while in the air) | Space / Enter | A |
+| Fly – Glim and Buzzby (hold in the air) | Hold Space / Enter | Hold A |
 | Dash (brief invulnerability, hits enemies) | Shift / K | B |
 | Rotate camera 45° | Q / E | LB / RB |
 | Pause | Esc / P | Start |
@@ -28,17 +29,17 @@ Open `project.godot` in Godot 4.8 and press **F5**, or from a terminal:
 | Guardian | Role | Weapon → evolution | Skill |
 |---|---|---|---|
 | Thistle | Bruiser | Thorn Whirl → Bramble Storm (orbiting thorns) | – |
-| Glim | Sharpshooter | Spark Shot → Starfall (homing sparks) | **Flight** – Jump in mid-air to fly for 10 s (meter recharges on the ground) |
+| Glim | Sharpshooter | Spark Shot → Starfall (homing sparks) | **Flight** – hold Jump in mid-air to fly, up to 10 s (let go to drop; meter recharges on the ground) |
 | Cobble | Tank | Quake Pulse → Earthshaker (area pulses) | – |
-| Lilypip | Jumper | Lily Disc → Lotus Cyclone (piercing discs) | Biggest jumps and stomps |
+| Lilypip | Jumper | Lily Disc → Lotus Cyclone (piercing discs) | Biggest jumps and stomps. **Gobble** – every 30 s, automatically snaps up the nearest enemy with its long tongue and heals 10 HP (not bosses) |
 | Puffcap | Alchemist | Toxic Cloud → Plague Garden (lingering poison clouds) | **Regrowth** – slowly regenerates HP |
 | Zephyr | Skyrunner | Gust Twister → Hurricane (tornadoes that drag enemies in) | **Updraft** – double jump |
 | Prickle | Defender | Needle Burst → Cactus Bloom (needles in every direction) | **Spiny** – enemies that touch it get pricked; 25% less contact damage |
-| Buzzby | Pollinator | Pollen Zap → Hive Storm (zaps that chain from enemy to enemy) | **Nectar Sense** – 2.5× pickup range and +25% XP |
+| Buzzby | Pollinator | Pollen Zap → Hive Storm (zaps that chain from enemy to enemy) | **Nectar Sense** – 2.5× pickup range and +25% XP. **Flight** like Glim (hold Jump, up to 10 s). **Sting** – every 20 s, automatically stings a nearby enemy, defeating it at once (not bosses) |
 | Sprig | Skirmisher | Maple Key → Autumn Gale (spinning seeds that fly out and come back) | **Quickstep** – dash recharges twice as fast and hits a wider path |
 | Gourdon | Bombardier | Seed Bomb → Pumpkin Barrage (lobbed bombs that explode on landing) | **Second Bloom** – once per run, survives a fatal hit with half HP and a blast |
 
-For Glim and Zephyr, a further Jump press in mid-air (while flying / after the double jump) is the ground pound.
+For Glim and Buzzby, a quick tap of Jump in mid-air is the ground pound (holding it flies). For Zephyr, a further Jump press after the double jump is the ground pound.
 
 ## Maps and difficulty
 
@@ -119,6 +120,7 @@ Extra test flags (after `--`):
 | `--weakboss` | Boss has 150 HP – exercises the victory path |
 | `--hearts` | Drops a heart next to the hurt bot and checks it heals |
 | `--keys` | Drives movement/jump through real input actions; presses Esc to pause/unpause; picks level-ups with the `1` key and a mouse click |
+| `--flyhold` | Holds / taps the real Jump action to check hold-to-fly and tap-to-pound (use with Glim `1` or Buzzby `7`) |
 | `--crowd` | Starts with ~170 enemies; run without `--headless` and without `--fixed-fps` to measure real FPS |
 | `--stomper` | Bot chases enemies and stomps them, to exercise combos, chests and power-ups |
 | `--level=N` | Map 0–5 (default 0) |

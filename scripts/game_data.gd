@@ -17,7 +17,7 @@ const CHARACTERS := [
 		"id": "glim", "name": "Glim", "role": "Sharpshooter",
 		"desc": "A cheerful firefly. Fires homing sparks at the nearest foe.",
 		"color": Color(1.0, 0.82, 0.25), "max_hp": 80.0, "speed": 8.0, "jump": 10.5, "stomp": 20.0,
-		"weapon": "bolt", "skill": "fly", "skill_desc": "Flight: press Jump in mid-air to fly for 10 seconds.",
+		"weapon": "bolt", "skill": "fly", "skill_desc": "Flight: hold Jump in mid-air to fly (up to 10 seconds); let go to drop. Tap Jump in mid-air to ground-pound.",
 	},
 	{
 		"id": "cobble", "name": "Cobble", "role": "Tank",
@@ -29,7 +29,8 @@ const CHARACTERS := [
 		"id": "lilypip", "name": "Lilypip", "role": "Jumper",
 		"desc": "A springy tree frog. Huge jumps, crushing stomps, and lily-pad discs.",
 		"color": Color(0.36, 0.8, 0.42), "max_hp": 95.0, "speed": 7.0, "jump": 13.0, "stomp": 50.0,
-		"weapon": "disc", "skill": "", "skill_desc": "",
+		"weapon": "disc", "skill": "", "abilities": ["eat"],
+		"skill_desc": "Gobble: every 30 s, snaps up the nearest enemy with its long tongue and swallows it whole, healing 10 HP (not bosses).",
 	},
 	{
 		"id": "puffcap", "name": "Puffcap", "role": "Alchemist",
@@ -53,7 +54,9 @@ const CHARACTERS := [
 		"id": "buzzby", "name": "Buzzby", "role": "Pollinator",
 		"desc": "A fuzzy bumblebee. Pollen zaps leap from enemy to enemy.",
 		"color": Color(1.0, 0.7, 0.15), "max_hp": 90.0, "speed": 7.6, "jump": 10.5, "stomp": 22.0,
-		"weapon": "chain", "skill": "nectar", "skill_desc": "Nectar Sense: picks up crystals from much farther away and gains 25% more XP.",
+		"weapon": "chain", "skill": "nectar", "abilities": ["fly", "sting"],
+		"skill_desc": "Nectar Sense: picks up crystals from much farther away and gains 25% more XP.
+Flight: hold Jump in mid-air to fly (up to 10 s).   Sting: every 20 s, stings a nearby enemy, defeating it at once (not bosses).",
 	},
 	{
 		"id": "sprig", "name": "Sprig", "role": "Skirmisher",
