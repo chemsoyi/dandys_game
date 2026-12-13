@@ -16,6 +16,7 @@ var world
 var menu_world: Node3D
 var menu_heroes: Array[Node3D] = []
 var menu_mode := ""
+var menu_backdrop: Node3D
 var menu_t := 0.0
 var selected := 0
 var card_buttons: Array[Button] = []
@@ -336,9 +337,10 @@ func _ensure_menu_world() -> void:
 	add_child(menu_world)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	Scenery.add_sky_and_sun(menu_world)
+	Scenery.add_sky_and_sun(menu_world, "menu")
 	# A large island keeps the ring of trees behind the camera, so nothing blocks the lineup.
 	Scenery.add_island(menu_world, 13.0, rng)
+	menu_backdrop = Scenery.add_menu_backdrop(menu_world, rng)
 	menu_heroes.clear()
 	var n := GameData.CHARACTERS.size()
 	for i in n:
@@ -366,6 +368,8 @@ func _clear_menu_world() -> void:
 
 func _animate_menu(delta: float) -> void:
 	menu_t += delta
+	if is_instance_valid(menu_backdrop):
+		Scenery.animate_backdrop(menu_backdrop, menu_t, delta)
 	# A slow swing around the guardians shows off that the scene is 3D.
 	if menu_cam:
 		var a := sin(menu_t * 0.25) * 0.45
