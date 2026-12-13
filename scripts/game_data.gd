@@ -16,7 +16,7 @@ const CHARACTERS := [
 	{
 		"id": "glim", "name": "Glim", "role": "Sharpshooter",
 		"desc": "A cheerful firefly. Fires homing sparks at the nearest foe.",
-		"color": Color(1.0, 0.82, 0.25), "max_hp": 80.0, "speed": 8.0, "jump": 10.5, "stomp": 20.0,
+		"color": Color(1.0, 0.82, 0.25), "max_hp": 80.0, "speed": 9.5, "jump": 10.5, "stomp": 20.0,
 		"weapon": "bolt", "skill": "fly", "skill_desc": "Flight: hold Jump in mid-air to fly (up to 10 seconds); let go to drop. Tap Jump in mid-air to ground-pound.",
 	},
 	{
@@ -53,7 +53,7 @@ const CHARACTERS := [
 	{
 		"id": "buzzby", "name": "Buzzby", "role": "Pollinator",
 		"desc": "A fuzzy bumblebee. Pollen zaps leap from enemy to enemy.",
-		"color": Color(1.0, 0.7, 0.15), "max_hp": 90.0, "speed": 7.6, "jump": 10.5, "stomp": 22.0,
+		"color": Color(1.0, 0.7, 0.15), "max_hp": 90.0, "speed": 8.2, "jump": 10.5, "stomp": 22.0,
 		"weapon": "chain", "skill": "nectar", "abilities": ["fly", "sting"],
 		"skill_desc": "Nectar Sense: picks up crystals from much farther away and gains 25% more XP.
 Flight: hold Jump in mid-air to fly (up to 10 s).   Sting: when an enemy comes inside the yellow ring, stings it, defeating it at once (recharges in 20 s; not bosses).",
@@ -61,7 +61,7 @@ Flight: hold Jump in mid-air to fly (up to 10 s).   Sting: when an enemy comes i
 	{
 		"id": "sprig", "name": "Sprig", "role": "Skirmisher",
 		"desc": "A nimble living maple leaf. Throws spinning maple keys that fly out and come back.",
-		"color": Color(0.95, 0.42, 0.18), "max_hp": 90.0, "speed": 8.2, "jump": 11.0, "stomp": 22.0,
+		"color": Color(0.95, 0.42, 0.18), "max_hp": 90.0, "speed": 7.6, "jump": 11.0, "stomp": 22.0,
 		"weapon": "boomerang", "skill": "quickstep", "skill_desc": "Quickstep: dash recharges twice as fast and slices a wider path.",
 	},
 	{

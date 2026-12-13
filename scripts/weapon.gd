@@ -66,7 +66,7 @@ func stats() -> Dictionary:
 			return {"count": 8 if ev else 1 + level, "radius": 3.2 if ev else 1.8 + 0.25 * lv,
 				"damage": 40.0 if ev else 10.0 + 5.0 * lv, "spin": 4.5 if ev else 2.6 + 0.2 * lv}
 		"bolt":
-			return {"cooldown": 0.3 if ev else 1.1 - 0.12 * lv, "count": 5 if ev else 1 + floori(lv / 2.0),
+			return {"cooldown": 0.55 if ev else 1.1 - 0.12 * lv, "count": 3 if ev else 1 + floori(lv / 2.0),
 				"damage": 45.0 if ev else 12.0 + 6.0 * lv}
 		"pulse":
 			return {"cooldown": 1.1 if ev else 2.4 - 0.22 * lv, "radius": 7.5 if ev else 3.0 + 0.6 * lv,
