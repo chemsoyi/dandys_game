@@ -1,4 +1,6 @@
 extends Node
+
+const HeroAnim := preload("res://scripts/hero_anim.gd")
 ## Entry point: title screen, guardian select, HUD, level-up / pause / game-over screens.
 ## Also contains a headless test mode: run with `-- --autotest=<0-3> [--seconds=N] [--boss] [--ui]`.
 
@@ -390,7 +392,11 @@ func _animate_menu(delta: float) -> void:
 			h.position.y = 0.0
 			h.rotation.y = lerp_angle(h.rotation.y, 0.0, minf(1.0, 5.0 * delta))
 			h.scale = h.scale.lerp(Vector3.ONE, minf(1.0, 8.0 * delta))
-		body.position.y = base + absf(sin(menu_t * 2.5 + i * 0.8)) * 0.08
+		# Everyone idles with their own animation; the selected guardian walks on the spot.
+		var walking := 1.0 if (menu_mode == "select" or menu_mode == "maps") and i == selected else 0.0
+		var g := HeroAnim.animate(body, String(GameData.CHARACTERS[i]["id"]), menu_t + i * 0.7, walking, false)
+		body.position.y = base + g.x
+		body.rotation.z = g.y
 
 
 # ---------------------------------------------------------------- screens

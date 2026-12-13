@@ -1,4 +1,6 @@
 extends CharacterBody3D
+
+const HeroAnim := preload("res://scripts/hero_anim.gd")
 ## The guardian: camera-relative movement, jump, stomp combos, ground pound and dash.
 
 signal died
@@ -31,6 +33,8 @@ var model: Node3D
 var body: Node3D
 var hover := false
 var anim_t := 0.0
+var gait_t := 0.0
+var walk_blend := 0.0
 
 var air_time := 0.0
 var coyote := 0.0
@@ -553,9 +557,13 @@ func heal(amount: float) -> void:
 
 func _animate(delta: float, moving: bool) -> void:
 	anim_t += delta * (11.0 if moving else 3.0)
-	var hop := absf(sin(anim_t)) * (0.12 if moving and is_on_floor() else 0.03)
+	gait_t += delta
+	# Walk blend: 1 while moving on the ground, easing in and out so steps don't snap.
+	var target_walk := 1.0 if moving and is_on_floor() and dashing <= 0.0 else 0.0
+	walk_blend = move_toward(walk_blend, target_walk, delta * 5.0)
+	var g := HeroAnim.animate(body, String(data["id"]), gait_t, walk_blend, flying)
 	var base := (0.25 + sin(anim_t * 0.4) * 0.08) if hover else 0.0
-	body.position.y = base + hop
+	body.position.y = base + g.x
 	# Squash on landing, stretch on take-off, settling back to normal.
 	squash = lerpf(squash, 0.0, minf(1.0, 10.0 * delta))
 	body.scale = Vector3(1.0 - squash * 0.5, 1.0 + squash, 1.0 - squash * 0.5)
@@ -566,18 +574,11 @@ func _animate(delta: float, moving: bool) -> void:
 	elif moving:
 		lean = 0.15
 	body.rotation.x = lerpf(body.rotation.x, lean, minf(1.0, 10.0 * delta))
+	body.rotation.z = g.y
 	if pounding:
 		body.rotation.y += delta * 25.0
 	else:
 		body.rotation.y = lerp_angle(body.rotation.y, 0.0, minf(1.0, 12.0 * delta))
-	if body.has_node("WingL"):
-		var flap := sin(anim_t * (14.0 if flying else 6.0)) * (0.8 if flying else 0.5)
-		var wl := body.get_node_or_null("WingL") as Node3D
-		var wr := body.get_node_or_null("WingR") as Node3D
-		if wl:
-			wl.rotation.z = flap
-		if wr:
-			wr.rotation.z = -flap
 
 
 # ---------------------------------------------------------------- visibility aids

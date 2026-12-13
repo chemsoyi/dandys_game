@@ -113,6 +113,16 @@ static func face(parent: Node3D, center: Vector3, spacing: float, size: float, a
 				p + Vector3(0.0, size * 1.1, size * 0.4), Vector3(0.0, 0.0, side * 0.45))
 
 
+## An empty node to hang moving parts from (legs, arms, wings...). Children are placed
+## relative to `pos`, which is the joint the part swings around.
+static func pivot(parent: Node3D, pname: String, pos: Vector3) -> Node3D:
+	var n := Node3D.new()
+	n.name = pname
+	n.position = pos
+	parent.add_child(n)
+	return n
+
+
 static func _new_root() -> Array:
 	var root := Node3D.new()
 	var body := Node3D.new()
@@ -161,11 +171,13 @@ static func _thistle(b: Node3D) -> void:
 	# Spiny leaves at the base, with feet peeking out.
 	for side: float in [-1.0, 1.0]:
 		sphere(b, 0.13, green.darkened(0.2), Vector3(side * 0.18, 0.08, 0.1), Vector3(1.0, 0.6, 1.3))
+	var leaves: Array = []
 	for i in 5:
 		var piv := Node3D.new()
 		piv.position = Vector3(0, 0.06, 0)
 		piv.rotation.y = TAU * i / 5.0 + 0.6
 		b.add_child(piv)
+		leaves.append(piv)
 		sphere(piv, 0.3, green.darkened(0.1), Vector3(0.36, 0.0, 0.0), Vector3(1.0, 0.1, 0.3))
 		for k in 3:
 			for side: float in [-1.0, 1.0]:
@@ -211,10 +223,12 @@ static func _thistle(b: Node3D) -> void:
 		var col := pink if i % 3 == 0 else purple
 		cylinder(piv, 0.035, len, col, d * len * 0.5, Vector3(0, 0, -tilt))
 		sphere(piv, 0.05, pink.lightened(0.15), d * len, Vector3.ONE, 0.3)
-	# Leafy arms with spines.
+	# Leafy arms with spines (they flutter in the breeze).
 	for side: float in [-1.0, 1.0]:
-		sphere(b, 0.15, green, Vector3(side * 0.5, 0.55, 0.05), Vector3(0.6, 0.35, 1.1))
-		cone(b, 0.02, 0.12, spine, Vector3(side * 0.6, 0.6, 0.15), Vector3(0, 0, -side * 1.2))
+		var arm := pivot(b, "ArmL" if side < 0.0 else "ArmR", Vector3(side * 0.38, 0.57, 0.05))
+		sphere(arm, 0.15, green, Vector3(side * 0.12, -0.02, 0.0), Vector3(0.6, 0.35, 1.1))
+		cone(arm, 0.02, 0.12, spine, Vector3(side * 0.22, 0.03, 0.1), Vector3(0, 0, -side * 1.2))
+	b.set_meta("leaves", leaves)
 	face(b, c + Vector3(0, 0.05, R - 0.02), 0.15, 0.11)
 	sphere(b, 0.05, Color(0.2, 0.25, 0.1), c + Vector3(0, -0.13, R + 0.01), Vector3(1.6, 0.6, 0.5))
 	sphere(b, 0.055, Color(1.0, 0.6, 0.78), c + Vector3(-0.26, -0.07, R - 0.08))
@@ -242,10 +256,12 @@ static func _glim(b: Node3D) -> void:
 static func _cobble(b: Node3D) -> void:
 	var stone := Color(0.62, 0.63, 0.66)
 	var moss := Color(0.38, 0.66, 0.26)
-	# Little pebble feet and hands.
+	# Little pebble feet and hands, on joints so they can swing.
 	for side: float in [-1.0, 1.0]:
-		sphere(b, 0.16, stone.darkened(0.18), Vector3(side * 0.3, 0.08, 0.12), Vector3(1.2, 0.6, 1.3))
-		sphere(b, 0.15, stone.darkened(0.08), Vector3(side * 0.8, 0.42, 0.08), Vector3(1.0, 0.8, 1.0))
+		var leg := pivot(b, "LegL" if side < 0.0 else "LegR", Vector3(side * 0.3, 0.32, 0.06))
+		sphere(leg, 0.16, stone.darkened(0.18), Vector3(0, -0.24, 0.06), Vector3(1.2, 0.6, 1.3))
+		var arm := pivot(b, "ArmL" if side < 0.0 else "ArmR", Vector3(side * 0.7, 0.6, 0.06))
+		sphere(arm, 0.15, stone.darkened(0.08), Vector3(side * 0.1, -0.18, 0.02), Vector3(1.0, 0.8, 1.0))
 	# The pebble itself: wide, low and smooth.
 	var c := Vector3(0, 0.55, 0)
 	sphere(b, 0.62, stone, c, Vector3(1.25, 0.8, 1.05))
@@ -597,12 +613,14 @@ static func _puffcap(b: Node3D) -> void:
 		var a := TAU * i / 12.0
 		sphere(b, 0.07, stem.darkened(0.06), Vector3(cos(a) * 0.34, 0.8, sin(a) * 0.34), Vector3(1.0, 1.2, 1.0))
 	# Cap: a wide red dome over a pale gill disc.
-	var base := Vector3(0, 0.95, 0)
-	cylinder(b, 0.74, 0.05, gills, base + Vector3(0, -0.01, 0))
+	# The whole cap hangs from a joint at the top of the stem, so it can wave about.
+	var capn := pivot(b, "Cap", Vector3(0, 0.95, 0))
+	var base := Vector3.ZERO
+	cylinder(capn, 0.74, 0.05, gills, base + Vector3(0, -0.01, 0))
 	for i in 18:
 		var a := TAU * i / 18.0
-		box(b, Vector3(0.02, 0.03, 0.4), gills.darkened(0.15), base + Vector3(cos(a) * 0.48, -0.04, sin(a) * 0.48), Vector3(0, -a + PI / 2.0, 0))
-	dome(b, 1.0, cap, base, Vector3(0.78, 0.5, 0.78))
+		box(capn, Vector3(0.02, 0.03, 0.4), gills.darkened(0.15), base + Vector3(cos(a) * 0.48, -0.04, sin(a) * 0.48), Vector3(0, -a + PI / 2.0, 0))
+	dome(capn, 1.0, cap, base, Vector3(0.78, 0.5, 0.78))
 	# White spots spread over the dome.
 	var spots := [[PI / 2.0, 0.0, 0.11]]
 	for i in 5:
@@ -613,7 +631,7 @@ static func _puffcap(b: Node3D) -> void:
 		var e: float = sp[0]
 		var a: float = sp[1]
 		var d := Vector3(cos(e) * cos(a), sin(e), cos(e) * sin(a))
-		sphere(b, float(sp[2]), Color(1, 1, 1), base + Vector3(d.x * 0.77, d.y * 0.49, d.z * 0.77), Vector3(1.0, 0.55, 1.0))
+		sphere(capn, float(sp[2]), Color(1, 1, 1), base + Vector3(d.x * 0.77, d.y * 0.49, d.z * 0.77), Vector3(1.0, 0.55, 1.0))
 	face(b, Vector3(0, 0.56, 0.27), 0.12, 0.095)
 	# Sleepy half-closed lids.
 	for side: float in [-1.0, 1.0]:
@@ -622,7 +640,7 @@ static func _puffcap(b: Node3D) -> void:
 	sphere(b, 0.05, Color(1.0, 0.6, 0.65), Vector3(-0.21, 0.47, 0.24))
 	sphere(b, 0.05, Color(1.0, 0.6, 0.65), Vector3(0.21, 0.47, 0.24))
 	for i in 3:
-		sphere(b, 0.05, Color(0.65, 1.0, 0.4), Vector3(-0.5 + i * 0.5, 1.6 + i * 0.12, -0.2), Vector3.ONE, 2.0)
+		sphere(capn, 0.05, Color(0.65, 1.0, 0.4), Vector3(-0.5 + i * 0.5, 0.65 + i * 0.12, -0.2), Vector3.ONE, 2.0)
 
 
 ## Dandelion "clock": a white puffball of seed tufts on a green stem, with jagged leaves at the base.
@@ -631,28 +649,33 @@ static func _zephyr(b: Node3D) -> void:
 	var stem := Color(0.45, 0.68, 0.32)
 	var fluff := Color(0.97, 0.98, 1.0)
 	var head := Vector3(0, 1.0, 0)
-	# Rosette of jagged dandelion leaves.
+	# Rosette of jagged dandelion leaves; they paddle like feet to carry the body along.
+	var leaves: Array = []
 	for i in 5:
 		var piv := Node3D.new()
 		piv.position = Vector3(0, 0.06, 0)
 		piv.rotation.y = TAU * i / 5.0 + 0.3
 		b.add_child(piv)
+		leaves.append(piv)
 		sphere(piv, 0.3, leaf, Vector3(0.32, 0.0, 0.0), Vector3(1.0, 0.08, 0.28))
 		for k in 3:
 			sphere(piv, 0.08, leaf.lightened(0.05), Vector3(0.18 + k * 0.15, 0.0, 0.07), Vector3(1.0, 0.1, 0.5))
 			sphere(piv, 0.08, leaf.lightened(0.05), Vector3(0.18 + k * 0.15, 0.0, -0.07), Vector3(1.0, 0.1, 0.5))
+	b.set_meta("leaves", leaves)
+	# Everything above the leaves sways on a joint at the base.
+	var u := pivot(b, "Upper", Vector3.ZERO)
 	# Stem and the green sepals curling down under the head.
-	cylinder(b, 0.08, 0.62, stem, Vector3(0, 0.4, 0))
+	cylinder(u, 0.08, 0.62, stem, Vector3(0, 0.4, 0))
 	for i in 6:
 		var piv := Node3D.new()
 		piv.position = Vector3(0, 0.68, 0)
 		piv.rotation.y = TAU * i / 6.0
-		b.add_child(piv)
+		u.add_child(piv)
 		cone(piv, 0.04, 0.22, stem.darkened(0.1), Vector3(0.1, -0.06, 0.0), Vector3(0, 0, -2.4))
-	sphere(b, 0.12, stem, Vector3(0, 0.72, 0))
+	sphere(u, 0.12, stem, Vector3(0, 0.72, 0))
 	# Puffball: a soft core with seed tufts spread evenly over a sphere (Fibonacci spiral),
 	# leaving the front clear for the face.
-	sphere(b, 0.36, Color(0.95, 0.94, 0.88), head)
+	sphere(u, 0.36, Color(0.95, 0.94, 0.88), head)
 	var n := 52
 	for i in n:
 		var y := 1.0 - (i + 0.5) / float(n) * 2.0
@@ -661,16 +684,16 @@ static func _zephyr(b: Node3D) -> void:
 		var dirv := Vector3(cos(phi) * rr, y, sin(phi) * rr)
 		if dirv.z > 0.72:
 			continue
-		sphere(b, 0.025, Color(0.85, 0.85, 0.8), head + dirv * 0.4)
-		sphere(b, 0.09, fluff, head + dirv * 0.5, Vector3(1.0, 1.0, 1.0), 0.25, 0.9)
+		sphere(u, 0.025, Color(0.85, 0.85, 0.8), head + dirv * 0.4)
+		sphere(u, 0.09, fluff, head + dirv * 0.5, Vector3(1.0, 1.0, 1.0), 0.25, 0.9)
 	# A couple of seeds drifting away on the wind.
 	for s in [Vector3(0.55, 1.65, -0.2), Vector3(-0.4, 1.8, -0.35)]:
-		cylinder(b, 0.012, 0.18, Color(0.85, 0.85, 0.8), s)
-		sphere(b, 0.07, fluff, s + Vector3(0, 0.12, 0), Vector3(1.0, 0.5, 1.0), 0.25, 0.9)
-	face(b, head + Vector3(0, 0.03, 0.34), 0.13, 0.1)
-	sphere(b, 0.04, Color(0.35, 0.25, 0.2), head + Vector3(0, -0.12, 0.36), Vector3(1.5, 0.6, 0.5))
-	sphere(b, 0.05, Color(1.0, 0.7, 0.75), head + Vector3(-0.22, -0.07, 0.29))
-	sphere(b, 0.05, Color(1.0, 0.7, 0.75), head + Vector3(0.22, -0.07, 0.29))
+		cylinder(u, 0.012, 0.18, Color(0.85, 0.85, 0.8), s)
+		sphere(u, 0.07, fluff, s + Vector3(0, 0.12, 0), Vector3(1.0, 0.5, 1.0), 0.25, 0.9)
+	face(u, head + Vector3(0, 0.03, 0.34), 0.13, 0.1)
+	sphere(u, 0.04, Color(0.35, 0.25, 0.2), head + Vector3(0, -0.12, 0.36), Vector3(1.5, 0.6, 0.5))
+	sphere(u, 0.05, Color(1.0, 0.7, 0.75), head + Vector3(-0.22, -0.07, 0.29))
+	sphere(u, 0.05, Color(1.0, 0.7, 0.75), head + Vector3(0.22, -0.07, 0.29))
 
 
 ## Saguaro cactus in a terracotta pot: a tall ribbed column with two bent-up arms,
@@ -711,13 +734,15 @@ static func _prickle(b: Node3D) -> void:
 	for side: float in [-1.0, 1.0]:
 		var y := 0.72 if side < 0.0 else 0.86
 		var up := 0.3 if side < 0.0 else 0.24
-		cylinder(b, 0.11, 0.3, green, Vector3(side * 0.42, y, 0), Vector3(0, 0, side * PI / 2.0))
-		sphere(b, 0.11, green, Vector3(side * 0.57, y, 0))
-		cylinder(b, 0.11, up, green, Vector3(side * 0.57, y + up * 0.5, 0))
-		sphere(b, 0.11, green, Vector3(side * 0.57, y + up, 0), Vector3(1.0, 0.9, 1.0))
+		var sh := Vector3(side * 0.28, y, 0)
+		var arm := pivot(b, "ArmL" if side < 0.0 else "ArmR", sh)
+		cylinder(arm, 0.11, 0.3, green, Vector3(side * 0.42, y, 0) - sh, Vector3(0, 0, side * PI / 2.0))
+		sphere(arm, 0.11, green, Vector3(side * 0.57, y, 0) - sh)
+		cylinder(arm, 0.11, up, green, Vector3(side * 0.57, y + up * 0.5, 0) - sh)
+		sphere(arm, 0.11, green, Vector3(side * 0.57, y + up, 0) - sh, Vector3(1.0, 0.9, 1.0))
 		for t: float in [0.3, 0.75]:
-			cone(b, 0.012, 0.11, spine, Vector3(side * 0.69, y + up * t, 0), Vector3(0, 0, -side * PI / 2.0))
-		cone(b, 0.012, 0.11, spine, Vector3(side * 0.57, y + up + 0.14, 0))
+			cone(arm, 0.012, 0.11, spine, Vector3(side * 0.69, y + up * t, 0) - sh, Vector3(0, 0, -side * PI / 2.0))
+		cone(arm, 0.012, 0.11, spine, Vector3(side * 0.57, y + up + 0.14, 0) - sh)
 	# Pink flower on top.
 	var ft := Vector3(0, base_y + body_h + r * 0.85 + 0.02, 0)
 	for i in 6:
@@ -775,9 +800,11 @@ static func _buzzby(b: Node3D) -> void:
 	var hc := Vector3(0, 1.1, 0.14)
 	sphere(b, 0.31, yellow, hc)
 	for side: float in [-1.0, 1.0]:
-		cylinder(b, 0.022, 0.32, black, hc + Vector3(side * 0.12, 0.38, 0.05), Vector3(0.2, 0.0, -side * 0.35))
-		cylinder(b, 0.02, 0.16, black, hc + Vector3(side * 0.25, 0.56, 0.12), Vector3(0.9, 0.0, -side * 0.6))
-		sphere(b, 0.05, black, hc + Vector3(side * 0.3, 0.6, 0.2))
+		var ap := hc + Vector3(side * 0.06, 0.24, 0.03)
+		var ant := pivot(b, "AntL" if side < 0.0 else "AntR", ap)
+		cylinder(ant, 0.022, 0.32, black, hc + Vector3(side * 0.12, 0.38, 0.05) - ap, Vector3(0.2, 0.0, -side * 0.35))
+		cylinder(ant, 0.02, 0.16, black, hc + Vector3(side * 0.25, 0.56, 0.12) - ap, Vector3(0.9, 0.0, -side * 0.6))
+		sphere(ant, 0.05, black, hc + Vector3(side * 0.3, 0.6, 0.2) - ap)
 	face(b, hc + Vector3(0, 0.03, 0.27), 0.13, 0.1)
 	sphere(b, 0.035, Color(0.35, 0.15, 0.05), hc + Vector3(0, -0.12, 0.29), Vector3(1.6, 0.6, 0.5))
 	sphere(b, 0.05, Color(1.0, 0.55, 0.4), hc + Vector3(-0.2, -0.07, 0.23))
@@ -794,32 +821,40 @@ static func _sprig(b: Node3D) -> void:
 	var depth := 0.09
 	# Twig legs and arms with little leaf-bud hands and feet.
 	for side: float in [-1.0, 1.0]:
-		cylinder(b, 0.035, 0.6, twig, Vector3(side * 0.13, 0.32, 0.0))
-		sphere(b, 0.08, twig.darkened(0.2), Vector3(side * 0.13, 0.04, 0.06), Vector3(1.0, 0.6, 1.4))
-		cylinder(b, 0.03, 0.34, twig, c + Vector3(side * 0.36, -0.22, 0.1), Vector3(0, 0, side * 1.0))
-		sphere(b, 0.06, Color(0.98, 0.6, 0.2), c + Vector3(side * 0.5, -0.32, 0.1))
+		var leg := pivot(b, "LegL" if side < 0.0 else "LegR", Vector3(side * 0.13, 0.62, 0.0))
+		cylinder(leg, 0.035, 0.6, twig, Vector3(0, -0.3, 0.0))
+		sphere(leg, 0.08, twig.darkened(0.2), Vector3(0, -0.58, 0.06), Vector3(1.0, 0.6, 1.4))
+		var sh := c + Vector3(side * 0.22, -0.12, 0.1)
+		var arm := pivot(b, "ArmL" if side < 0.0 else "ArmR", sh)
+		cylinder(arm, 0.03, 0.34, twig, c + Vector3(side * 0.36, -0.22, 0.1) - sh, Vector3(0, 0, side * 1.0))
+		sphere(arm, 0.06, Color(0.98, 0.6, 0.2), c + Vector3(side * 0.5, -0.32, 0.1) - sh)
 	# The leaf stalk (petiole) curving down and back.
 	cylinder(b, 0.03, 0.45, twig, c + Vector3(0, -0.45, -0.18), Vector3(-0.6, 0, 0))
 	# Palm of the leaf.
 	sphere(b, 0.34, leaf, c, Vector3(1.0, 0.95, depth / 0.34))
 	# Five lobes: a long top lobe, two upper side lobes and two short lower ones,
 	# each with a pointed tip, jagged teeth and a central vein.
+	var flex_list: Array = []
 	var lobes := [[0.0, 0.66], [0.95, 0.58], [-0.95, 0.58], [1.95, 0.38], [-1.95, 0.38]]
 	for lb in lobes:
 		var piv := Node3D.new()
 		piv.position = c
 		piv.rotation.z = float(lb[0])
 		b.add_child(piv)
+		# Inner joint so each lobe can flutter in and out of the leaf's plane.
+		var flex := pivot(piv, "Flex", Vector3.ZERO)
+		flex_list.append(flex)
 		var len: float = lb[1]
-		sphere(piv, 1.0, leaf, Vector3(0, len * 0.5, 0), Vector3(0.18, len * 0.5, depth * 0.85))
-		cone(piv, 0.08, 0.2, leaf, Vector3(0, len + 0.06, 0), Vector3.ZERO)
+		sphere(flex, 1.0, leaf, Vector3(0, len * 0.5, 0), Vector3(0.18, len * 0.5, depth * 0.85))
+		cone(flex, 0.08, 0.2, leaf, Vector3(0, len + 0.06, 0), Vector3.ZERO)
 		for side: float in [-1.0, 1.0]:
 			for t: float in [0.45, 0.78]:
-				cone(piv, 0.055, 0.16, leaf, Vector3(side * 0.15, len * t, 0), Vector3(0, 0, -side * 0.95))
-		cylinder(piv, 0.013, len + 0.08, vein, Vector3(0, (len + 0.08) * 0.5, depth * 0.8))
+				cone(flex, 0.055, 0.16, leaf, Vector3(side * 0.15, len * t, 0), Vector3(0, 0, -side * 0.95))
+		cylinder(flex, 0.013, len + 0.08, vein, Vector3(0, (len + 0.08) * 0.5, depth * 0.8))
 		# Side veins branching off.
 		for side: float in [-1.0, 1.0]:
-			cylinder(piv, 0.009, 0.16, vein, Vector3(side * 0.05, len * 0.6, depth * 0.78), Vector3(0, 0, -side * 0.8))
+			cylinder(flex, 0.009, 0.16, vein, Vector3(side * 0.05, len * 0.6, depth * 0.78), Vector3(0, 0, -side * 0.8))
+	b.set_meta("lobes", flex_list)
 	face(b, c + Vector3(0, 0.04, depth + 0.02), 0.13, 0.095)
 	sphere(b, 0.035, Color(0.35, 0.1, 0.05), c + Vector3(0, -0.12, depth + 0.03), Vector3(1.6, 0.6, 0.5))
 	sphere(b, 0.05, Color(1.0, 0.62, 0.5), c + Vector3(-0.21, -0.06, depth + 0.01), Vector3(1.0, 1.0, 0.4))
@@ -852,8 +887,10 @@ static func _gourdon(b: Node3D) -> void:
 	var green := Color(0.28, 0.52, 0.2)
 	var candle := Color(1.0, 0.8, 0.25)
 	for side: float in [-1.0, 1.0]:
-		sphere(b, 0.15, green.darkened(0.2), Vector3(side * 0.3, 0.06, 0.15), Vector3(1.2, 0.5, 1.3))
-		sphere(b, 0.12, green, Vector3(side * 0.8, 0.45, 0.05), Vector3(0.8, 1.0, 0.8))
+		var foot := pivot(b, "LegL" if side < 0.0 else "LegR", Vector3(side * 0.3, 0.06, 0.15))
+		sphere(foot, 0.15, green.darkened(0.2), Vector3.ZERO, Vector3(1.2, 0.5, 1.3))
+		var arm := pivot(b, "ArmL" if side < 0.0 else "ArmR", Vector3(side * 0.62, 0.55, 0.05))
+		sphere(arm, 0.12, green, Vector3(side * 0.18, -0.1, 0.0), Vector3(0.8, 1.0, 0.8))
 	var c := Vector3(0, 0.5, 0)
 	sphere(b, 0.5, orange.darkened(0.25), c, Vector3(1.0, 0.78, 1.0))
 	# Ten plump ribs; the shading alternates so the grooves between them show.
