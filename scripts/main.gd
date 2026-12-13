@@ -65,6 +65,7 @@ var auto_weakboss := false
 var auto_hearts := false
 var auto_keys := false
 var auto_flyhold := false
+var auto_special_t := -1.0
 var flyhold_step := 0
 var flyhold_pounds := 0
 var auto_crowd := false
@@ -1060,6 +1061,11 @@ func _physics_process(delta: float) -> void:
 	elif auto_keys:
 		Input.action_release("dash")
 	_heart_test(delta)
+	# Screenshot a special move (sting / gulp) just after it starts.
+	if p.specials_used > 0 and auto_special_t < 0.0:
+		auto_special_t = auto_t
+	if auto_special_t >= 0.0 and auto_t - auto_special_t > 0.12:
+		_shot("11_special")
 	if auto_t > 3.0:
 		var fps := Engine.get_frames_per_second()
 		fps_min = minf(fps_min, fps)

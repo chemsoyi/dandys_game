@@ -449,32 +449,104 @@ func _sting_hit(e, to: Vector3) -> void:
 	Sfx.play("zap", -4.0, 0.0, 0.7)
 
 
-## Lilypip shoots out its tongue, reels the enemy in and gulps it down (heals a little).
+## Lilypip's gobble: it turns to the enemy, opens wide and shoots out a bendy tongue with a
+## sticky tip. The tip catches the enemy and reels it back in; the mouth snaps shut, the belly
+## bulges - GULP! - and Lilypip heals a little.
+## Enough pieces for a smooth tongue on a long reach; only as many as needed are shown.
+const TONGUE_SEGMENTS := 60
+const TONGUE_PINK := Color(1.0, 0.45, 0.58)
+
+
 func _eat(e) -> void:
-	var mouth := global_position + Vector3(0, 0.66, 0) + facing * 0.4
-	var to: Vector3 = e.center()
-	var dist := mouth.distance_to(to)
-	var tongue := Node3D.new()
-	world.add_child(tongue)
-	tongue.global_position = mouth
-	if dist > 0.05:
-		tongue.look_at(to, Vector3.UP)
-	var strip := Node3D.new()
-	tongue.add_child(strip)
-	CharacterModel.cylinder(strip, 0.07, 1.0, Color(1.0, 0.45, 0.55), Vector3(0, 0, -0.5), Vector3(PI / 2.0, 0, 0), 0.2)
-	CharacterModel.sphere(strip, 0.14, Color(1.0, 0.4, 0.5), Vector3(0, 0, -1.0), Vector3(1.0, 1.0, 0.6), 0.2)
-	strip.scale = Vector3(1, 1, 0.01)
-	var tw := tongue.create_tween()
+	var target: Vector3 = e.center()
+	var center_off: Vector3 = target - e.global_position
+	var flat := target - global_position
+	flat.y = 0.0
+	if flat.length() > 0.05:
+		model.rotation.y = atan2(flat.x, flat.z)
+	var dist := flat.length()
 	# Longer reaches take a little longer, so the tongue is visible shooting out and reeling in.
 	var out_t := 0.1 + dist * 0.012
-	var back_t := 0.22 + dist * 0.015
-	tw.tween_property(strip, "scale", Vector3(1, 1, dist), out_t)
-	tw.tween_property(strip, "scale", Vector3(1, 1, 0.01), back_t)
-	tw.tween_callback(tongue.queue_free)
-	if is_instance_valid(e) and not e.dead:
-		e.swallowed(mouth, out_t, back_t)
+	var back_t := 0.25 + dist * 0.015
+	sting_lock = out_t + back_t + 0.3  # keep facing the catch
+	e.catch_on_tongue()
+
+	var mouth_node := body.get_node_or_null("Mouth") as Node3D
+	var mouth_rest := mouth_node.scale if mouth_node else Vector3.ONE
+	if mouth_node:
+		var open := create_tween()
+		open.tween_property(mouth_node, "scale", Vector3(mouth_rest.x * 1.15, 0.16, mouth_rest.z * 1.8), 0.06)
+
+	var tongue := Node3D.new()
+	world.add_child(tongue)
+	var segs: Array[MeshInstance3D] = []
+	for i in TONGUE_SEGMENTS:
+		var r := lerpf(0.1, 0.075, float(i) / TONGUE_SEGMENTS)
+		segs.append(CharacterModel.sphere(tongue, r, TONGUE_PINK, Vector3.ZERO, Vector3.ONE, 0.15))
+	var tip := CharacterModel.sphere(tongue, 0.17, TONGUE_PINK.darkened(0.08), Vector3.ZERO, Vector3(1.0, 0.85, 1.0), 0.2)
+
+	var shoot := func(p: float) -> void:
+		var m := _mouth_point()
+		_place_tongue(segs, tip, m, m.lerp(target, 1.0 - pow(1.0 - p, 2.0)))
+	var reel := func(p: float) -> void:
+		var m := _mouth_point()
+		var t := target.lerp(m, p * p)
+		_place_tongue(segs, tip, m, t)
+		if is_instance_valid(e):
+			e.global_position = t - center_off * (1.0 - p)
+			e.model.scale = Vector3.ONE * lerpf(1.0, 0.25, p)
+	var gulp := func() -> void:
+		if is_instance_valid(e):
+			e.queue_free()
+		tongue.queue_free()
+		_gulp_done(mouth_node, mouth_rest)
+
+	var tw := tongue.create_tween()
+	tw.tween_method(shoot, 0.0, 1.0, out_t)
+	tw.tween_callback(func() -> void:
+		Sfx.play("splat", -6.0, 0.0, 1.4)
+		world.burst(target, Color(1.0, 0.6, 0.7), 6, 2.0))
+	tw.tween_method(reel, 0.0, 1.0, back_t)
+	tw.tween_callback(gulp)
+	Sfx.play("whoosh", -6.0, 0.0, 1.8)
+
+
+## Where the tongue leaves the body: Lilypip's mouth, nudged forward.
+func _mouth_point() -> Vector3:
+	var fwd := Vector3(sin(model.rotation.y), 0.0, cos(model.rotation.y))
+	var mouth_node := body.get_node_or_null("Mouth") as Node3D
+	if mouth_node:
+		return mouth_node.global_position + fwd * 0.05
+	return global_position + Vector3(0, 0.66, 0) + fwd * 0.45
+
+
+## Lays the tongue segments along a gentle arc from the mouth to the tip.
+func _place_tongue(segs: Array[MeshInstance3D], tip: MeshInstance3D, m: Vector3, t: Vector3) -> void:
+	var length := m.distance_to(t)
+	var ctrl := (m + t) * 0.5 + Vector3.UP * (0.1 + length * 0.07)
+	# One piece every ~7 cm, so neighbouring pieces overlap into a smooth tongue.
+	var n := clampi(int(length / 0.07), 0, segs.size())
+	for i in segs.size():
+		segs[i].visible = i < n
+		if i < n:
+			var u := float(i + 1) / float(n + 1)
+			segs[i].global_position = m.lerp(ctrl, u).lerp(ctrl.lerp(t, u), u)
+	tip.global_position = t
+
+
+## Mouth snaps shut, the belly bulges, and Lilypip heals.
+func _gulp_done(mouth_node: Node3D, mouth_rest: Vector3) -> void:
+	if mouth_node and is_instance_valid(mouth_node):
+		var close := create_tween()
+		close.tween_property(mouth_node, "scale", mouth_rest, 0.08)
+	var belly_node := body.get_node_or_null("Belly") as Node3D
+	if belly_node:
+		var rest := belly_node.scale
+		var bulge := create_tween()
+		bulge.tween_property(belly_node, "scale", rest * 1.3, 0.1).set_ease(Tween.EASE_OUT)
+		bulge.tween_property(belly_node, "scale", rest, 0.35).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	squash = -0.35
 	heal(10.0)
-	squash = 0.4
 	world.show_damage(global_position + Vector3(0, 1.8, 0), 0.0, true, "GULP!")
 	Sfx.play("pop", -2.0, 0.0, 0.6)
 

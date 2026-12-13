@@ -367,9 +367,9 @@ func _die() -> void:
 	queue_free()
 
 
-## Gobbled by Lilypip's tongue: counts as a kill (crystals drop) but nothing splits off;
-## the enemy is reeled in to `mouth` while shrinking away.
-func swallowed(mouth: Vector3, wait: float = 0.0, pull: float = 0.22) -> void:
+## Caught by Lilypip's tongue: counts as a kill straight away (crystals drop, nothing splits
+## off) and stops moving; the tongue then reels it in and frees it.
+func catch_on_tongue() -> void:
 	if dead:
 		return
 	dead = true
@@ -377,13 +377,6 @@ func swallowed(mouth: Vector3, wait: float = 0.0, pull: float = 0.22) -> void:
 	collision_layer = 0
 	collision_mask = 0
 	world.on_enemy_killed(self)
-	# Caught when the tongue arrives, then reeled in while shrinking.
-	var tw := create_tween()
-	tw.tween_interval(wait)
-	tw.set_parallel(true)
-	tw.tween_property(self, "global_position", mouth, pull).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_property(model, "scale", Vector3.ONE * 0.05, pull)
-	tw.chain().tween_callback(queue_free)
 
 
 ## Removes the enemy with a puff but no rewards (used when the last boss falls).

@@ -304,9 +304,10 @@ static func _lilypip(b: Node3D) -> void:
 		sphere(b, 0.2, green, Vector3(side * 0.23, 0.9, 0.1))
 		sphere(b, 0.06, Color(1.0, 0.55, 0.65), Vector3(side * 0.34, 0.6, 0.36))
 	sphere(b, 0.5, green, Vector3(0, 0.5, 0), Vector3(1.12, 0.82, 1.0))
-	sphere(b, 0.38, belly, Vector3(0, 0.42, 0.2), Vector3(1.0, 0.8, 0.6))
+	# Named so the gulp animation can bulge the belly and open the mouth.
+	sphere(b, 0.38, belly, Vector3(0, 0.42, 0.2), Vector3(1.0, 0.8, 0.6)).name = "Belly"
 	face(b, Vector3(0, 0.93, 0.25), 0.23, 0.13)
-	sphere(b, 0.07, Color(0.3, 0.1, 0.15), Vector3(0, 0.66, 0.47), Vector3(3.0, 0.5, 0.4))
+	sphere(b, 0.07, Color(0.3, 0.1, 0.15), Vector3(0, 0.66, 0.47), Vector3(3.0, 0.5, 0.4)).name = "Mouth"
 	cylinder(b, 0.24, 0.04, Color(0.2, 0.55, 0.3), Vector3(0, 1.02, -0.08), Vector3(0.25, 0.0, 0.0))
 	sphere(b, 0.08, Color(1.0, 0.6, 0.8), Vector3(0.05, 1.08, -0.08), Vector3.ONE, 0.3)
 
