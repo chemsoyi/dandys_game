@@ -30,7 +30,7 @@ const CHARACTERS := [
 		"desc": "A springy tree frog. Huge jumps, crushing stomps, and lily-pad discs.",
 		"color": Color(0.36, 0.8, 0.42), "max_hp": 95.0, "speed": 7.0, "jump": 13.0, "stomp": 50.0,
 		"weapon": "disc", "skill": "", "abilities": ["eat"],
-		"skill_desc": "Gobble: every 30 s, snaps up the nearest enemy with its long tongue and swallows it whole, healing 10 HP (not bosses).",
+		"skill_desc": "Gobble: every 10 s, snaps up the nearest enemy with its long tongue and swallows it whole, healing 10 HP (not bosses).",
 	},
 	{
 		"id": "puffcap", "name": "Puffcap", "role": "Alchemist",
@@ -56,7 +56,7 @@ const CHARACTERS := [
 		"color": Color(1.0, 0.7, 0.15), "max_hp": 90.0, "speed": 8.2, "jump": 10.5, "stomp": 22.0,
 		"weapon": "chain", "skill": "nectar", "abilities": ["fly", "sting"],
 		"skill_desc": "Nectar Sense: picks up crystals from much farther away and gains 25% more XP.
-Flight: hold Jump in mid-air to fly (up to 10 s).   Sting: when an enemy comes inside the yellow ring, stings it, defeating it at once (recharges in 20 s; not bosses).",
+Flight: hold Jump in mid-air to fly (up to 10 s).   Sting: when an enemy comes inside the yellow ring, stings it, defeating it at once (recharges in 15 s; not bosses).",
 	},
 	{
 		"id": "sprig", "name": "Sprig", "role": "Skirmisher",

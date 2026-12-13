@@ -72,6 +72,9 @@ var special := ""
 var special_cd := 0.0
 var special_cd_max := 20.0
 var specials_used := 0
+## Sting animation: hold Buzzby facing its target, and lift it during the strike.
+var sting_lock := 0.0
+var sting_lift := 0.0
 var sting_ring: Node3D
 ## Enemies must come this close (in metres) before Buzzby can sting them.
 const STING_RANGE := 2.5
@@ -127,10 +130,10 @@ func setup(d: Dictionary, w) -> void:
 	can_fly = skill == "fly" or abilities.has("fly")
 	if abilities.has("sting"):
 		special = "sting"
-		special_cd_max = 20.0
+		special_cd_max = 15.0
 	elif abilities.has("eat"):
 		special = "eat"
-		special_cd_max = 30.0
+		special_cd_max = 10.0
 	collision_layer = 1
 	collision_mask = 4 | 2 | 8
 	var cs := CollisionShape3D.new()
@@ -251,9 +254,11 @@ func _physics_process(delta: float) -> void:
 		global_position = Vector3(0, 1, 0)
 
 	var moving := dir.length() > 0.1
+	sting_lock = maxf(sting_lock - delta, 0.0)
 	if moving and dashing <= 0.0:
 		facing = dir.normalized()
-		model.rotation.y = lerp_angle(model.rotation.y, atan2(dir.x, dir.z), minf(1.0, 14.0 * delta))
+		if sting_lock <= 0.0:  # keep facing the target while stinging
+			model.rotation.y = lerp_angle(model.rotation.y, atan2(dir.x, dir.z), minf(1.0, 14.0 * delta))
 	if giant:
 		_giant_crush()
 	if regen > 0.0 and hp < max_hp:
@@ -399,24 +404,48 @@ func _special(delta: float) -> void:
 		_eat(best)
 
 
-## Buzzby darts its stinger into the enemy, defeating it outright.
+## Buzzby turns to the enemy, cocks its abdomen, then lunges and whips it down and forward
+## under its body to sting - the enemy is defeated outright at the moment of the strike.
 func _sting(e) -> void:
 	var to: Vector3 = e.center()
-	var dart := Node3D.new()
-	world.add_child(dart)
-	var from := global_position + Vector3(0, 0.7, 0)
-	dart.global_position = from
-	if from.distance_to(to) > 0.05:
-		dart.look_at(to, Vector3.UP)
-	CharacterModel.cone(dart, 0.07, 0.35, Color(0.15, 0.12, 0.1), Vector3.ZERO, Vector3(-PI / 2.0, 0, 0), 0.0)
-	var tw := dart.create_tween()
-	tw.tween_property(dart, "global_position", to, 0.12)
-	tw.tween_callback(dart.queue_free)
+	var off := to - global_position
+	off.y = 0.0
+	if off.length() > 0.05:
+		model.rotation.y = atan2(off.x, off.z)
+	sting_lock = 0.6
+	var lunge := clampf(off.length() - 0.9, 0.0, 1.6)
+	var abd := body.get_node_or_null("Abdomen") as Node3D
+	var tw := create_tween()
+	# Wind-up: tail cocked up, a little hop.
+	tw.set_parallel(true)
+	if abd:
+		tw.tween_property(abd, "rotation:x", 0.55, 0.12).set_ease(Tween.EASE_OUT)
+	tw.tween_property(self, "sting_lift", 0.25, 0.12)
+	# Strike: lunge and swing the stinger forward under the body.
+	tw.chain()
+	if abd:
+		tw.tween_property(abd, "rotation:x", -2.4, 0.08).set_ease(Tween.EASE_IN)
+	tw.tween_property(body, "position:z", lunge, 0.08)
+	tw.tween_property(self, "sting_lift", 0.42, 0.08)
+	tw.chain().tween_callback(_sting_hit.bind(e, to))
+	# Hold for a beat, then settle back.
+	tw.chain().tween_interval(0.12)
+	tw.chain()
+	if abd:
+		tw.tween_property(abd, "rotation:x", 0.0, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(body, "position:z", 0.0, 0.28)
+	tw.tween_property(self, "sting_lift", 0.0, 0.28)
+	Sfx.play("whoosh", -6.0, 0.0, 1.6)
+
+
+func _sting_hit(e, to: Vector3) -> void:
 	if is_instance_valid(e) and not e.dead:
+		to = e.center()
 		e.take_damage(e.hp + 1.0, true)
-	world.burst(to, Color(1.0, 0.85, 0.2), 12, 4.0)
+	world.burst(to, Color(1.0, 0.85, 0.2), 14, 4.0)
 	world.ring_effect(to, 1.2, Color(1.0, 0.85, 0.2), 0.25)
 	world.show_damage(to + Vector3(0, 0.8, 0), 0.0, true, "STING!")
+	world.shake(0.12)
 	Sfx.play("zap", -4.0, 0.0, 0.7)
 
 
@@ -563,7 +592,7 @@ func _animate(delta: float, moving: bool) -> void:
 	walk_blend = move_toward(walk_blend, target_walk, delta * 5.0)
 	var g := HeroAnim.animate(body, String(data["id"]), gait_t, walk_blend, flying)
 	var base := (0.25 + sin(anim_t * 0.4) * 0.08) if hover else 0.0
-	body.position.y = base + g.x
+	body.position.y = base + g.x + sting_lift
 	# Squash on landing, stretch on take-off, settling back to normal.
 	squash = lerpf(squash, 0.0, minf(1.0, 10.0 * delta))
 	body.scale = Vector3(1.0 - squash * 0.5, 1.0 + squash, 1.0 - squash * 0.5)

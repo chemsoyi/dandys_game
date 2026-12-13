@@ -31,11 +31,11 @@ Open `project.godot` in Godot 4.8 and press **F5**, or from a terminal:
 | Thistle | Bruiser | Thorn Whirl → Bramble Storm (orbiting thorns) | – |
 | Glim | Sharpshooter | Spark Shot → Starfall (homing sparks) | **Flight** – hold Jump in mid-air to fly, up to 10 s (let go to drop; meter recharges on the ground) |
 | Cobble | Tank | Quake Pulse → Earthshaker (area pulses) | – |
-| Lilypip | Jumper | Lily Disc → Lotus Cyclone (piercing discs) | Biggest jumps and stomps. **Gobble** – every 30 s, automatically snaps up the nearest enemy with its long tongue and heals 10 HP (not bosses) |
+| Lilypip | Jumper | Lily Disc → Lotus Cyclone (piercing discs) | Biggest jumps and stomps. **Gobble** – every 10 s, automatically snaps up the nearest enemy with its long tongue and heals 10 HP (not bosses) |
 | Puffcap | Alchemist | Toxic Cloud → Plague Garden (lingering poison clouds) | **Regrowth** – slowly regenerates HP |
 | Zephyr | Skyrunner | Gust Twister → Hurricane (tornadoes that drag enemies in) | **Updraft** – double jump |
 | Prickle | Defender | Needle Burst → Cactus Bloom (needles in every direction) | **Spiny** – enemies that touch it get pricked; 25% less contact damage |
-| Buzzby | Pollinator | Pollen Zap → Hive Storm (zaps that chain from enemy to enemy) | **Nectar Sense** – 2.5× pickup range and +25% XP. **Flight** like Glim (hold Jump, up to 10 s). **Sting** – when an enemy comes inside the dashed yellow ring (2.5 m) around Buzzby, it is stung and defeated at once; recharges in 20 s (not bosses) |
+| Buzzby | Pollinator | Pollen Zap → Hive Storm (zaps that chain from enemy to enemy) | **Nectar Sense** – 2.5× pickup range and +25% XP. **Flight** like Glim (hold Jump, up to 10 s). **Sting** – when an enemy comes inside the dashed yellow ring (2.5 m) around Buzzby, it is stung and defeated at once; recharges in 15 s (not bosses) |
 | Sprig | Skirmisher | Maple Key → Autumn Gale (spinning seeds that fly out and come back) | **Quickstep** – dash recharges twice as fast and hits a wider path |
 | Gourdon | Bombardier | Seed Bomb → Pumpkin Barrage (lobbed bombs that explode on landing) | **Second Bloom** – once per run, survives a fatal hit with half HP and a blast |
 

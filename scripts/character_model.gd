@@ -768,20 +768,23 @@ static func _buzzby(b: Node3D) -> void:
 		cylinder(b, 0.025, 0.28, black, Vector3(side * 0.3, 0.62, 0.18), Vector3(0.4, 0, side * 0.9))
 	# Abdomen: plump segments following an egg-shaped profile, banded yellow / black
 	# with a white tail, so the stripes wrap all the way round.
-	var ac := Vector3(0, 0.6, -0.26)
+	# It hangs from a hinge where it meets the thorax, so it can swing round to sting.
+	var hinge := Vector3(0, 0.62, 0.05)
+	var abd := pivot(b, "Abdomen", hinge)
+	var ac := Vector3(0, 0.6, -0.26) - hinge
 	var cols := [yellow, black, yellow, black, white, white]
 	for k in cols.size():
 		var dz := 0.36 - k * 0.15
 		var r := 0.44 * sqrt(1.0 - pow(dz / 0.58, 2.0))
-		sphere(b, r, cols[k], ac + Vector3(0, 0, dz), Vector3(1.0, 0.95, 0.6))
+		sphere(abd, r, cols[k], ac + Vector3(0, 0, dz), Vector3(1.0, 0.95, 0.6))
 	# A little fuzz along the stripe edges.
 	for k: int in [1, 3]:
 		var dz := 0.36 - k * 0.15
 		var r := 0.44 * sqrt(1.0 - pow(dz / 0.58, 2.0))
 		for i in 10:
 			var a := TAU * i / 10.0
-			sphere(b, 0.05, cols[k], ac + Vector3(cos(a) * r * 0.98, sin(a) * r * 0.93, dz + 0.04))
-	cone(b, 0.06, 0.2, black, ac + Vector3(0, -0.02, -0.62), Vector3(-PI / 2.0, 0, 0))
+			sphere(abd, 0.05, cols[k], ac + Vector3(cos(a) * r * 0.98, sin(a) * r * 0.93, dz + 0.04))
+	cone(abd, 0.075, 0.3, black, ac + Vector3(0, -0.02, -0.66), Vector3(-PI / 2.0, 0, 0))
 	# Thorax: black and fuzzy, with a bright yellow collar.
 	var tc := Vector3(0, 0.74, 0.06)
 	sphere(b, 0.28, black, tc)
