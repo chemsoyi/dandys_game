@@ -1300,7 +1300,7 @@ func _unlock_test() -> void:
 	check.call("starter Wriggle unlocked, Munch still locked", unlocked.call("wriggle") and not unlocked.call("munch"))
 	Progress.record_clear(0, "easy", "wriggle")
 	var fresh: Array = Progress.update_unlocks()
-	check.call("Thistle unlocked after 1 easy Sunny Garden clear %s" % [fresh], fresh == ["Thistle"])
+	check.call("Thistle not unlocked by an easy clear %s" % [fresh], fresh.is_empty())
 	for i in 4:
 		Progress.record_clear(0, "easy", "wriggle")
 	fresh = Progress.update_unlocks()
@@ -1313,8 +1313,11 @@ func _unlock_test() -> void:
 	Progress.record_clear(0, "medium", "thistle")
 	fresh = Progress.update_unlocks()
 	check.call("Cobble unlocked after 3 medium clears %s" % [fresh], fresh == ["Cobble"])
+	check.call("Thistle still locked at 3 medium clears", not unlocked.call("thistle"))
 	Progress.record_clear(0, "medium", "thistle")
 	Progress.record_clear(0, "medium", "thistle")
+	fresh = Progress.update_unlocks()
+	check.call("Thistle unlocked after 5 medium Sunny Garden clears %s" % [fresh], fresh == ["Thistle"])
 	check.call("Buzzby needs the clears as Glim", not unlocked.call("buzzby"))
 	for i in 4:
 		Progress.record_clear(0, "medium", "glim")

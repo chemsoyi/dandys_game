@@ -49,7 +49,7 @@ On the first visit you pick a starter: **Wriggle** or **Munch**. Everyone else i
 | Guardian | How to unlock |
 |---|---|
 | Wriggle / Munch | Starter – the one you didn't pick: clear Sunny Garden on Easy 5 times |
-| Thistle | Clear Sunny Garden on Easy once |
+| Thistle | Clear Sunny Garden on Medium 5 times |
 | Glim | Clear Sunny Garden on Medium twice |
 | Cobble | Clear Sunny Garden on Medium 3 times |
 | Lilypip | Clear Sunny Garden on Hard once |

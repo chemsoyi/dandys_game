@@ -30,7 +30,7 @@ const CHARACTERS := [
 		"desc": "A prickly thistle bud. Whirling thorns shred anything that gets close.",
 		"color": Color(0.62, 0.36, 0.85), "max_hp": 110.0, "speed": 7.0, "jump": 10.5, "stomp": 25.0,
 		"weapon": "orbit", "skill": "", "skill_desc": "",
-		"unlock": {"level": 0, "difficulty": "easy", "count": 1},
+		"unlock": {"level": 0, "difficulty": "medium", "count": 5},
 	},
 	{
 		"id": "glim", "name": "Glim", "role": "Sharpshooter",
