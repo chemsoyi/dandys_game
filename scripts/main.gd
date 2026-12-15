@@ -1,6 +1,7 @@
 extends Node
 
 const HeroAnim := preload("res://scripts/hero_anim.gd")
+const Progress := preload("res://scripts/progress.gd")
 ## Entry point: title screen, guardian select, HUD, level-up / pause / game-over screens.
 ## Also contains a headless test mode: run with `-- --autotest=<0-3> [--seconds=N] [--boss] [--ui]`.
 
@@ -23,6 +24,12 @@ var menu_t := 0.0
 var selected := 0
 var card_buttons: Array[Button] = []
 var desc_label: Label
+var next_button: Button
+## True on the very first visit, while the player picks a starter guardian.
+var starter_mode := false
+var auto_unlocktest := false
+## --lockview: menus use a blank scratch save and show locks as a new player sees them.
+var auto_lockview := false
 var paused_overlay := false
 
 var hp_bar: ProgressBar
@@ -91,6 +98,10 @@ func _ready() -> void:
 	ui.layer = 10
 	add_child(ui)
 	_parse_args()
+	if auto_unlocktest:
+		_unlock_test()
+		get_tree().quit()
+		return
 	if autotest and not auto_ui:
 		_start_game(auto_char)
 	else:
@@ -211,6 +222,12 @@ func _parse_args() -> void:
 			selected_level = clampi(int(a.split("=")[1]), 0, GameData.LEVELS.size() - 1)
 		elif a.begins_with("--difficulty="):
 			selected_difficulty = a.split("=")[1]
+		elif a == "--lockview":
+			auto_lockview = true
+			Progress.path = "user://progress_lockview.cfg"
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(Progress.path))
+		elif a == "--unlocktest":
+			auto_unlocktest = true
 		elif a == "--frail":
 			auto_mortal = true
 			auto_frail = true
@@ -350,8 +367,9 @@ func _ensure_menu_world() -> void:
 		var c: Dictionary = GameData.CHARACTERS[i]
 		var h := CharacterModel.build_hero(String(c["id"]))
 		# Staggered in two ranks so all the guardians fit in view.
-		h.position = Vector3(-5.6 + i * 11.2 / float(n - 1), 0.0, 1.2 if i % 2 == 0 else -0.3)
+		h.position = Vector3(-6.6 + i * 13.2 / float(n - 1), 0.0, 1.2 if i % 2 == 0 else -0.3)
 		h.set_meta("home_z", h.position.z)
+		h.set_meta("home_x", h.position.x)
 		menu_world.add_child(h)
 		menu_heroes.append(h)
 	menu_cam = Camera3D.new()
@@ -360,6 +378,31 @@ func _ensure_menu_world() -> void:
 	menu_cam.global_position = Vector3(0.0, 2.0, 11.0)
 	menu_cam.look_at(Vector3(0.0, -0.6, 0.0))
 	menu_cam.current = true
+	_refresh_menu_locks()
+
+
+## Guardians that are still locked stand in the lineup as dark silhouettes.
+func _refresh_menu_locks() -> void:
+	starter_mode = (not autotest or auto_lockview) and Progress.starter() == ""
+	var shadow := CharacterModel.shared_mat(Color(0.08, 0.07, 0.12), 0.0, 1.0)
+	var cfg := Progress._load()
+	for i in menu_heroes.size():
+		var open := _can_pick(i, cfg)
+		for m in menu_heroes[i].find_children("*", "MeshInstance3D", true, false):
+			var mi := m as MeshInstance3D
+			if not mi.has_meta("own_mat"):
+				mi.set_meta("own_mat", mi.material_override)
+			mi.material_override = mi.get_meta("own_mat") if open else shadow
+
+
+## Whether guardian `i` can be chosen right now (in starter mode only the two starters can).
+func _can_pick(i: int, cfg: ConfigFile = null) -> bool:
+	var c: Dictionary = GameData.CHARACTERS[i]
+	if autotest and not auto_lockview:
+		return true
+	if starter_mode:
+		return bool(c.get("unlock", {}).get("starter", false))
+	return Progress.is_unlocked(c, cfg)
 
 
 func _clear_menu_world() -> void:
@@ -388,8 +431,11 @@ func _animate_menu(delta: float) -> void:
 			h.rotation.y += delta * 2.5
 			h.scale = h.scale.lerp(Vector3.ONE * 1.25, minf(1.0, 8.0 * delta))
 			h.position.z = lerpf(h.position.z, 2.2, minf(1.0, 6.0 * delta))
+			# Step in from the ends of the lineup so the big walking guardian stays in view.
+			h.position.x = lerpf(h.position.x, float(h.get_meta("home_x", 0.0)) * 0.7, minf(1.0, 6.0 * delta))
 		else:
 			h.position.z = lerpf(h.position.z, float(h.get_meta("home_z", 1.0)), minf(1.0, 6.0 * delta))
+			h.position.x = lerpf(h.position.x, float(h.get_meta("home_x", 0.0)), minf(1.0, 6.0 * delta))
 			h.position.y = 0.0
 			h.rotation.y = lerp_angle(h.rotation.y, 0.0, minf(1.0, 5.0 * delta))
 			h.scale = h.scale.lerp(Vector3.ONE, minf(1.0, 8.0 * delta))
@@ -419,7 +465,7 @@ func _show_title() -> void:
 	r.add_child(play)
 	r.add_child(_button("QUIT", func() -> void: get_tree().quit()))
 	v.add_child(_label("Move: WASD     Jump: Space / Enter (land on enemies to stomp!)     Ground pound: tap Jump in mid-air     Dash: Shift", 20))
-	v.add_child(_label("Glim & Buzzby: hold Jump in mid-air to fly     Rotate camera: Q / E     Pause: Esc     Music: M", 20))
+	v.add_child(_label("Glim, Buzzby & Plume: hold Jump in mid-air to fly     Rotate camera: Q / E     Pause: Esc     Music: M", 20))
 	play.grab_focus()
 
 
@@ -429,9 +475,19 @@ func _show_select() -> void:
 	_ensure_menu_world()
 	menu_mode = "select"
 	Sfx.music("menu")
+	_refresh_menu_locks()
+	if not _can_pick(selected):
+		for i in GameData.CHARACTERS.size():
+			if _can_pick(i):
+				selected = i
+				break
 	var s := _new_screen()
 	var v := _margin_column(s)
-	v.add_child(_label("CHOOSE YOUR GUARDIAN", 56, GOLD, 14))
+	v.add_child(_label("CHOOSE YOUR FIRST GUARDIAN" if starter_mode else "CHOOSE YOUR GUARDIAN", 56, GOLD, 14))
+	if starter_mode:
+		v.add_child(_label("Pick Wriggle or Munch to start. The other one joins you after clearing Sunny Garden on Easy 5 times.", 22))
+	else:
+		v.add_child(_label("Guardians unlocked: %d / %d" % [Progress.unlocked_count(), GameData.CHARACTERS.size()], 22))
 	_spacer(v)
 	desc_label = _label("", 22)
 	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -446,8 +502,11 @@ func _show_select() -> void:
 			cards = _row(v, 10)
 		var c: Dictionary = GameData.CHARACTERS[i]
 		var b := Button.new()
-		b.text = "%s\n%s" % [c["name"], c["role"]]
-		b.custom_minimum_size = Vector2(170, 64)
+		var open := _can_pick(i)
+		b.text = "%s\n%s" % [c["name"], c["role"] if open else "Locked"]
+		b.custom_minimum_size = Vector2(160, 64)
+		if not open:
+			b.modulate = Color(0.7, 0.7, 0.75)
 		b.add_theme_font_size_override("font_size", 19)
 		b.toggle_mode = true
 		b.button_group = group
@@ -461,7 +520,8 @@ func _show_select() -> void:
 		card_buttons.append(b)
 	var r := _row(v)
 	r.add_child(_button("BACK", _show_title, Vector2(200, 60)))
-	r.add_child(_button("NEXT", _show_level_select, Vector2(260, 60)))
+	next_button = _button("NEXT", _confirm_guardian, Vector2(260, 60))
+	r.add_child(next_button)
 	_select_char(selected)
 	card_buttons[selected].grab_focus()
 
@@ -477,32 +537,37 @@ func _select_char(i: int) -> void:
 		int(c["stomp"]), w["name"], w["evolved"]]
 	if String(c["skill_desc"]) != "":
 		text += "\nSkill - " + String(c["skill_desc"])
+	var open := _can_pick(i)
+	if not open:
+		text = "LOCKED - %s\n%s" % [Progress.requirement_text(c), text]
 	desc_label.text = text
+	if next_button:
+		next_button.disabled = not open
+
+
+func _confirm_guardian() -> void:
+	if not _can_pick(selected):
+		return
+	if starter_mode:
+		Progress.choose_starter(String(GameData.CHARACTERS[selected]["id"]))
+		starter_mode = false
+	_show_level_select()
 
 
 # ---------------------------------------------------------------- maps, difficulty, progress
 
-const PROGRESS_PATH := "user://progress.cfg"
 var selected_level := 0
 var selected_difficulty := "medium"
 var level_buttons: Array[Button] = []
 var map_desc_label: Label
 
 
-func _is_cleared(level_idx: int, diff: String) -> bool:
-	var cfg := ConfigFile.new()
-	if cfg.load(PROGRESS_PATH) != OK:
-		return false
-	return bool(cfg.get_value("cleared", "%d_%s" % [level_idx, diff], false))
-
-
-func _mark_cleared(level_idx: int, diff: String) -> void:
+## Counts the clear and returns the names of any guardians it unlocked.
+func _mark_cleared(level_idx: int, diff: String) -> Array[String]:
 	if autotest:
-		return
-	var cfg := ConfigFile.new()
-	cfg.load(PROGRESS_PATH)
-	cfg.set_value("cleared", "%d_%s" % [level_idx, diff], true)
-	cfg.save(PROGRESS_PATH)
+		return []
+	Progress.record_clear(level_idx, diff, String(world.char_data["id"]))
+	return Progress.update_unlocks()
 
 
 func _show_level_select() -> void:
@@ -583,8 +648,9 @@ func _refresh_level_buttons() -> void:
 			bosses.append(String(GameData.BOSS_NAMES[b["kind"]]).capitalize())
 		var cleared: Array = []
 		for d: String in GameData.DIFFICULTY_ORDER:
-			if _is_cleared(i, d):
-				cleared.append(String(GameData.DIFFICULTIES[d]["name"]))
+			var n := Progress.clears(i, d)
+			if n > 0:
+				cleared.append("%s x%d" % [GameData.DIFFICULTIES[d]["name"], n])
 		level_buttons[i].text = "%d. %s\nBoss: %s\n%s" % [i + 1, lv["name"], ", ".join(bosses),
 			("Cleared: " + ", ".join(cleared)) if not cleared.is_empty() else "Not cleared yet"]
 
@@ -893,9 +959,11 @@ func _on_game_over(victory: bool) -> void:
 	var map_name: String = world.map_data["name"]
 	var diff_name: String = GameData.DIFFICULTIES[world.difficulty_id]["name"]
 	if victory:
-		_mark_cleared(selected_level, selected_difficulty)
+		var fresh := _mark_cleared(selected_level, selected_difficulty)
 		v.add_child(_label("VICTORY!", 84, GOLD, 16))
 		v.add_child(_label("%s cleared on %s!" % [map_name, diff_name], 28))
+		for n in fresh:
+			v.add_child(_label("NEW GUARDIAN UNLOCKED: %s!" % n.to_upper(), 34, Color(0.6, 1.0, 0.6), 12))
 	else:
 		v.add_child(_label("THE GARDEN HAS FALLEN", 64, Color(1.0, 0.45, 0.45), 14))
 		v.add_child(_label("%s - %s" % [map_name, diff_name], 24))
@@ -1220,6 +1288,75 @@ func _heart_test(_delta: float) -> void:
 		print("AUTOTEST %s heart pickup: collected=%d hp %d -> %d (damage taken meanwhile is subtracted)" % [
 			"PASS" if ok else "FAIL", world.hearts_collected, int(heart_hp_before), int(p.hp)])
 		heart_stage = 2
+
+
+## --unlocktest: plays through the unlock rules on a scratch save file and checks each step.
+func _unlock_test() -> void:
+	Progress.path = "user://progress_unlocktest.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Progress.path))
+	var results := []
+	var check := func(label: String, ok: bool) -> void:
+		print("AUTOTEST %s %s" % ["PASS" if ok else "FAIL", label])
+		results.append(ok)
+	var unlocked := func(id: String) -> bool:
+		for c: Dictionary in GameData.CHARACTERS:
+			if c["id"] == id:
+				return Progress.is_unlocked(c)
+		return false
+	check.call("nothing unlocked on a fresh save", Progress.unlocked_count() == 0)
+	Progress.choose_starter("wriggle")
+	check.call("starter Wriggle unlocked, Munch still locked", unlocked.call("wriggle") and not unlocked.call("munch"))
+	Progress.record_clear(0, "easy", "wriggle")
+	var fresh: Array = Progress.update_unlocks()
+	check.call("Thistle unlocked after 1 easy Sunny Garden clear %s" % [fresh], fresh == ["Thistle"])
+	for i in 4:
+		Progress.record_clear(0, "easy", "wriggle")
+	fresh = Progress.update_unlocks()
+	check.call("Munch unlocked after 5 easy Sunny Garden clears %s" % [fresh], fresh == ["Munch"])
+	Progress.record_clear(0, "medium", "thistle")
+	check.call("Glim still locked after 1 medium clear", not unlocked.call("glim"))
+	Progress.record_clear(0, "medium", "thistle")
+	fresh = Progress.update_unlocks()
+	check.call("Glim unlocked after 2 medium clears %s" % [fresh], fresh == ["Glim"])
+	Progress.record_clear(0, "medium", "thistle")
+	fresh = Progress.update_unlocks()
+	check.call("Cobble unlocked after 3 medium clears %s" % [fresh], fresh == ["Cobble"])
+	Progress.record_clear(0, "medium", "thistle")
+	Progress.record_clear(0, "medium", "thistle")
+	check.call("Buzzby needs the clears as Glim", not unlocked.call("buzzby"))
+	for i in 4:
+		Progress.record_clear(0, "medium", "glim")
+	check.call("Buzzby locked at 4 clears as Glim", not unlocked.call("buzzby"))
+	Progress.record_clear(0, "medium", "glim")
+	fresh = Progress.update_unlocks()
+	check.call("Buzzby unlocked after 5 medium clears as Glim %s" % [fresh], fresh == ["Buzzby"])
+	Progress.record_clear(0, "hard", "glim")
+	fresh = Progress.update_unlocks()
+	check.call("Lilypip and Sprig unlocked by a hard Sunny Garden clear %s" % [fresh], fresh == ["Lilypip", "Sprig"])
+	Progress.record_clear(3, "easy", "glim")
+	Progress.record_clear(3, "easy", "glim")
+	Progress.record_clear(1, "easy", "glim")
+	Progress.record_clear(2, "medium", "glim")
+	Progress.record_clear(2, "medium", "glim")
+	fresh = Progress.update_unlocks()
+	check.call("Puffcap and Prickle unlocked, Zephyr not yet %s" % [fresh], fresh == ["Puffcap", "Prickle"])
+	for i in 4:
+		Progress.record_clear(1, "easy", "glim")
+	Progress.record_clear(4, "easy", "glim")
+	Progress.record_clear(4, "hard", "glim")
+	fresh = Progress.update_unlocks()
+	check.call("Zephyr and Gourdon (any difficulty) unlocked %s" % [fresh], fresh == ["Zephyr", "Gourdon"])
+	check.call("Plume still locked without every map on Hard", not unlocked.call("plume"))
+	for i in GameData.LEVELS.size():
+		Progress.record_clear(i, "hard", "glim")
+	fresh = Progress.update_unlocks()
+	check.call("Plume unlocked with every map on Hard and every guardian %s" % [fresh], fresh == ["Plume"])
+	check.call("all %d guardians unlocked" % GameData.CHARACTERS.size(), Progress.unlocked_count() == GameData.CHARACTERS.size())
+	var plume: Dictionary = GameData.CHARACTERS[GameData.CHARACTERS.size() - 1]
+	print("    sample text: ", Progress.requirement_text(GameData.CHARACTERS[9]), " | ", Progress.requirement_text(plume))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Progress.path))
+	print("AUTOTEST_RESULT unlocks %d/%d passed" % [results.count(true), results.size()])
+	print("AUTOTEST_DONE")
 
 
 func _print_report(prefix: String) -> void:

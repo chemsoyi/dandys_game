@@ -24,6 +24,8 @@ var body: Node3D
 var aura: Node3D
 var shape_node: CollisionShape3D
 var knock := Vector3.ZERO
+## Seconds left of being slowed by silk (moves at half speed).
+var slow_t := 0.0
 var pop := 0.0
 var anim_t := 0.0
 var hit_times := {}
@@ -149,6 +151,9 @@ func _physics_process(delta: float) -> void:
 		dir = to / dist
 	var move := dir
 	var spd := speed
+	if slow_t > 0.0:
+		slow_t -= delta
+		spd *= 0.5
 	match kind:
 		"spitter":
 			if dist < 6.0:

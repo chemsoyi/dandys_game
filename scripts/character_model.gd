@@ -156,6 +156,12 @@ static func build_hero(id: String) -> Node3D:
 			_sprig(body)
 		"gourdon":
 			_gourdon(body)
+		"wriggle":
+			_wriggle(body)
+		"munch":
+			_munch(body)
+		"plume":
+			_plume(body)
 		_:
 			_lilypip(body)
 	return root
@@ -1033,3 +1039,117 @@ static func _magma_beetle(b: Node3D, r: float) -> void:
 	for side: float in [-1.0, 1.0]:
 		sphere(b, r * 0.12, Color(1.0, 0.8, 0.2), Vector3(side * r * 0.25, r * 1.0, r * 1.45), Vector3.ONE, 3.0)
 		cone(b, r * 0.08, r * 0.45, shell, Vector3(side * r * 0.3, r * 0.65, r * 1.55), Vector3(PI / 2.0, 0, -side * 0.5))
+
+
+## A body segment hung on its own node, so the walk animation can ripple along the body.
+static func _seg(parent: Node3D, segs: Array, pos: Vector3) -> Node3D:
+	var n := pivot(parent, "Seg%d" % segs.size(), pos)
+	n.set_meta("base", pos)
+	segs.append(n)
+	return n
+
+
+## Wriggle: a pink earthworm. Its tail lies along the ground and the front half curls up
+## into a round head, with a darker saddle band and a little leaf stuck on top.
+static func _wriggle(b: Node3D) -> void:
+	var pink := Color(0.93, 0.56, 0.6)
+	var band := Color(0.8, 0.38, 0.45)
+	var segs: Array = []
+	var n := 10
+	var p0 := Vector3(0, 0.17, -0.8)
+	var p1 := Vector3(0, 0.17, 0.15)
+	var p2 := Vector3(0, 1.0, 0.05)
+	for k in n:
+		var u := float(k) / float(n - 1)
+		var pos := p0.lerp(p1, u).lerp(p1.lerp(p2, u), u)
+		var r := lerpf(0.15, 0.24, u)
+		var seg := _seg(b, segs, pos)
+		if k == n - 1:
+			sphere(seg, 0.3, pink, Vector3.ZERO, Vector3(1.0, 1.05, 0.95))
+		else:
+			sphere(seg, r, band if k == 5 or k == 6 else pink, Vector3.ZERO, Vector3(1.0, 1.0, 1.0))
+			# Faint ring lines between segments.
+			sphere(seg, r * 1.02, pink.darkened(0.12), Vector3.ZERO, Vector3(1.0, 1.0, 0.25))
+	var head: Node3D = segs[n - 1]
+	face(head, Vector3(0, 0.06, 0.25), 0.11, 0.1)
+	sphere(head, 0.04, Color(0.45, 0.12, 0.18), Vector3(0, -0.1, 0.28), Vector3(1.8, 0.6, 0.5))
+	for side: float in [-1.0, 1.0]:
+		sphere(head, 0.05, Color(1.0, 0.45, 0.5), Vector3(side * 0.18, -0.05, 0.22))
+	# A leaf hat.
+	sphere(head, 0.16, Color(0.35, 0.7, 0.3), Vector3(0.05, 0.3, -0.02), Vector3(1.0, 0.18, 0.55), 0.1)
+	cylinder(head, 0.02, 0.12, Color(0.3, 0.5, 0.2), Vector3(-0.08, 0.3, -0.02), Vector3(0, 0, 1.2))
+	b.set_meta("segs", segs)
+
+
+## Munch: a chubby green caterpillar crawling on stubby legs, with yellow spots,
+## a raised round head and two knobbly antennae.
+static func _munch(b: Node3D) -> void:
+	var green := Color(0.5, 0.8, 0.3)
+	var dark := Color(0.3, 0.5, 0.2)
+	var yellow := Color(1.0, 0.85, 0.25)
+	var segs: Array = []
+	for k in 6:
+		var pos := Vector3(0, 0.3, -0.95 + k * 0.27)
+		var seg := _seg(b, segs, pos)
+		var r := 0.27 if k > 0 else 0.22
+		sphere(seg, r, green if k % 2 == 0 else green.darkened(0.08), Vector3.ZERO)
+		sphere(seg, 0.07, yellow, Vector3(0, r * 0.9, 0), Vector3(1.0, 0.5, 1.0), 0.2)
+		for side: float in [-1.0, 1.0]:
+			sphere(seg, 0.06, dark, Vector3(side * r * 0.55, -r * 0.85, 0.02), Vector3(1.0, 1.0, 1.2))
+			sphere(seg, 0.05, yellow, Vector3(side * r * 0.75, r * 0.45, 0), Vector3.ONE, 0.2)
+	# Head, raised up at the front.
+	var head := _seg(b, segs, Vector3(0, 0.72, 0.62))
+	sphere(head, 0.36, green.lightened(0.08), Vector3.ZERO)
+	face(head, Vector3(0, 0.04, 0.3), 0.13, 0.11)
+	sphere(head, 0.05, Color(0.25, 0.1, 0.05), Vector3(0, -0.14, 0.33), Vector3(1.8, 0.7, 0.5))
+	for side: float in [-1.0, 1.0]:
+		sphere(head, 0.055, Color(1.0, 0.55, 0.45), Vector3(side * 0.22, -0.08, 0.27))
+	# Neck filling the gap between body and head.
+	sphere(_seg(b, segs, Vector3(0, 0.46, 0.45)), 0.25, green, Vector3.ZERO)
+	segs.erase(head)
+	segs.append(head)
+	for side: float in [-1.0, 1.0]:
+		var ap := Vector3(side * 0.12, 1.02, 0.6)
+		var ant := pivot(b, "AntL" if side < 0.0 else "AntR", ap)
+		cylinder(ant, 0.025, 0.32, dark, Vector3(side * 0.06, 0.14, 0), Vector3(0, 0, -side * 0.4))
+		sphere(ant, 0.065, yellow, Vector3(side * 0.13, 0.3, 0), Vector3.ONE, 0.3)
+	b.set_meta("segs", segs)
+
+
+## Plume: a big round robin with a red-orange breast, folding wings, a fanned tail
+## and thin orange legs. Built heavy, to match its huge health.
+static func _plume(b: Node3D) -> void:
+	var brown := Color(0.5, 0.38, 0.3)
+	var breast := Color(0.92, 0.45, 0.22)
+	var cream := Color(0.98, 0.92, 0.8)
+	var leg := Color(0.95, 0.6, 0.25)
+	# Legs hang from the hips so they can step.
+	for side: float in [-1.0, 1.0]:
+		var hip := pivot(b, "LegL" if side < 0.0 else "LegR", Vector3(side * 0.2, 0.36, 0.05))
+		cylinder(hip, 0.04, 0.34, leg, Vector3(0, -0.17, 0))
+		for t in 3:
+			cylinder(hip, 0.03, 0.18, leg, Vector3((t - 1) * 0.06, -0.33, 0.08), Vector3(PI / 2.0, (t - 1) * 0.5, 0))
+	# Round body and belly.
+	sphere(b, 0.6, brown, Vector3(0, 0.86, -0.05), Vector3(1.0, 0.92, 1.05))
+	sphere(b, 0.5, breast, Vector3(0, 0.84, 0.3), Vector3(0.9, 0.95, 0.66))
+	sphere(b, 0.3, cream, Vector3(0, 0.56, 0.38), Vector3(1.0, 0.6, 0.55))
+	# Tail fan.
+	for k in 3:
+		sphere(b, 0.2, brown.darkened(0.15), Vector3((k - 1) * 0.15, 0.95, -0.72), Vector3(0.6, 0.15, 1.5)).rotation = Vector3(-0.6, (k - 1) * 0.35, 0)
+	# Wings hinge at the shoulders.
+	for side: float in [-1.0, 1.0]:
+		var w := pivot(b, "WingL" if side < 0.0 else "WingR", Vector3(side * 0.52, 1.08, -0.02))
+		sphere(w, 0.36, brown.darkened(0.08), Vector3(side * 0.04, -0.24, -0.06), Vector3(0.22, 0.9, 1.0))
+		sphere(w, 0.22, brown.darkened(0.25), Vector3(side * 0.08, -0.44, -0.24), Vector3(0.25, 0.6, 1.0))
+	# Head with beak, eyes and a little crest.
+	var hc := Vector3(0, 1.5, 0.12)
+	sphere(b, 0.36, brown, hc)
+	sphere(b, 0.27, breast, hc + Vector3(0, -0.12, 0.14), Vector3(1.0, 0.8, 0.7))
+	face(b, hc + Vector3(0, 0.06, 0.3), 0.13, 0.1)
+	cone(b, 0.09, 0.22, Color(1.0, 0.78, 0.2), hc + Vector3(0, -0.06, 0.43), Vector3(PI / 2.0, 0, 0))
+	for k in 3:
+		sphere(b, 0.09, brown.darkened(0.15), hc + Vector3(0, 0.34 + k * 0.02, -0.05 - k * 0.1), Vector3(0.4, 1.0, 0.6)).rotation.x = -0.5 - k * 0.2
+	# Built at a roomy size, then shrunk so it stands only a little taller than the others.
+	for c in b.get_children():
+		(c as Node3D).position *= 0.82
+		(c as Node3D).scale *= 0.82

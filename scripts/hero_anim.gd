@@ -86,6 +86,45 @@ static func animate(body: Node3D, id: String, t: float, walk: float, flying: boo
 			_arms_x(body, sin(ph) * 0.3 * walk)
 			roll = sin(ph) * 0.05 * walk
 			y = absf(cos(ph)) * 0.04 * walk
+		"wriggle":
+			# A wave runs from the tail to the head, swaying the body side to side.
+			var segs: Array = body.get_meta("segs", [])
+			var spd := 3.0 + 7.0 * walk
+			for i in segs.size():
+				var sg := segs[i] as Node3D
+				var k := float(i) / float(maxi(segs.size() - 1, 1))
+				sg.position = (sg.get_meta("base") as Vector3) + Vector3(
+					sin(t * spd - i * 0.8) * (0.03 + 0.1 * walk) * (0.4 + k),
+					absf(sin(t * spd - i * 0.8)) * 0.05 * walk, 0.0)
+			y = absf(sin(t * spd)) * 0.03 * walk
+		"munch":
+			# Humps ripple along the body from tail to head; antennae bob.
+			var segs: Array = body.get_meta("segs", [])
+			var spd := 2.0 + 8.0 * walk
+			for i in segs.size():
+				var sg := segs[i] as Node3D
+				var hump := maxf(0.0, sin(t * spd - i * 0.9))
+				sg.position = (sg.get_meta("base") as Vector3) + Vector3(0.0, hump * (0.02 + 0.14 * walk), 0.0)
+			for side: float in [-1.0, 1.0]:
+				var ant := body.get_node_or_null("AntL" if side < 0.0 else "AntR") as Node3D
+				if ant:
+					ant.rotation.x = sin(t * 4.0 + side) * 0.3
+					ant.rotation.z = sin(t * 3.1 + side * 2.0) * 0.15
+		"plume":
+			# A heavy waddle; wings rest with a ruffle, and beat hard while flying.
+			var sw := sin(t * 7.0)
+			if flying:
+				_wings(body, 14.0, 0.9, t)
+				# Legs tucked back in flight.
+				for leg_name: String in ["LegL", "LegR"]:
+					var lg := body.get_node_or_null(leg_name) as Node3D
+					if lg:
+						lg.rotation.x = 0.7
+			else:
+				_wings(body, 3.0, 0.08 + 0.1 * walk, t)
+				_legs_x(body, sw * 0.55 * walk)
+				roll = sw * 0.09 * walk
+				y = absf(sw) * 0.06 * walk
 	return Vector2(y, roll)
 
 
