@@ -50,7 +50,7 @@ On the first visit you pick a starter: **Wriggle** or **Munch**. Everyone else i
 |---|---|
 | Wriggle / Munch | Starter – the one you didn't pick: clear Sunny Garden on Easy 5 times |
 | Thistle | Clear Sunny Garden on Medium 5 times |
-| Glim | Clear Sunny Garden on Medium twice |
+| Glim | Clear Sunny Garden on Hard once |
 | Cobble | Clear Sunny Garden on Medium 3 times |
 | Lilypip | Clear Sunny Garden on Hard once |
 | Sprig | Clear Sunny Garden on Hard once |
@@ -59,7 +59,7 @@ On the first visit you pick a starter: **Wriggle** or **Munch**. Everyone else i
 | Prickle | Clear Sunset Dunes on Medium twice |
 | Buzzby | Clear Sunny Garden on Medium 5 times playing as Glim |
 | Gourdon | Clear Ember Volcano twice, any difficulty |
-| Plume | Clear every map on Hard and unlock every other guardian |
+| Plume | Clear every map on Hard, clear Blight Core on Hard 5 times, and unlock every other guardian |
 
 Progress is saved in `user://progress.cfg`; delete it to start over.
 

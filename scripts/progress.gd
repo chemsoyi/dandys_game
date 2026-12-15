@@ -137,6 +137,8 @@ static func requirement_text(c: Dictionary) -> String:
 			if o["id"] != c["id"] and is_unlocked(o, cfg):
 				have += 1
 		parts.append("Unlock every other guardian (%d/%d)" % [have, GameData.CHARACTERS.size() - 1])
+	if parts.size() > 1:
+		return ", ".join(parts.slice(0, parts.size() - 1)) + " and " + parts[parts.size() - 1]
 	return " and ".join(parts)
 
 
