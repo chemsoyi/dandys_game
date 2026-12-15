@@ -381,18 +381,10 @@ func _ensure_menu_world() -> void:
 	_refresh_menu_locks()
 
 
-## Guardians that are still locked stand in the lineup as dark silhouettes.
+## Works out whether the player still has to pick a starter. Locked guardians keep their
+## colours in the lineup; only their cards show they are locked.
 func _refresh_menu_locks() -> void:
 	starter_mode = (not autotest or auto_lockview) and Progress.starter() == ""
-	var shadow := CharacterModel.shared_mat(Color(0.08, 0.07, 0.12), 0.0, 1.0)
-	var cfg := Progress._load()
-	for i in menu_heroes.size():
-		var open := _can_pick(i, cfg)
-		for m in menu_heroes[i].find_children("*", "MeshInstance3D", true, false):
-			var mi := m as MeshInstance3D
-			if not mi.has_meta("own_mat"):
-				mi.set_meta("own_mat", mi.material_override)
-			mi.material_override = mi.get_meta("own_mat") if open else shadow
 
 
 ## Whether guardian `i` can be chosen right now (in starter mode only the two starters can).
@@ -850,7 +842,7 @@ func _update_hud() -> void:
 	fly_bar.value = p.fly_meter / p.FLY_MAX
 	special_row.visible = p.special != ""
 	if p.special != "":
-		special_name.text = "STING" if p.special == "sting" else "GULP"
+		special_name.text = {"sting": "STING", "eat": "GULP", "peck": "PECK"}.get(p.special, "")
 		special_bar.value = 1.0 - clampf(p.special_cd / p.special_cd_max, 0.0, 1.0)
 	var b = world._alive_boss()
 	if b != null:

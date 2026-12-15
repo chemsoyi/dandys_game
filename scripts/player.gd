@@ -51,7 +51,8 @@ var squash := 0.0
 var giant := false
 
 # Guardian skills.
-const FLY_MAX := 10.0
+## Seconds of flight on a full meter (set per guardian by "fly_time", default 10).
+var FLY_MAX := 10.0
 var skill := ""
 var flying := false
 var fly_meter := FLY_MAX
@@ -75,9 +76,16 @@ var specials_used := 0
 ## Sting animation: hold Buzzby facing its target, and lift it during the strike.
 var sting_lock := 0.0
 var sting_lift := 0.0
+## Extra forward tilt of the body during Plume's peck (added on top of the running lean).
+var peck_tilt := 0.0
+var lean_x := 0.0
 var sting_ring: Node3D
 ## Enemies must come this close (in metres) before Buzzby can sting them.
 const STING_RANGE := 2.5
+## Plume's peck: a short reach and a quick recharge. Regular enemies are defeated outright;
+## bosses can be pecked too, but only take PECK_BOSS_DAMAGE.
+const PECK_RANGE := 1.5
+const PECK_BOSS_DAMAGE := 70.0
 ## Gobble reaches the nearest enemy anywhere on the island.
 const EAT_RANGE := 1000.0
 # Map effects (set each frame by the world / zones).
@@ -128,9 +136,14 @@ func setup(d: Dictionary, w) -> void:
 	revive_ready = skill == "revive"
 	var abilities: Array = d.get("abilities", [])
 	can_fly = skill == "fly" or abilities.has("fly")
+	FLY_MAX = float(d.get("fly_time", 10.0))
+	fly_meter = FLY_MAX
 	if abilities.has("sting"):
 		special = "sting"
 		special_cd_max = 15.0
+	elif abilities.has("peck"):
+		special = "peck"
+		special_cd_max = 3.0
 	elif abilities.has("eat"):
 		special = "eat"
 		special_cd_max = 10.0
@@ -149,7 +162,9 @@ func setup(d: Dictionary, w) -> void:
 	_build_marker()
 	_build_jump_guide()
 	if special == "sting":
-		_build_sting_ring()
+		_build_sting_ring(STING_RANGE, Color(1.0, 0.8, 0.15))
+	elif special == "peck":
+		_build_sting_ring(PECK_RANGE, Color(1.0, 0.35, 0.25))
 
 
 # ---------------------------------------------------------------- main loop
@@ -168,7 +183,7 @@ func _physics_process(delta: float) -> void:
 		coyote = COYOTE_TIME
 		air_time = 0.0
 		air_jumps = 1 if skill == "double_jump" else 0
-		fly_meter = minf(FLY_MAX, fly_meter + delta * 2.5)
+		fly_meter = minf(FLY_MAX, fly_meter + delta * FLY_MAX / 4.0)
 		flying = false
 	else:
 		coyote -= delta
@@ -380,16 +395,16 @@ func _special(delta: float) -> void:
 			sting_ring.global_position = Vector3(global_position.x, g + 0.06, global_position.z)
 	if special_cd > 0.0:
 		return
-	var reach := STING_RANGE if special == "sting" else EAT_RANGE
+	var reach := STING_RANGE if special == "sting" else (PECK_RANGE if special == "peck" else EAT_RANGE)
 	var best = null
 	var best_d := reach
 	for e in world.get_enemies():
-		if not is_instance_valid(e) or e.dead or e.is_boss or e.emerge > 0.0:
+		if not is_instance_valid(e) or e.dead or e.emerge > 0.0 or (e.is_boss and special != "peck"):
 			continue
 		var off: Vector3 = e.global_position - global_position
 		var d := Vector2(off.x, off.z).length()
-		# Sting range is measured across the ground (matching the ring), within flying height.
-		if special == "sting" and absf(off.y) > 4.0:
+		# Sting / peck range is measured across the ground (matching the ring), within flying height.
+		if special != "eat" and absf(off.y) > 4.0:
 			continue
 		if d < best_d:
 			best_d = d
@@ -400,6 +415,8 @@ func _special(delta: float) -> void:
 	specials_used += 1
 	if special == "sting":
 		_sting(best)
+	elif special == "peck":
+		_peck(best)
 	else:
 		_eat(best)
 
@@ -436,6 +453,57 @@ func _sting(e) -> void:
 	tw.tween_property(body, "position:z", 0.0, 0.28)
 	tw.tween_property(self, "sting_lift", 0.0, 0.28)
 	Sfx.play("whoosh", -6.0, 0.0, 1.6)
+
+
+## Plume rears its head back, then jabs down hard with its beak (leaning its whole body
+## into it), hits on the first jab, and follows up with a quick second peck.
+func _peck(e) -> void:
+	var to: Vector3 = e.center()
+	var off := to - global_position
+	off.y = 0.0
+	if off.length() > 0.05:
+		model.rotation.y = atan2(off.x, off.z)
+	sting_lock = 0.75
+	var lunge := clampf(off.length() - 0.7, 0.0, 0.8)
+	var head := body.get_node_or_null("Head") as Node3D
+	var tw := create_tween()
+	# Wind-up: head pulled back, body leaning back a touch.
+	tw.set_parallel(true)
+	if head:
+		tw.tween_property(head, "rotation:x", -0.6, 0.12).set_ease(Tween.EASE_OUT)
+	tw.tween_property(self, "peck_tilt", -0.12, 0.12)
+	# Jab: head snaps forward and down, body tips in and lunges.
+	tw.chain()
+	if head:
+		tw.tween_property(head, "rotation:x", 1.1, 0.07).set_ease(Tween.EASE_IN)
+	tw.tween_property(self, "peck_tilt", 0.4, 0.07)
+	tw.tween_property(body, "position:z", lunge, 0.07)
+	tw.chain().tween_callback(_peck_hit.bind(e, to))
+	# Quick recoil and a second, smaller peck.
+	tw.chain()
+	if head:
+		tw.tween_property(head, "rotation:x", 0.3, 0.07)
+	tw.tween_property(self, "peck_tilt", 0.2, 0.07)
+	tw.chain()
+	if head:
+		tw.tween_property(head, "rotation:x", 0.9, 0.06).set_ease(Tween.EASE_IN)
+	tw.chain()
+	# Settle back upright.
+	if head:
+		tw.tween_property(head, "rotation:x", 0.0, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(self, "peck_tilt", 0.0, 0.22)
+	tw.tween_property(body, "position:z", 0.0, 0.22)
+	Sfx.play("whoosh", -8.0, 0.0, 2.0)
+
+
+func _peck_hit(e, to: Vector3) -> void:
+	if is_instance_valid(e) and not e.dead:
+		to = e.center()
+		e.take_damage(PECK_BOSS_DAMAGE if e.is_boss else e.hp + 1.0, true)
+	world.burst(to, Color(1.0, 0.5, 0.3), 10, 3.5)
+	world.show_damage(to + Vector3(0, 1.0, 0), 0.0, false, "PECK!")
+	world.shake(0.08)
+	Sfx.play("hit", -4.0, 0.0, 0.8)
 
 
 func _sting_hit(e, to: Vector3) -> void:
@@ -674,7 +742,8 @@ func _animate(delta: float, moving: bool) -> void:
 		lean = 0.5
 	elif moving:
 		lean = 0.15
-	body.rotation.x = lerpf(body.rotation.x, lean, minf(1.0, 10.0 * delta))
+	lean_x = lerpf(lean_x, lean, minf(1.0, 10.0 * delta))
+	body.rotation.x = lean_x + peck_tilt
 	body.rotation.z = g.y
 	if pounding:
 		body.rotation.y += delta * 25.0
@@ -685,22 +754,23 @@ func _animate(delta: float, moving: bool) -> void:
 # ---------------------------------------------------------------- visibility aids
 
 ## A gold ring at the feet and a bobbing arrow overhead, drawn on top of everything.
-## Buzzby: a dashed yellow ring on the ground marking how close enemies must be to get stung.
-func _build_sting_ring() -> void:
+## A dashed ring on the ground marking how close enemies must be to get stung (Buzzby)
+## or pecked (Plume).
+func _build_sting_ring(radius: float, col: Color) -> void:
 	sting_ring = Node3D.new()
 	sting_ring.top_level = true  # stays on the ground even while Buzzby flies
 	add_child(sting_ring)
-	var mat := CharacterModel.overlay_mat(Color(1.0, 0.8, 0.15), 0.55)
+	var mat := CharacterModel.overlay_mat(col, 0.55)
 	var dash := BoxMesh.new()
 	dash.size = Vector3(0.08, 0.02, 0.32)
-	var n := 24
+	var n := roundi(24.0 * radius / STING_RANGE)
 	for i in n:
 		var a := TAU * i / n
 		var mi := MeshInstance3D.new()
 		mi.mesh = dash
 		mi.material_override = mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.position = Vector3(cos(a), 0.0, sin(a)) * STING_RANGE
+		mi.position = Vector3(cos(a), 0.0, sin(a)) * radius
 		mi.rotation.y = -a
 		sting_ring.add_child(mi)
 

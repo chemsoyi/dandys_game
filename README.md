@@ -40,11 +40,11 @@ Open `project.godot` in Godot 4.8 and press **F5**, or from a terminal:
 | Buzzby | Pollinator | Pollen Zap → Hive Storm (zaps that chain from enemy to enemy) | **Nectar Sense** – 2.5× pickup range and +25% XP. **Flight** like Glim (hold Jump, up to 10 s). **Sting** – when an enemy comes inside the dashed yellow ring (2.5 m) around Buzzby, it is stung and defeated at once; recharges in 15 s (not bosses) |
 | Sprig | Skirmisher | Maple Key → Autumn Gale (spinning seeds that fly out and come back) | **Quickstep** – dash recharges twice as fast and hits a wider path |
 | Gourdon | Bombardier | Seed Bomb → Pumpkin Barrage (lobbed bombs that explode on landing) | **Second Bloom** – once per run, survives a fatal hit with half HP and a blast |
-| Plume (robin) | Sentinel | Feather Fan → Feather Tempest (fans of piercing feathers) | 260 HP, the most of anyone. **Flight** like Glim |
+| Plume (robin) | Sentinel | Feather Fan → Feather Tempest (fans of piercing feathers) | 260 HP, the most of anyone. **Flight** like Glim, but up to 30 s. **Peck** – every 3 s, pecks an enemy inside the small dashed red ring (1.5 m), defeating it at once; bosses can be pecked too but only take 70 damage |
 
 ### Unlocking guardians
 
-On the first visit you pick a starter: **Wriggle** or **Munch**. Everyone else is locked (shown as a silhouette; select a locked card to see its requirement and progress). Clears are counted per map and difficulty, and new unlocks are announced on the victory screen.
+On the first visit you pick a starter: **Wriggle** or **Munch**. Everyone else is locked (their cards say "Locked"; select one to see its requirement and progress). Clears are counted per map and difficulty, and new unlocks are announced on the victory screen.
 
 | Guardian | How to unlock |
 |---|---|

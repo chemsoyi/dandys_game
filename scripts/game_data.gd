@@ -102,7 +102,7 @@ Flight: hold Jump in mid-air to fly (up to 10 s).   Sting: when an enemy comes i
 		"id": "plume", "name": "Plume", "role": "Sentinel",
 		"desc": "A big, round-bellied robin. Tough as an old oak; fans out volleys of sharp feathers.",
 		"color": Color(0.85, 0.4, 0.25), "max_hp": 260.0, "speed": 6.4, "jump": 10.5, "stomp": 34.0,
-		"weapon": "feather", "skill": "fly", "skill_desc": "Flight: hold Jump in mid-air to fly (up to 10 seconds); let go to drop. Tap Jump in mid-air to ground-pound.",
+		"weapon": "feather", "skill": "fly", "fly_time": 30.0, "abilities": ["peck"], "skill_desc": "Flight: hold Jump in mid-air to fly (up to 30 seconds); let go to drop. Tap Jump in mid-air to ground-pound.\nPeck: every 3 s, pecks an enemy that comes inside the small red ring, defeating it at once. Bosses can be pecked too, but only take 70 damage.",
 		"unlock": {"all_hard": true, "all_guardians": true},
 	},
 ]
