@@ -20,6 +20,15 @@ var world
 var max_hp := 100.0
 var hp := 100.0
 var speed := 7.0
+## Chest curses: "sluggish" slows movement, "fragile" makes hits hurt 50% more.
+var speed_mult := 1.0
+var fragile := false
+## More chest effects: "shield" blocks all damage, "tired" stops dashing,
+## "heavy" makes every jump lower.
+var shielded := false
+var tired := false
+var jump_mult := 1.0
+var shield_bubble: Node3D
 var jump_velocity := 10.5
 var stomp_damage := 25.0
 var magnet_range := 3.0
@@ -200,7 +209,7 @@ func _physics_process(delta: float) -> void:
 	jump_buffer = JUMP_BUFFER_TIME if jump_pressed else jump_buffer - delta
 	dash_cd -= delta
 
-	if dash_pressed and dash_cd <= 0.0 and not pounding:
+	if dash_pressed and dash_cd <= 0.0 and not pounding and not tired:
 		_start_dash(dir)
 
 	if dashing > 0.0:
@@ -214,7 +223,7 @@ func _physics_process(delta: float) -> void:
 	elif pounding:
 		velocity = Vector3(0.0, -POUND_SPEED, 0.0)
 	else:
-		var move_speed := speed * slow_factor * (1.15 if flying else 1.0)
+		var move_speed := speed * speed_mult * slow_factor * (1.15 if flying else 1.0)
 		var target := Vector2(dir.x, dir.z) * move_speed
 		if ice and on_floor:
 			# Ice: you keep sliding and turn slowly.
@@ -292,7 +301,7 @@ func _physics_process(delta: float) -> void:
 # ---------------------------------------------------------------- moves
 
 func _jump(v: float, sound: bool = true) -> void:
-	velocity.y = v
+	velocity.y = v * jump_mult
 	coyote = 0.0
 	squash = 0.35
 	if sound:
@@ -673,6 +682,19 @@ func set_giant(on: bool) -> void:
 	tw.tween_property(model, "scale", Vector3.ONE * (1.7 if on else 1.0), 0.3).set_trans(Tween.TRANS_BACK)
 
 
+## Shield power-up: a shimmering bubble that blocks every hit while it lasts.
+func set_shield(on: bool) -> void:
+	shielded = on
+	if on and shield_bubble == null:
+		shield_bubble = Node3D.new()
+		add_child(shield_bubble)
+		var mi := CharacterModel.sphere(shield_bubble, 1.0, Color(0.5, 0.85, 1.0), Vector3(0, 0.8, 0), Vector3(1.0, 1.1, 1.0), 0.8, 0.28)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	elif not on and shield_bubble != null:
+		shield_bubble.queue_free()
+		shield_bubble = null
+
+
 func _giant_crush() -> void:
 	for e in world.get_enemies():
 		if e.dead or e.emerge > 0.0:
@@ -684,10 +706,12 @@ func _giant_crush() -> void:
 
 
 func hurt(amount: float) -> void:
-	if is_dead or invuln > 0.0 or giant:
+	if is_dead or invuln > 0.0 or giant or shielded:
 		return
 	if thorns:
 		amount *= 0.75
+	if fragile:
+		amount *= 1.5
 	damage_taken += amount
 	invuln = 0.7
 	blink = 0.7

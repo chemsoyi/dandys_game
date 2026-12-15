@@ -21,7 +21,11 @@ const CAM_OFFSET := Vector3(0.0, 7.2, 9.6)
 const SWARM_TIMES := [40.0, 80.0, 120.0, 160.0]
 const SWARM_WARNING := 2.5
 const POWERUP_TIME := 10.0
-const POWERUPS := ["frenzy", "magnet", "giant"]
+const POWERUPS := ["frenzy", "magnet", "giant", "swift", "shield", "lucky"]
+## Chests are a gamble: usually a power-up, but sometimes a curse.
+const DEBUFFS := ["sluggish", "jammed", "fragile", "tired", "heavy", "swarmed"]
+const DEBUFF_CHANCE := 0.4
+const DEBUFF_TIME := 8.0
 
 var char_data: Dictionary
 var player
@@ -339,6 +343,9 @@ func _fade_occluders(delta: float) -> void:
 
 # ---------------------------------------------------------------- spawning
 
+var last_spawn_interval := 0.0
+
+
 func _spawning(delta: float) -> void:
 	spawn_timer -= delta
 	if spawn_timer > 0.0:
@@ -347,7 +354,10 @@ func _spawning(delta: float) -> void:
 	var interval := maxf(0.25, 0.85 - t * 0.0035) / spawn_mult
 	if boss_spawned and _alive_boss() != null:
 		interval *= 1.5
+	if powerup == "swarmed":
+		interval *= 0.5
 	spawn_timer = interval
+	last_spawn_interval = interval
 	if enemies_cache.size() >= MAX_ENEMIES:
 		return
 	var count := 1 + int(t / 55.0)
@@ -552,9 +562,9 @@ func on_enemy_killed(e) -> void:
 	_drop(pos, e.xp_value, "xp")
 	if e.kind == "brute" or e.kind == "shielder":
 		hitstop(0.05)
-		if rng.randf() < (0.18 if e.kind == "brute" else 0.06):
+		if rng.randf() < (0.225 if e.kind == "brute" else 0.075):
 			_spawn_chest(pos)
-	elif e.kind == "spitter" and rng.randf() < 0.03:
+	elif e.kind == "spitter" and rng.randf() < 0.0375:
 		_spawn_chest(pos)
 	if rng.randf() < 0.015:
 		_drop(pos + Vector3(0.4, 0.0, 0.0), 0, "heart")
@@ -581,17 +591,25 @@ func _spawn_chest(pos: Vector3) -> void:
 func open_chest(c) -> void:
 	chests_opened += 1
 	var pos: Vector3 = c.global_position
-	burst(pos + Vector3(0, 0.6, 0), Color(1.0, 0.85, 0.3), 24, 6.0)
+	var cursed := rng.randf() < DEBUFF_CHANCE
+	burst(pos + Vector3(0, 0.6, 0), Color(0.6, 0.3, 0.8) if cursed else Color(1.0, 0.85, 0.3), 24, 6.0)
 	for i in 5:
 		_drop(pos, 2, "xp")
 	Sfx.play("chest", -2.0, 0.0)
-	give_powerup(POWERUPS[rng.randi() % POWERUPS.size()])
+	if cursed:
+		give_powerup(DEBUFFS[rng.randi() % DEBUFFS.size()])
+	else:
+		give_powerup(POWERUPS[rng.randi() % POWERUPS.size()])
+
+
+func is_debuff() -> bool:
+	return DEBUFFS.has(powerup)
 
 
 func give_powerup(kind: String) -> void:
 	_end_powerup()
 	powerup = kind
-	powerup_time = POWERUP_TIME
+	powerup_time = DEBUFF_TIME if DEBUFFS.has(kind) else POWERUP_TIME
 	powerups_used += 1
 	match kind:
 		"frenzy":
@@ -603,6 +621,35 @@ func give_powerup(kind: String) -> void:
 		"giant":
 			player.set_giant(true)
 			message.emit("GIANT!\nCrush everything in your way")
+		"sluggish":
+			player.speed_mult = 0.6
+			message.emit("CURSED: SLUGGISH!\nYou move slowly")
+		"jammed":
+			weapon.jammed = true
+			message.emit("CURSED: JAMMED!\nYour weapon attacks at half speed")
+		"fragile":
+			player.fragile = true
+			message.emit("CURSED: FRAGILE!\nYou take 50% more damage")
+		"tired":
+			player.tired = true
+			message.emit("CURSED: TIRED!\nYou can't dash")
+		"heavy":
+			player.jump_mult = 0.55
+			message.emit("CURSED: HEAVY!\nYou can barely jump")
+		"swarmed":
+			message.emit("CURSED: SWARMED!\nThe Blight arrives twice as fast")
+		"swift":
+			player.speed_mult = 1.6
+			message.emit("SWIFT!\nYou run 60% faster")
+		"shield":
+			player.set_shield(true)
+			message.emit("SHIELD!\nNothing can hurt you")
+		"lucky":
+			message.emit("LUCKY!\nCrystals give double XP")
+	if DEBUFFS.has(kind):
+		Sfx.play("hurt", -2.0, 0.0, 0.7)
+		ring_effect(player.global_position, 4.0, Color(0.6, 0.3, 0.8), 0.5)
+		return
 	Sfx.play("powerup", -2.0, 0.0)
 	ring_effect(player.global_position, 4.0, Color(1.0, 0.85, 0.3), 0.5)
 
@@ -611,6 +658,13 @@ func _end_powerup() -> void:
 	if powerup == "":
 		return
 	weapon.frenzy = false
+	weapon.jammed = false
+	player.speed_mult = 1.0
+	player.fragile = false
+	player.tired = false
+	player.jump_mult = 1.0
+	if player.shielded:
+		player.set_shield(false)
 	magnet_all = false
 	if player.giant:
 		player.set_giant(false)
@@ -629,7 +683,7 @@ func collect(g) -> void:
 		gem_chain_time = 0.6
 		Sfx.play("gem", -15.0, 0.0, 1.0 + minf(gem_chain, 14) * 0.045)
 		# Buzzby's Nectar Sense: bonus XP, with the fractions carried over between crystals.
-		xp_carry += float(g.value) * player.xp_bonus
+		xp_carry += float(g.value) * player.xp_bonus * (2.0 if powerup == "lucky" else 1.0)
 		var whole := floori(xp_carry)
 		xp_carry -= whole
 		add_xp(whole)

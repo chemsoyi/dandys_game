@@ -28,6 +28,9 @@ var next_button: Button
 ## True on the very first visit, while the player picks a starter guardian.
 var starter_mode := false
 var auto_unlocktest := false
+var auto_chesttest := false
+var chest_step := 0
+var chest_hp := 0.0
 ## --lockview: menus use a blank scratch save and show locks as a new player sees them.
 var auto_lockview := false
 var paused_overlay := false
@@ -226,6 +229,8 @@ func _parse_args() -> void:
 			auto_lockview = true
 			Progress.path = "user://progress_lockview.cfg"
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(Progress.path))
+		elif a == "--chesttest":
+			auto_chesttest = true
 		elif a == "--unlocktest":
 			auto_unlocktest = true
 		elif a == "--frail":
@@ -824,7 +829,9 @@ func _update_hud() -> void:
 	weapon_label.text = "%s  (Lv %d)" % [world.weapon.display_name(), world.weapon.level]
 	dash_bar.value = 1.0 - clampf(p.dash_cd / p.dash_cooldown_max, 0.0, 1.0)
 	if world.powerup != "":
-		power_label.text = "%s  %ds" % [String(world.powerup).to_upper(), int(ceil(world.powerup_time))]
+		var bad: bool = world.is_debuff()
+		power_label.text = "%s%s  %ds" % ["CURSED: " if bad else "", String(world.powerup).to_upper(), int(ceil(world.powerup_time))]
+		power_label.add_theme_color_override("font_color", Color(0.8, 0.55, 1.0) if bad else Color(1.0, 0.85, 0.3))
 	else:
 		power_label.text = ""
 	xp_bar.max_value = world.xp_next
@@ -1076,6 +1083,9 @@ func _physics_process(delta: float) -> void:
 	if auto_flyhold:
 		_flyhold_test(p)
 		return
+	if auto_chesttest:
+		_chest_test(p)
+		return
 	if auto_stomper:
 		# Chase the nearest enemy and jump on it, to exercise stomp combos.
 		var e = world.nearest_enemy(p.global_position, 30.0)
@@ -1236,6 +1246,62 @@ func _flyhold_test(p) -> void:
 		"done":
 			print("AUTOTEST_DONE")
 			get_tree().quit()
+
+
+## --chesttest: applies every chest buff and curse in turn and checks it takes effect
+## (with --shots, also saves a screenshot of each).
+func _chest_test(p) -> void:
+	var kinds: Array = world.POWERUPS + world.DEBUFFS
+	var step_t := 1.0 + chest_step * 0.5
+	if chest_step >= kinds.size() * 2 or auto_t < step_t:
+		if chest_step >= kinds.size() * 2:
+			print("AUTOTEST_DONE")
+			get_tree().quit()
+		return
+	var kind: String = kinds[chest_step / 2]
+	if chest_step % 2 == 0:
+		p.god_mode = false
+		chest_hp = p.hp
+		world.give_powerup(kind)
+		if kind == "swarmed":
+			world.spawn_timer = 0.0  # spawn on the next frame, at the cursed pace
+		if kind == "tired":
+			# Try to dash: the curse should stop it.
+			chest_hp = p.dashes
+			p.dash_cd = 0.0
+			p.ai_dash = true
+	elif chest_step % 2 == 1 and auto_t < step_t + 0.1:
+		_shot("12_chest_" + kind)
+		return
+	else:
+		var ok := false
+		match kind:
+			"frenzy": ok = world.weapon.frenzy
+			"magnet": ok = world.magnet_all
+			"giant": ok = p.giant
+			"swift": ok = p.speed_mult > 1.0
+			"shield":
+				p.invuln = 0.0
+				var before: float = p.hp
+				p.hurt(10.0)
+				ok = p.shielded and p.hp == before
+			"lucky": ok = world.powerup == "lucky"
+			"sluggish": ok = p.speed_mult < 1.0
+			"jammed": ok = world.weapon.jammed
+			"fragile":
+				p.invuln = 0.0
+				var before: float = p.hp
+				p.hurt(10.0)
+				ok = is_equal_approx(before - p.hp, 15.0)
+			"tired": ok = p.tired and p.dashes == int(chest_hp)
+			"heavy": ok = p.jump_mult < 1.0
+			"swarmed":
+				var normal: float = maxf(0.25, 0.85 - world.time_alive * 0.0035) / world.spawn_mult
+				ok = world.last_spawn_interval < normal * 0.6
+		world.powerup_time = 0.01
+		print("AUTOTEST %s chest effect %s (debuff=%s)" % ["PASS" if ok else "FAIL", kind, world.is_debuff()])
+		p.hp = p.max_hp
+	chest_step += 1
 
 
 ## Opens and closes the pause menu with the real Esc key, checking each step.

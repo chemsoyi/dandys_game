@@ -88,7 +88,9 @@ While airborne, a dotted arc shows your jump and a ring marks the landing spot �
 - **Ground pound** – press jump in mid-air to slam down. The higher you fall, the bigger the shockwave.
 - **Bounce mushrooms** – land on the red toadstools to launch high into the air. Ground-pound onto one for a *super bounce*.
 - **Pillars** – climb the grassy stone pillars to get above the crowd (Spore Spitters will still lob bombs at you).
-- **Treasure chests** – dropped by Bramble Ogres (and sometimes Spitters). Each holds a 10-second power-up: **Frenzy** (2.5× attack speed), **Magnet** (all crystals fly to you) or **Giant** (grow and crush everything).
+- **Treasure chests** – dropped by Bramble Ogres (22.5%), Barkbacks (7.5%), Spitters (3.75%), and by each Blight Core boss except the last. Each one is a gamble:
+  - 60%: a 10-second power-up – **Frenzy** (2.5× attack speed), **Magnet** (all crystals fly to you), **Giant** (grow and crush everything), **Swift** (run 60% faster), **Shield** (a bubble blocks all damage) or **Lucky** (crystals give double XP).
+  - 40%: an 8-second curse – **Sluggish** (move at 60% speed), **Jammed** (weapon attacks at half speed), **Fragile** (take 50% more damage), **Tired** (can't dash), **Heavy** (jumps are about half as high) or **Swarmed** (enemies spawn twice as fast).
 
 ### The Blight
 
@@ -147,6 +149,7 @@ Extra test flags (after `--`):
 | `--hearts` | Drops a heart next to the hurt bot and checks it heals |
 | `--keys` | Drives movement/jump through real input actions; presses Esc to pause/unpause; picks level-ups with the `1` key and a mouse click |
 | `--flyhold` | Holds / taps the real Jump action to check hold-to-fly and tap-to-pound (use with Glim `3`, Buzzby `9` or Plume `12`) |
+| `--chesttest` | Applies every chest buff and curse in turn and checks each one works |
 | `--unlocktest` | Runs the unlock rules on a scratch save and checks each one (no game is played) |
 | `--lockview` | Menus use a blank scratch save, so `--ui` shows the first-visit starter screen and locks |
 | `--crowd` | Starts with ~170 enemies; run without `--headless` and without `--fixed-fps` to measure real FPS |

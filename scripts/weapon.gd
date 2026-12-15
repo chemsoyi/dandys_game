@@ -13,6 +13,8 @@ var orbiters: Array[Node3D] = []
 var built_for := ""
 ## Set by the Frenzy power-up: much faster attacks.
 var frenzy := false
+## Set by the Jammed chest curse: attacks at half speed.
+var jammed := false
 
 
 func setup(k: String, p, w) -> void:
@@ -115,6 +117,9 @@ func _physics_process(delta: float) -> void:
 	if player == null or player.is_dead:
 		return
 	var s := stats()
+	# Jammed: every weapon's timers (and the orbit's spin) run at half speed.
+	if jammed:
+		delta *= 0.5
 	match kind:
 		"orbit":
 			_orbit(delta, s)
