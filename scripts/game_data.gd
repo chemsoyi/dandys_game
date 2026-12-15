@@ -13,7 +13,7 @@ const MAX_WEAPON_LEVEL := 5
 const CHARACTERS := [
 	{
 		"id": "wriggle", "name": "Wriggle", "role": "Digger",
-		"desc": "A plucky earthworm. Bursts of mud erupt beneath nearby enemies.",
+		"desc": "A plucky earthworm. Bursts of mud erupt beneath the nearest enemy.",
 		"color": Color(0.92, 0.55, 0.6), "max_hp": 105.0, "speed": 6.8, "jump": 10.0, "stomp": 24.0,
 		"weapon": "mud", "skill": "", "skill_desc": "",
 		"unlock": {"starter": true, "level": 0, "difficulty": "easy", "count": 5},

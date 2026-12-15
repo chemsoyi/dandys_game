@@ -55,7 +55,7 @@ func next_desc() -> String:
 		"seedbomb":
 			return "More, bigger and stronger seed bombs."
 		"mud":
-			return "More and bigger mud bursts that hit harder."
+			return "Mud bursts hit harder and come more often."
 		"silk":
 			return "More silk threads that hit harder and slow for longer."
 		"feather":
@@ -97,8 +97,9 @@ func stats() -> Dictionary:
 			return {"cooldown": 0.9 if ev else 1.9 - 0.15 * lv, "count": 4 if ev else 1 + floori((lv - 1.0) / 2.0),
 				"radius": 3.3 if ev else 2.0 + 0.22 * lv, "damage": 60.0 if ev else 20.0 + 8.0 * lv}
 		"mud":
-			return {"cooldown": 0.8 if ev else 1.6 - 0.14 * lv, "count": 5 if ev else 1 + floori(lv / 2.0),
-				"radius": 2.6 if ev else 1.6 + 0.15 * lv, "damage": 55.0 if ev else 16.0 + 7.0 * lv}
+			# One enemy per burst, on a slow-ish timer: strong single hits, not crowd control.
+			return {"cooldown": 1.4 if ev else 2.6 - 0.15 * lv, "radius": 1.2 if ev else 0.9,
+				"damage": 40.0 if ev else 12.0 + 5.0 * lv}
 		"silk":
 			return {"cooldown": 0.5 if ev else 1.0 - 0.09 * lv, "count": 4 if ev else 1 + floori(lv / 2.0),
 				"damage": 42.0 if ev else 12.0 + 6.0 * lv, "pierce": 3 if ev else 1, "slow": 3.0 if ev else 1.5 + 0.2 * lv}
@@ -272,33 +273,26 @@ func _lob_bomb(from: Vector3, to: Vector3, radius: float, dmg: float, ev: bool) 
 const ZoneScript := preload("res://scripts/zone.gd")
 
 
-## Mud bursts: the ground erupts under the nearest enemies. Hits from below, so it
-## cracks Barkback armour.
+## Mud burst: the ground erupts under the nearest enemy, hitting only that one enemy.
+## Hits from below, so it cracks Barkback armour.
 func _mud(delta: float, s: Dictionary) -> void:
 	cooldown -= delta
 	if cooldown > 0.0:
 		return
-	var targets: Array = world.enemies_near(player.global_position, 12.0)
-	if targets.is_empty():
+	var t = world.nearest_enemy(player.global_position, 12.0)
+	if t == null:
 		cooldown = 0.2
 		return
 	cooldown = float(s["cooldown"]) * (0.4 if frenzy else 1.0)
 	var ev := is_evolved()
 	var r: float = s["radius"]
-	var dmg: float = s["damage"]
 	var col := Color(0.55, 0.36, 0.2) if ev else Color(0.48, 0.33, 0.2)
-	for i in mini(int(s["count"]), targets.size()):
-		var tp: Vector3 = targets[i].global_position
-		var at := Vector3(tp.x, maxf(tp.y, 0.0), tp.z)
-		world.ring_effect(at, r, col, 0.3)
-		world.burst(at + Vector3(0, 0.3, 0), col, 8, 6.0)
-		_mud_spikes(at, r, col)
-		for e in world.get_enemies():
-			if e.dead:
-				continue
-			var ep: Vector3 = e.global_position
-			if Vector2(ep.x - at.x, ep.z - at.z).length() < r + e.radius and absf(ep.y - at.y) < 3.0:
-				e.take_damage(dmg, true)
+	var tp: Vector3 = t.global_position
+	var at := Vector3(tp.x, maxf(tp.y, 0.0), tp.z)
+	world.ring_effect(at, r, col, 0.3)
+	world.burst(at + Vector3(0, 0.3, 0), col, 8, 6.0)
+	_mud_spikes(at, r, col)
+	t.take_damage(float(s["damage"]), true)
 	Sfx.play("boom", -13.0, 0.15, 0.7)
 
 

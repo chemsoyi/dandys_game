@@ -28,7 +28,7 @@ Open `project.godot` in Godot 4.8 and press **F5**, or from a terminal:
 
 | Guardian | Role | Weapon → evolution | Skill |
 |---|---|---|---|
-| Wriggle (worm) | Digger | Mud Burst → Mudslide (mud erupts under the nearest enemies; cracks Barkback armour) | – |
+| Wriggle (worm) | Digger | Mud Burst → Mudslide (mud erupts under the nearest enemy, one at a time; cracks Barkback armour) | – |
 | Munch (caterpillar) | Spinner | Silk Shot → Cocoon Storm (sticky silk that slows enemies to half speed) | – |
 | Thistle | Bruiser | Thorn Whirl → Bramble Storm (orbiting thorns) | – |
 | Glim | Sharpshooter | Spark Shot → Starfall (homing sparks) | **Flight** – hold Jump in mid-air to fly, up to 10 s (let go to drop; meter recharges on the ground) |
