@@ -2,6 +2,25 @@
 
 A 3D survivor-like made in **Godot 4.8** (GDScript). Start with one of two starter guardians, unlock eleven more and hold off waves of the Blight until the Rot King appears, then defeat it.
 
+## Local pre-commit checks
+
+The hook checks a temporary copy of the staged files. It runs GDScript lint,
+Godot import and type checks, and Python and Godot unit tests. CI handles
+gameplay simulations, browser tests and exports.
+
+For a fresh Windows clone with Python and Godot 4.8 installed, run in PowerShell
+from the repository root. Set `GODOT_BIN` to the full console executable path
+if Godot is outside Program Files and unavailable as `godot` on PATH.
+
+```powershell
+python -m venv .git/guard-lint
+& .git/guard-lint/Scripts/python.exe -m pip install gdtoolkit==4.8.0
+Copy-Item tools/pre_commit.py .git/hooks/pre-commit
+git hook run pre-commit
+```
+
+The hook is local to this clone. Repeat the copy step after updating the script.
+
 ## Builds and releases
 
 In GitHub **Actions**, choose a workflow and click **Run workflow**.

@@ -1,0 +1,57 @@
+#!/usr/bin/env python
+"""Local pre-commit hook. Run the lightweight CI checks on the Git index."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+
+def godot_check(engine, root, *args, marker=None):
+    # Godot can exit successfully after a script error or a failed assertion.
+    result = subprocess.run(
+        [engine, "--headless", *args], cwd=root, timeout=90,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
+    )
+    if result.returncode or "ERROR:" in result.stdout or (marker and marker not in result.stdout):
+        print(result.stdout, file=sys.stderr)
+        raise RuntimeError(f"Godot check failed: {' '.join(args)}")
+
+
+def main():
+    common = Path(subprocess.check_output(
+        ["git", "rev-parse", "--git-common-dir"], text=True
+    ).strip()).resolve()
+    linter = common / "guard-lint" / ("Scripts/gdlint.exe" if os.name == "nt" else "bin/gdlint")
+    engine = os.environ.get("GODOT_BIN") or shutil.which("godot")
+    if not engine and os.name == "nt":
+        engine = Path(os.environ["ProgramFiles"]) / "Godot_v4.8-stable_win64.exe/Godot_v4.8-stable_win64_console.exe"
+    if not engine or not Path(engine).is_file():
+        raise RuntimeError("Set GODOT_BIN to the Godot 4.8 executable path.")
+    if not linter.is_file():
+        raise RuntimeError("Install gdtoolkit in .git/guard-lint as described in README.md.")
+
+    with TemporaryDirectory(prefix="garden-guard-") as directory:
+        root = Path(directory)
+        subprocess.run(["git", "checkout-index", "--all", f"--prefix={root.as_posix()}/"], check=True)
+        scripts = sorted(root.rglob("*.gd"))
+        print("Pre-commit: GDScript lint", flush=True)
+        subprocess.run([linter, "scripts", "tests"], cwd=root, check=True)
+        print(f"Pre-commit: importing and checking {len(scripts)} scripts", flush=True)
+        godot_check(engine, root, "--import")
+        for script in scripts:
+            godot_check(engine, root, "--check-only", "--script", script.relative_to(root).as_posix())
+        print("Pre-commit: Python and Godot unit tests", flush=True)
+        subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tools",
+                        "-p", "test_*.py"], cwd=root, check=True)
+        godot_check(engine, root, "--quit-after", "10", "--script", "tests/test_progress.gd",
+                    marker="UNIT_TESTS_PASSED")
+        print("Pre-commit checks passed.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+        sys.exit(f"Commit blocked: {error}")
