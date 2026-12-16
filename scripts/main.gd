@@ -954,6 +954,8 @@ func _start_game(idx: int) -> void:
 	_label_canvas("Playing")
 	if autotest and auto_boss:
 		world.compress_bosses(20.0)
+	if auto_touch or auto_flyhold:
+		_empty_arena()
 	if autotest:
 		world.player.use_ai = not auto_keys
 		world.player.god_mode = not auto_mortal
@@ -1566,6 +1568,18 @@ func _flyhold_test(p) -> void:
 			get_tree().quit()
 
 
+## The control tests expect exact moves at exact times, so take away everything random that
+## could get in the way: enemies, pillars and the bounce mushrooms that fling the guardian up.
+func _empty_arena() -> void:
+	world.disable_bosses()
+	world.spawn_timer = INF
+	for e in get_tree().get_nodes_in_group("enemies"):
+		e.queue_free()
+	for o: Dictionary in world.obstacles:
+		(o["body"] as Node).queue_free()
+	world.obstacles.clear()
+
+
 ## --touch: plays with real (simulated) fingers and checks every on-screen control.
 func _touch_test(delta: float) -> void:
 	var p = world.player
@@ -1573,7 +1587,6 @@ func _touch_test(delta: float) -> void:
 	var swipe := Vector2(touch.size.x * 0.7, touch.size.y * 0.5)
 	var steps := [
 		[0.2, func() -> void:
-			world.disable_bosses()
 			touch_mark = p.global_position.x
 			_finger(0, left, true)],
 		[0.25, func() -> void: _slide(0, left + Vector2(80, 0), Vector2(80, 0))],
