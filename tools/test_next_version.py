@@ -6,6 +6,22 @@ from next_version import next_version
 
 class ReleaseTests(unittest.TestCase):
     @patch("next_version.git")
+    def test_manual_release_without_feature_commits(self, git):
+        git.return_value = ""
+        for version in ("0.1.0", "v0.1.0"):
+            self.assertEqual(next_version(requested=version), "0.1.0")
+
+    @patch("next_version.git")
+    def test_invalid_manual_releases(self, git):
+        git.return_value = "v1.2.3"
+        for version in ("1.2.3", "1.2.2", "2.0", "02.0.0", "2.0.0-rc", "2.0.0\nx=y"):
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                next_version(requested=version)
+        git.side_effect = ["v1.2.3", "v2.0.0"]
+        with self.assertRaisesRegex(ValueError, "already exists"):
+            next_version(requested="2.0.0")
+
+    @patch("next_version.git")
     def test_release_history(self, git):
         for tags, commits, expected in [
             ("", "feat: first game", "0.1.0"),

@@ -4,6 +4,14 @@ A 3D survivor-like made in **Godot 4.8** (GDScript). Start with one of two start
 
 ## Builds and releases
 
+In GitHub **Actions**, choose a workflow and click **Run workflow**.
+
+- **CI** tests and builds the selected branch without publishing.
+- **CD** runs from `main` only. Leave the version blank for the usual commit rules,
+  or enter a new version such as `0.1.0` to publish even without a feature or fix.
+  Explicit versions must exceed the current version and use an unused tag.
+  A successful release publishes to both GitHub and itch.io.
+
 [CI](https://github.com/chemsoyi/dandys_game/actions/workflows/ci.yml) runs on pull requests
 to `main`. It lints GDScript, checks each script with Godot, tests version selection and
 saved progress, runs the unlock suite and simulates 15 seconds of gameplay. It then

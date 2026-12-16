@@ -1,5 +1,11 @@
 name: CD
 on:
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: 'Publish from main. Enter a new version (e.g. 0.1.0) or leave blank for automatic versioning.'
+        type: string
+        required: false
   push:
     branches: [main]
 
@@ -16,13 +22,20 @@ jobs:
     outputs:
       version: ${{ steps.next.outputs.version }}
     steps:
+      - name: Require main for releases
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Select main in the Run workflow menu."
+          exit 1
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
       - id: next
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
         run: |
-          version=$(python3 tools/next_version.py)
+          version=$(python3 tools/next_version.py "$RELEASE_VERSION")
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Next release: ${version:-none}" >> "$GITHUB_STEP_SUMMARY"
 
