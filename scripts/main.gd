@@ -68,6 +68,11 @@ var rotate_cover: CanvasLayer
 var canvas_name := ""
 var hint_labels: Array[Label] = []
 var auto_phone := false
+## Kept here so the browser can call it for as long as the game runs.
+var tab_callback: JavaScriptObject
+## Sharpness of the 3D picture on phones and tablets; drops when the game runs slowly.
+var picture_scale := 1.0
+var slow_time := 0.0
 
 var autotest := false
 var auto_touch := false
@@ -118,6 +123,9 @@ func _ready() -> void:
 	add_child(ui)
 	_parse_args()
 	touch_mode = auto_touch or _is_handheld()
+	if OS.has_feature("web"):
+		tab_callback = JavaScriptBridge.create_callback(_on_tab_change)
+		JavaScriptBridge.get_interface("document").addEventListener("visibilitychange", tab_callback)
 	_fit_screen()
 	get_window().size_changed.connect(_fit_screen)
 	if auto_unlocktest:
@@ -289,7 +297,49 @@ func _set_touch_mode(on: bool) -> void:
 	touch_mode = on
 	_layout_hud()
 	_set_hints()
+	if menu_mode == "select":
+		_focus_cards(card_buttons, selected)
+	elif menu_mode == "maps":
+		_focus_cards(level_buttons, selected_level)
 	_fit_screen()
+
+
+## Switching apps or tabs pauses the game and silences it until the player is back.
+func _on_tab_change(_args: Array) -> void:
+	var hidden := bool(JavaScriptBridge.get_interface("document").hidden)
+	AudioServer.set_bus_mute(0, hidden)
+	if hidden:
+		_auto_pause()
+
+
+## Phone screens have far more pixels than their graphics chips can fill. The 3D picture is
+## drawn at about 1280x720 worth of pixels; menus, text and buttons stay fully sharp.
+func _fit_picture(pixels: Vector2) -> void:
+	if _is_handheld():
+		var budget := sqrt(1280.0 * 720.0 / maxf(pixels.x * pixels.y, 1.0))
+		get_viewport().scaling_3d_scale = clampf(budget * picture_scale, 0.25, 1.0)
+
+
+## Trades a little more sharpness for speed if the game stays under 28 FPS
+## (iPhones in Low Power Mode run at 30, which is fine).
+func _watch_speed(delta: float) -> void:
+	if not _is_handheld() or world == null or get_tree().paused or picture_scale <= 0.6:
+		return
+	slow_time = slow_time + delta if Engine.get_frames_per_second() < 28.0 else 0.0
+	if slow_time > 3.0:
+		slow_time = 0.0
+		picture_scale -= 0.2
+		_fit_picture(Vector2(get_window().size))
+
+
+## A button for browsers that allow full screen (not iPhones), or null.
+func _fullscreen_button() -> Button:
+	if not OS.has_feature("web") or not bool(JavaScriptBridge.eval(
+			"!!(document.fullscreenEnabled || document.webkitFullscreenEnabled)", true)):
+		return null
+	return _button("FULL SCREEN", func() -> void:
+		var on := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if on else DisplayServer.WINDOW_MODE_FULLSCREEN))
 
 
 ## Enlarges text and buttons on small browser screens and picks the compact menus when needed.
@@ -306,6 +356,7 @@ func _fit_screen() -> void:
 		upright = touch_mode and css.y > css.x
 	if not is_equal_approx(win.content_scale_factor, factor):
 		win.content_scale_factor = factor
+	_fit_picture(pixels)
 	_show_rotate_cover(upright)
 	if upright:
 		return
@@ -348,6 +399,17 @@ func _show_rotate_cover(on: bool) -> void:
 	var shown := canvas_name
 	_label_canvas("Rotate device")
 	canvas_name = shown
+
+
+## Moving the keyboard focus selects a card, but a finger also focuses a card when it only
+## starts to scroll there. So cards take no focus on touch screens, and only a tap selects.
+func _focus_cards(cards: Array[Button], current: int) -> void:
+	for b in cards:
+		if not is_instance_valid(b):
+			return
+		b.focus_mode = Control.FOCUS_NONE if touch_mode else Control.FOCUS_ALL
+	if not touch_mode:
+		cards[current].grab_focus()
 
 
 func _set_hints() -> void:
@@ -573,6 +635,9 @@ func _animate_menu(delta: float) -> void:
 		Scenery.animate_backdrop(menu_backdrop, menu_t, delta)
 	# A slow swing around the guardians shows off that the scene is 3D.
 	if menu_cam:
+		# Squarer screens (iPad) see as far to the sides as a 16:9 one, so nobody is cut off.
+		var view := get_viewport().get_visible_rect().size
+		menu_cam.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(25.0)) * maxf(1.0, 16.0 / 9.0 * view.y / view.x)))
 		var a := sin(menu_t * 0.25) * 0.45
 		menu_cam.global_position = Vector3(sin(a) * 11.0, 2.0 + sin(menu_t * 0.4) * 0.2, cos(a) * 11.0)
 		# Aimed low so the lineup sits in the upper half, clear of the menu text and buttons.
@@ -630,6 +695,9 @@ func _show_title() -> void:
 	r.add_child(play)
 	if not OS.has_feature("web"):
 		r.add_child(_button("QUIT", func() -> void: get_tree().quit()))
+	var full := _fullscreen_button()
+	if full:
+		r.add_child(full)
 	hint_labels = [_label("", 17 if compact else 20), _label("", 17 if compact else 20)]
 	for l in hint_labels:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -701,7 +769,7 @@ func _show_select() -> void:
 		r.add_child(back)
 		r.add_child(next_button)
 	_select_char(selected)
-	card_buttons[selected].grab_focus()
+	_focus_cards(card_buttons, selected)
 	_label_canvas("Choose guardian")
 
 
@@ -827,7 +895,7 @@ func _show_level_select() -> void:
 		r.add_child(go)
 	_refresh_level_buttons()
 	_select_level(selected_level)
-	level_buttons[selected_level].grab_focus()
+	_focus_cards(level_buttons, selected_level)
 	_label_canvas("Choose map")
 
 
@@ -882,6 +950,7 @@ func _start_game(idx: int) -> void:
 	touch.pause_pressed.connect(_auto_pause)
 	hud.add_child(touch)
 	_layout_hud()
+	touch_step = 0
 	_label_canvas("Playing")
 	if autotest and auto_boss:
 		world.compress_bosses(20.0)
@@ -1174,6 +1243,9 @@ func _toggle_pause() -> void:
 	name_music.call()
 	grid.add_child(music)
 	grid.add_child(_button("MAIN MENU", _show_title))
+	var full := _fullscreen_button()
+	if full:
+		grid.add_child(full)
 	resume.grab_focus()
 	_label_canvas("Paused")
 
@@ -1244,6 +1316,7 @@ func _process(delta: float) -> void:
 	# Menus turn the first finger into mouse clicks. During play the fingers belong to the touch
 	# controls; otherwise a thumb on the joystick would block other fingers from tapping a card.
 	Input.emulate_mouse_from_touch = world == null or get_tree().paused
+	_watch_speed(delta)
 	if menu_world:
 		_animate_menu(delta)
 
@@ -1274,6 +1347,8 @@ func _physics_process(delta: float) -> void:
 			_show_select()
 		elif menu_mode == "select" and auto_t > 1.3:
 			_shot("2_select")
+			if auto_touch and compact:
+				_strip_test()
 		if menu_mode == "select" and auto_t > 1.8:
 			_select_char(auto_char)
 			_show_level_select()
@@ -1576,6 +1651,25 @@ func _touch_test(delta: float) -> void:
 	if touch_step < steps.size() and touch_t >= float(steps[touch_step][0]):
 		touch_step += 1
 		(steps[touch_step - 1][1] as Callable).call()
+
+
+## Drags the guardian strip sideways: it should scroll without picking the card under the finger.
+func _strip_test() -> void:
+	var card := card_buttons[3].get_global_rect().get_center()
+	if touch_step == 0:
+		touch_step = 1
+		touch_mark = selected
+		_finger(0, card, true)
+		for i in range(1, 11):
+			_slide(0, card - Vector2(20 * i, 0), Vector2(-20, 0))
+	elif touch_step == 1 and auto_t > 1.6:
+		touch_step = 2
+		_finger(0, card, false)
+	elif touch_step == 2 and auto_t > 1.7:
+		touch_step = 3
+		var strip := card_buttons[0].get_parent().get_parent() as ScrollContainer
+		_check("dragging the card strip scrolls it (%d) without picking a card" % strip.scroll_horizontal,
+			strip.scroll_horizontal > 100 and selected == int(touch_mark))
 
 
 func _check(label: String, ok: bool) -> void:

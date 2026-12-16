@@ -35,7 +35,8 @@ In GitHub **Actions**, choose a workflow and click **Run workflow**.
 to `main`. It lints GDScript, checks each script with Godot, tests version selection and
 saved progress, runs the unlock suite and simulates 15 seconds of gameplay. It then
 exports Windows, Linux and Web ZIPs. CI extracts the web ZIP and uses Chromium
-to choose a guardian and map, start a run, pause and resume before uploading artifacts.
+to choose a guardian and map, start a run, pause and resume, first with a keyboard and
+mouse, then with several fingers on an emulated iPhone, Android phone and iPad.
 For desktop, extract the whole platform ZIP and keep the executable beside its PCK file.
 
 [CD](https://github.com/chemsoyi/dandys_game/actions/workflows/cd.yml) runs after every
@@ -62,10 +63,11 @@ fails, fix the issue and rerun failed jobs so the release is reused.
 After the first Web upload, open **Edit game** on itch.io. Set **Kind of project**
 to **HTML**, mark the `web` upload as **This file will be played in the browser**,
 and leave Windows and Linux as downloads. Use a 1280 × 720 embed with fullscreen
-enabled. Save and try **Run game** on the project page. Later releases update the
+enabled. Tick **Mobile friendly** and set its orientation to **Landscape** so phones
+and tablets can play. Save and try **Run game** on the project page. Later releases update the
 same channel. See [Butler's HTML instructions](https://itch.io/docs/butler/pushing.html).
 
-The single-threaded build needs WebGL 2 and a keyboard or gamepad. It uses the
+The single-threaded build needs WebGL 2 and a touch screen, keyboard or gamepad. It uses the
 Compatibility renderer with shadows, glow, SSAO and MSAA disabled. For a local
 preview, install Godot 4.8 export templates, create `build/web` and an empty
 `build/.gdignore`, then run these commands and visit <http://127.0.0.1:8000/>.
@@ -74,6 +76,18 @@ preview, install Godot 4.8 export templates, create `build/web` and an empty
 godot --headless --export-release Web build/web/index.html
 python -m http.server 8000 --bind 127.0.0.1 --directory build/web
 ```
+
+### Phones and tablets
+
+The same Web build plays on iPad, iPhone and Android browsers, held sideways. Touch
+controls appear on the first touch and hide when a key, mouse or gamepad is used. Small
+screens get larger text and compact menus. The 3D picture is drawn at about 1280x720 to
+stay fast, and a little lower if the frame rate drops. Switching apps pauses the game.
+iPhones have no full-screen button because Safari doesn't offer it there. Progress is
+saved in each browser separately.
+
+To try it on your own device before releasing, put both on the same Wi-Fi, run the server
+above with `--bind 0.0.0.0` and open `http://<your computer's IP address>:8000/`.
 
 ## Run
 
@@ -85,17 +99,17 @@ Open `project.godot` in Godot 4.8 and press **F5**, or from a terminal:
 
 ## Controls
 
-| Action | Keyboard | Gamepad |
-|---|---|---|
-| Move | WASD / Arrow keys | Left stick |
-| Jump (land on enemies to stomp them) | Space / Enter | A |
-| Ground pound (while in the air) | Space / Enter | A |
-| Fly – Glim, Buzzby and Plume (hold in the air) | Hold Space / Enter | Hold A |
-| Dash (brief invulnerability, hits enemies) | Shift / K | B |
-| Rotate camera 45° | Q / E | LB / RB |
-| Pause | Esc / P | Start |
-| Music on/off | M | |
-| Pick a level-up card | Click, or 1 / 2 / 3 | A |
+| Action | Keyboard | Gamepad | Touch |
+|---|---|---|---|
+| Move | WASD / Arrow keys | Left stick | Left thumb, anywhere on the left side |
+| Jump (land on enemies to stomp them) | Space / Enter | A | JUMP |
+| Ground pound (while in the air) | Space / Enter | A | JUMP |
+| Fly – Glim, Buzzby and Plume (hold in the air) | Hold Space / Enter | Hold A | Hold JUMP |
+| Dash (brief invulnerability, hits enemies) | Shift / K | B | DASH |
+| Rotate camera 45° | Q / E | LB / RB | Swipe the right side |
+| Pause | Esc / P | Start | Pause button |
+| Music on/off | M | | Pause menu |
+| Pick a level-up card | Click, or 1 / 2 / 3 | A | Tap |
 
 ## Guardians
 
@@ -195,6 +209,7 @@ python tools/gen_audio.py
 - `scripts/game_world.gd` – a run: spawning, XP, upgrades, boss, effects
 - `scripts/player.gd`, `enemy.gd`, `weapon.gd`, `projectile.gd`, `gem.gd` – gameplay
 - `scripts/character_model.gd` – all character/enemy models, built from primitive meshes
+- `scripts/touch_controls.gd` – on-screen joystick and buttons for touch screens
 - `scripts/scenery.gd` – sky, lighting, fog, island and decoration
 - `scripts/audio.gd` – sound effects and music (`Sfx.play(...)`, `Sfx.music(...)`)
 - `audio/` – generated music loops and sound effects
@@ -221,6 +236,8 @@ Extra test flags (after `--`):
 | `--weakboss` | Boss has 150 HP – exercises the victory path |
 | `--hearts` | Drops a heart next to the hurt bot and checks it heals |
 | `--keys` | Drives movement/jump through real input actions; presses Esc to pause/unpause; picks level-ups with the `1` key and a mouse click |
+| `--touch` | Plays with simulated fingers: joystick, JUMP, DASH, camera swipe, pause button, level-up cards, losing focus, switching to a key and back |
+| `--phone` | Scales the screen as a phone browser would; with `--touch --ui` also checks that the card strip scrolls. Add `--resolution 844x390` before `--` to see it |
 | `--flyhold` | Holds / taps the real Jump action to check hold-to-fly and tap-to-pound (use with Glim `3`, Buzzby `9` or Plume `12`) |
 | `--chesttest` | Applies every chest buff and curse in turn and checks each one works |
 | `--unlocktest` | Runs the unlock rules on a scratch save and checks each one (no game is played) |

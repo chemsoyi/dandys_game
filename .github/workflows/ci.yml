@@ -16,7 +16,7 @@ jobs:
   build:
     # Playwright 1.56.1 ships Chromium headless shell and dependency lists for Ubuntu 24.04.
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       GODOT_URL: https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable
     steps:
@@ -71,6 +71,7 @@ jobs:
           test_game --autotest=0 --seconds=15 --boss
           test_game --autotest=0 --touch
           test_game --autotest=3 --touch
+          test_game --autotest=0 --touch --phone --ui
       - name: Export Windows, Linux and Web
         run: |
           dest="$HOME/.local/share/godot/export_templates/4.8.stable"
@@ -88,7 +89,7 @@ jobs:
           godot --headless --export-release Web build/web/index.html
           (cd build/web && zip -r ../GardenGuard-web.zip .)
       - name: Play the packaged Web build in Chromium
-        timeout-minutes: 6
+        timeout-minutes: 10
         run: |
           npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund playwright@1.56.1
           export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
