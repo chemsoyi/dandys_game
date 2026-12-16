@@ -3,7 +3,7 @@
 model = "gemini-3.5-flash"
 max_cycles = 10             # 0 runs only the baseline
 target_score = 4.5         # Required in each category
-max_stalled_cycles = 3
+max_stalled_cycles = 5
 max_run_minutes = 120
 max_edit_minutes = 10
 max_gemini_cost_usd = 10.00

@@ -46,9 +46,12 @@ class ReviewTests(unittest.TestCase):
         state = dict(cycle=0, commit="abc")
         scores = [5, 5, 5, 4]
         self.assertEqual(ai.decide(dict(cfg, max_cycles=0), state, [5]*4, False), "baseline-only")
-        for i in range(4):
-            state["cycle"] = i
-            self.assertEqual(ai.decide(cfg, state, scores, False), "edit" if i < 3 else "stalled")
+        for limit in (3, 5):
+            cfg["max_stalled_cycles"] = limit
+            state = dict(cycle=0, commit="abc")
+            for i in range(limit + 1):
+                state["cycle"] = i
+                self.assertEqual(ai.decide(cfg, state, scores, False), "edit" if i < limit else "stalled")
         state.update(cycle=10, stalled=0)
         self.assertEqual(ai.decide(cfg, state, [4.5]*4, False), "confirm")
         self.assertEqual(ai.decide(cfg, state, scores, True), "cycle-limit")

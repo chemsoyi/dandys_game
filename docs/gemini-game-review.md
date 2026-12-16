@@ -76,7 +76,7 @@ Edit [config/ai_review.toml](../config/ai_review.toml) before a new run. Keep th
 model = "gemini-3.5-flash"
 max_cycles = 10
 target_score = 4.5
-max_stalled_cycles = 3
+max_stalled_cycles = 5
 max_run_minutes = 120
 max_edit_minutes = 10
 max_gemini_cost_usd = 10.00
@@ -106,7 +106,7 @@ Use `--begin-edit` only when the command prints `edit`. The edit window includes
 | Cycle count | Reserve a numbered cycle on disk **before** starting Codex. At 10, finish evaluating the last candidate and stop before starting cycle 11. |
 | Judge calls | One baseline plus at most one review per edit and one confirmation per passing build. With 10 cycles, at most 11 ordinary reviews and 11 confirmations. No automatic Gemini retries. |
 | Time and cost | Bound every process and API call by the remaining wall time. Limit output tokens. Before a Gemini call, reserve its estimated maximum cost using configured model rates. Stop if the estimate is unavailable or exceeds the remaining allowance. Track actual usage separately. This estimate excludes Codex usage. |
-| Stalled progress | Stop after three consecutive cycles without a better eligible build, including rejected edits. Record why each attempt failed. |
+| Stalled progress | Stop after the configured number of consecutive cycles without a better eligible build (default 5), including rejected edits. Record why each attempt failed. |
 | Restart | One process per run. Persist settings, counters and pending requests before work. Resume with the same limits. Never reset counters or silently repeat an interrupted API request. |
 | Review gate | No autonomous merge, release or upload. Keep reports local and present the best tested commit for review, even if the goal is missed. |
 
