@@ -1,0 +1,79 @@
+name: CD
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: garden-guard-releases
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: next
+        run: |
+          version=$(python3 tools/next_version.py)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Next release: ${version:-none}" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+
+  release:
+    needs: [version, build]
+    if: needs.version.outputs.version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: GardenGuard
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$VERSION"
+          gh release create "$tag" GardenGuard-*.zip --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Garden Guard $tag" --generate-notes
+
+  itch:
+    needs: [version, release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: GardenGuard
+      - name: Install Butler
+        run: |
+          curl -fsSL --retry 3 https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default -o butler.zip
+          unzip -q butler.zip -d tools
+          chmod +x tools/butler
+          tools/butler -V
+      - name: Upload both platforms to itch.io
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          test -n "$BUTLER_API_KEY" || { echo "Missing BUTLER_API_KEY"; exit 1; }
+          for platform in windows linux; do
+            tools/butler push "GardenGuard-$platform.zip" "chemsoyi/garden-guard:$platform" --userversion "$VERSION"
+          done

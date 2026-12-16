@@ -103,7 +103,7 @@ func _animate(delta: float) -> void:
 			model.rotate_y(delta * 0.6)
 
 
-func _hurt_enemies(delta: float) -> void:
+func _hurt_enemies(_delta: float) -> void:
 	var do_tick := tick <= 0.0
 	if do_tick:
 		tick = 0.4

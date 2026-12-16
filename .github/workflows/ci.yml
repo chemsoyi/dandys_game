@@ -1,0 +1,88 @@
+name: CI
+on:
+  pull_request:
+    branches: [main]
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GODOT_URL: https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Lint and test version rules
+        run: |
+          python -m pip install gdtoolkit==4.8.0
+          gdlint scripts tests
+          python -m unittest discover -s tools -p 'test_*.py'
+      - name: Set release version
+        if: inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          sed -i "/^\[application\]$/a config/version=\"$VERSION\"" project.godot
+          grep -Fx "config/version=\"$VERSION\"" project.godot
+      - name: Install Godot
+        run: |
+          curl -fsSL --retry 3 "${GODOT_URL}_linux.x86_64.zip" -o "$RUNNER_TEMP/editor.zip"
+          unzip -p "$RUNNER_TEMP/editor.zip" Godot_v4.8-stable_linux.x86_64 > "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Import game
+        shell: bash
+        run: |
+          godot --headless --import 2>&1 | tee "$RUNNER_TEMP/import.log"
+          if grep -E 'SCRIPT ERROR:|ERROR:' "$RUNNER_TEMP/import.log"; then exit 1; fi
+      - name: Type check every GDScript
+        shell: bash
+        run: |
+          while IFS= read -r -d '' script; do
+            godot --headless --check-only --script "$script" 2>&1 | tee "$RUNNER_TEMP/check.log"
+            if grep -q 'ERROR:' "$RUNNER_TEMP/check.log"; then exit 1; fi
+          done < <(git ls-files -z '*.gd')
+      - name: Run unit and integration tests
+        shell: bash
+        run: |
+          timeout 60 godot --headless --quit-after 10 --script tests/test_progress.gd 2>&1 | tee "$RUNNER_TEMP/unit.log"
+          grep -q UNIT_TESTS_PASSED "$RUNNER_TEMP/unit.log"
+          if grep -q 'ERROR:' "$RUNNER_TEMP/unit.log"; then exit 1; fi
+          test_game() {
+            timeout 120 godot --headless --fixed-fps 60 -- "$@" 2>&1 | tee "$RUNNER_TEMP/test.log"
+            grep -q AUTOTEST_DONE "$RUNNER_TEMP/test.log"
+            if grep -E 'AUTOTEST FAIL|ERROR:' "$RUNNER_TEMP/test.log"; then exit 1; fi
+          }
+          test_game --unlocktest
+          test_game --autotest=0 --seconds=15 --boss
+      - name: Export desktop builds
+        run: |
+          dest="$HOME/.local/share/godot/export_templates/4.8.stable"
+          mkdir -p "$dest" build/{windows,linux}
+          curl -fsSL --retry 3 "${GODOT_URL}_export_templates.tpz" -o "$RUNNER_TEMP/templates.zip"
+          unzip -j "$RUNNER_TEMP/templates.zip" templates/{linux_release.x86_64,windows_release_x86_64.exe,version.txt} -d "$dest"
+          godot --headless --export-release "Windows Desktop" build/windows/GardenGuard.exe
+          godot --headless --export-release Linux build/linux/GardenGuard.x86_64
+          chmod +x build/linux/GardenGuard.x86_64
+          for platform in windows linux; do
+            test -s "build/$platform/GardenGuard.pck"
+            (cd "build/$platform" && zip -r "../GardenGuard-$platform.zip" .)
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GardenGuard
+          path: build/*.zip
+          retention-days: 7
+          if-no-files-found: error

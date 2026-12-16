@@ -2,6 +2,33 @@
 
 A 3D survivor-like made in **Godot 4.8** (GDScript). Start with one of two starter guardians, unlock eleven more and hold off waves of the Blight until the Rot King appears, then defeat it.
 
+## Builds and releases
+
+[CI](https://github.com/chemsoyi/dandys_game/actions/workflows/ci.yml) runs on pull requests
+to `main`. It lints GDScript, checks each script with Godot, tests version selection and
+saved progress, runs the unlock suite and simulates 15 seconds of gameplay. It then
+exports Windows and Linux x86_64 ZIPs as a downloadable artifact.
+Extract the whole platform ZIP and keep the executable beside its PCK file.
+
+[CD](https://github.com/chemsoyi/dandys_game/actions/workflows/cd.yml) runs after every
+push to `main`, including merges. It repeats CI on the actual commit before publishing.
+Use Conventional Commits, including the final commit title when squash merging.
+The largest change since the highest reachable stable `vX.Y.Z` tag wins, starting at `0.0.0`.
+
+- `fix: correct collisions` bumps the patch version.
+- `feat(menu): add map selection` bumps the minor version.
+- `feat!: change saves` or a `BREAKING CHANGE:` footer bumps the major version.
+- Other commits, including `docs:` and `ci:`, do not trigger a release alone.
+
+Run `python tools/next_version.py` to preview the version. Empty output skips publishing.
+GitHub creates the tag automatically when the release is published.
+
+The workflow displays the version on the title screen, attaches both ZIPs to a
+GitHub Release, then uses the Actions secret `BUTLER_API_KEY` to update the
+`windows` and `linux` channels on [itch.io](https://chemsoyi.itch.io/garden-guard).
+Set the page visibility on itch.io when ready for players. If only the itch.io upload
+fails, fix the issue and rerun failed jobs so the release is reused.
+
 ## Run
 
 Open `project.godot` in Godot 4.8 and press **F5**, or from a terminal:

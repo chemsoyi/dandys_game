@@ -61,10 +61,10 @@ var giant := false
 
 # Guardian skills.
 ## Seconds of flight on a full meter (set per guardian by "fly_time", default 10).
-var FLY_MAX := 10.0
+var fly_max := 10.0
 var skill := ""
 var flying := false
-var fly_meter := FLY_MAX
+var fly_meter := fly_max
 var air_jumps := 0
 var regen := 0.0
 var thorns := false
@@ -145,8 +145,8 @@ func setup(d: Dictionary, w) -> void:
 	revive_ready = skill == "revive"
 	var abilities: Array = d.get("abilities", [])
 	can_fly = skill == "fly" or abilities.has("fly")
-	FLY_MAX = float(d.get("fly_time", 10.0))
-	fly_meter = FLY_MAX
+	fly_max = float(d.get("fly_time", 10.0))
+	fly_meter = fly_max
 	if abilities.has("sting"):
 		special = "sting"
 		special_cd_max = 15.0
@@ -192,7 +192,7 @@ func _physics_process(delta: float) -> void:
 		coyote = COYOTE_TIME
 		air_time = 0.0
 		air_jumps = 1 if skill == "double_jump" else 0
-		fly_meter = minf(FLY_MAX, fly_meter + delta * FLY_MAX / 4.0)
+		fly_meter = minf(fly_max, fly_meter + delta * fly_max / 4.0)
 		flying = false
 	else:
 		coyote -= delta
