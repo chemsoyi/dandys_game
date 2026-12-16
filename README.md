@@ -4,17 +4,24 @@ A 3D survivor-like made in **Godot 4.8** (GDScript). Start with one of two start
 
 ## Builds and releases
 
-[Garden Guard on GitHub Actions](https://github.com/chemsoyi/dandys_game/actions/workflows/game.yml)
-runs the unlock tests and a 15-second gameplay simulation on pull requests and pushes.
-Branch pushes also produce a downloadable artifact with Windows and Linux x86_64 ZIPs.
+[CI](https://github.com/chemsoyi/dandys_game/actions/workflows/ci.yml) runs on pull requests
+to `main`. It lints GDScript, checks each script with Godot, tests version selection and
+saved progress, runs the unlock suite and simulates 15 seconds of gameplay. It then
+exports Windows and Linux x86_64 ZIPs as a downloadable artifact.
 Extract the whole platform ZIP and keep the executable beside its PCK file.
 
-To publish, choose **one** of these methods for each new version.
+[CD](https://github.com/chemsoyi/dandys_game/actions/workflows/cd.yml) runs after every
+push to `main`, including merges. It repeats CI on the actual commit before publishing.
+Use Conventional Commits, including the final commit title when squash merging.
+The largest change since the highest reachable stable `vX.Y.Z` tag wins, starting at `0.0.0`.
 
-- Once the workflow is on `main`, choose **Actions → Garden Guard → Run workflow**,
-  select `main` and enter a fresh version such as `0.1.0`.
-- Or tag the exact commit to release with `git tag v0.1.0` and push with
-  `git push origin v0.1.0`. This publishes from any branch containing the workflow.
+- `fix: correct collisions` bumps the patch version.
+- `feat(menu): add map selection` bumps the minor version.
+- `feat!: change saves` or a `BREAKING CHANGE:` footer bumps the major version.
+- Other commits, including `docs:` and `ci:`, do not trigger a release alone.
+
+Run `python tools/next_version.py` to preview the version. Empty output skips publishing.
+GitHub creates the tag automatically when the release is published.
 
 The workflow displays the version on the title screen, attaches both ZIPs to a
 GitHub Release, then uses the Actions secret `BUTLER_API_KEY` to update the

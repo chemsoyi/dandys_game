@@ -849,7 +849,7 @@ func _update_hud() -> void:
 	info_label.text = "Level %d\nBlight cleared: %d\n%s (%s)" % [world.level, world.kills, world.map_data["name"],
 		GameData.DIFFICULTIES[world.difficulty_id]["name"]]
 	fly_row.visible = p.can_fly
-	fly_bar.value = p.fly_meter / p.FLY_MAX
+	fly_bar.value = p.fly_meter / p.fly_max
 	special_row.visible = p.special != ""
 	if p.special != "":
 		special_name.text = {"sting": "STING", "eat": "GULP", "peck": "PECK"}.get(p.special, "")

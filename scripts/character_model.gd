@@ -190,8 +190,8 @@ static func _thistle(b: Node3D) -> void:
 				cone(piv, 0.03, 0.12, spine, Vector3(0.2 + k * 0.15, 0.02, side * 0.1), Vector3(side * 1.4, 0, 0))
 	# The bud: a green globe covered in rows of pointed bracts, each ending in a spine.
 	var c := Vector3(0, 0.62, 0)
-	var R := 0.42
-	sphere(b, R, green, c, Vector3(1.0, 1.05, 1.0))
+	var radius := 0.42
+	sphere(b, radius, green, c, Vector3(1.0, 1.05, 1.0))
 	var row := 0
 	for e: float in [-0.75, -0.35, 0.05, 0.45, 0.8]:
 		var n := 12 if absf(e) < 0.6 else 8
@@ -208,13 +208,13 @@ static func _thistle(b: Node3D) -> void:
 			var dir := Vector2(-sin(e), cos(e)) + nrm * 0.6
 			dir = dir.normalized()
 			var tilt := -atan2(dir.x, dir.y)
-			var p := Vector3(nrm.x * R, nrm.y * R * 1.05, 0.0)
+			var p := Vector3(nrm.x * radius, nrm.y * radius * 1.05, 0.0)
 			var col := green.lightened(0.08) if row % 2 == 0 else green.darkened(0.05)
 			cone(piv, 0.085, 0.22, col, p + Vector3(dir.x, dir.y, 0) * 0.06, Vector3(0, 0, tilt))
 			cone(piv, 0.016, 0.14, spine, p + Vector3(dir.x, dir.y, 0) * 0.22, Vector3(0, 0, tilt))
 		row += 1
 	# Shaggy purple brush of florets bursting from the top.
-	var top := c + Vector3(0, R * 0.95, 0)
+	var top := c + Vector3(0, radius * 0.95, 0)
 	sphere(b, 0.34, purple.darkened(0.1), top, Vector3(1.0, 0.45, 1.0))
 	var m := 44
 	for i in m:
@@ -235,10 +235,10 @@ static func _thistle(b: Node3D) -> void:
 		sphere(arm, 0.15, green, Vector3(side * 0.12, -0.02, 0.0), Vector3(0.6, 0.35, 1.1))
 		cone(arm, 0.02, 0.12, spine, Vector3(side * 0.22, 0.03, 0.1), Vector3(0, 0, -side * 1.2))
 	b.set_meta("leaves", leaves)
-	face(b, c + Vector3(0, 0.05, R - 0.02), 0.15, 0.11)
-	sphere(b, 0.05, Color(0.2, 0.25, 0.1), c + Vector3(0, -0.13, R + 0.01), Vector3(1.6, 0.6, 0.5))
-	sphere(b, 0.055, Color(1.0, 0.6, 0.78), c + Vector3(-0.26, -0.07, R - 0.08))
-	sphere(b, 0.055, Color(1.0, 0.6, 0.78), c + Vector3(0.26, -0.07, R - 0.08))
+	face(b, c + Vector3(0, 0.05, radius - 0.02), 0.15, 0.11)
+	sphere(b, 0.05, Color(0.2, 0.25, 0.1), c + Vector3(0, -0.13, radius + 0.01), Vector3(1.6, 0.6, 0.5))
+	sphere(b, 0.055, Color(1.0, 0.6, 0.78), c + Vector3(-0.26, -0.07, radius - 0.08))
+	sphere(b, 0.055, Color(1.0, 0.6, 0.78), c + Vector3(0.26, -0.07, radius - 0.08))
 
 
 static func _glim(b: Node3D) -> void:
