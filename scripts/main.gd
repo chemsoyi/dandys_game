@@ -1256,6 +1256,7 @@ func _toggle_pause() -> void:
 	v.add_child(_label("PAUSED", 56 if compact else 72, GOLD, 14))
 	var grid := GridContainer.new()
 	grid.columns = 2 if compact else 1
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	grid.add_theme_constant_override("h_separation", 14)
 	grid.add_theme_constant_override("v_separation", 14)
 	v.add_child(grid)
@@ -1699,6 +1700,9 @@ func _touch_test(delta: float) -> void:
 	if touch_step < steps.size() and touch_t >= float(steps[touch_step][0]):
 		touch_step += 1
 		(steps[touch_step - 1][1] as Callable).call()
+		# Deliver synthetic gestures before the next physics tick, even when
+		# movie capture combines several physics ticks in one rendered frame.
+		Input.flush_buffered_events()
 
 
 ## Drags the guardian strip sideways: it should scroll without picking the card under the finger.

@@ -147,14 +147,22 @@ func start(data: Dictionary, level_idx: int = 0, difficulty: String = "medium") 
 func _build_arena() -> void:
 	var th := Scenery.theme(theme_id)
 	for i in int(map_data["pillars"]):
-		var spot := _free_spot(1.8, 6.0, ARENA_RADIUS - 4.0)
+		var terrace := i % 2 == 0
+		var spot := _free_spot(3.0 if terrace else 1.8, 6.0, ARENA_RADIUS - 4.0)
 		if spot == Vector3.INF:
 			continue
 		var r := rng.randf_range(1.1, 1.7)
 		var h := rng.randf_range(1.2, 2.2)
 		var body := _static_obstacle(spot, r, h)
 		CharacterModel.build_pillar(body, r, h, rng, th["pillar"], th["pillar_top"])
-		obstacles.append({"pos": spot, "r": r, "h": h, "bounce": false, "body": body, "fade": 0.0})
+		var outer := r
+		if terrace:
+			outer += 1.3
+			var step := _static_obstacle(spot, outer, h * 0.4)
+			step.reparent(body)
+			CharacterModel.cylinder(step, outer, h * 0.4 - 0.08, th["pillar"], Vector3.UP * (h * 0.2 - 0.04))
+			CharacterModel.cylinder(step, outer, 0.08, th["ground_light"], Vector3.UP * (h * 0.4 - 0.04))
+		obstacles.append({"pos": spot, "r": outer, "top_r": r, "h": h, "bounce": false, "body": body, "fade": 0.0})
 	for i in int(map_data["mushrooms"]):
 		var spot := _free_spot(1.3, 5.0, ARENA_RADIUS - 3.0)
 		if spot == Vector3.INF:
@@ -228,8 +236,9 @@ func _free_spot(r: float, min_d: float, max_d: float) -> Vector3:
 func ground_height_at(pos: Vector3) -> float:
 	for o in obstacles:
 		var op: Vector3 = o["pos"]
-		if Vector2(pos.x - op.x, pos.z - op.z).length() < float(o["r"]):
-			return float(o["h"])
+		var offset := Vector2(pos.x - op.x, pos.z - op.z).length()
+		if offset < float(o["r"]):
+			return float(o["h"]) * (0.4 if offset >= float(o.get("top_r", o["r"])) else 1.0)
 	return 0.0
 
 
@@ -496,8 +505,7 @@ func compress_bosses(first: float) -> void:
 
 
 func disable_bosses() -> void:
-	for entry in boss_schedule:
-		entry["time"] = 99999.0
+	boss_schedule.clear()
 
 
 # ---------------------------------------------------------------- queries
@@ -1013,12 +1021,28 @@ func warn_area(owner_node: Node3D, radius: float, duration: float) -> void:
 	cm.height = 0.04
 	cm.radial_segments = 48
 	mi.mesh = cm
-	var m := CharacterModel.mat(Color(1.0, 0.1, 0.1), 0.0, 0.0)
+	var m := CharacterModel.mat(Color(0.95, 0.03, 0.08), 0.0, 0.18)
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mi.material_override = m
 	mi.position = Vector3(0.0, 0.06, 0.0)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	owner_node.add_child(mi)
+	# Keep the danger boundary visible from frame one. The inner ring
+	# reaches it as the attack lands, even on bright ground.
+	var edge := TorusMesh.new()
+	edge.inner_radius = radius - 0.16
+	edge.outer_radius = radius
+	edge.rings = 56
+	edge.ring_segments = 5
+	for moving in [false, true]:
+		var ring := MeshInstance3D.new()
+		ring.mesh = edge
+		ring.material_override = CharacterModel.overlay_mat(Color(1, 0.8, 0.35) if moving else Color(1, 0.08, 0.12), 0.95)
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.add_child(ring)
+		if moving:
+			ring.scale = Vector3(0.1, 1, 0.1)
+			ring.create_tween().tween_property(ring, "scale", Vector3.ONE, duration)
 	var tw := mi.create_tween()
 	tw.tween_property(m, "albedo_color:a", 0.6, duration)
 	tw.tween_callback(mi.queue_free)

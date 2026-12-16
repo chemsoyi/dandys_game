@@ -2,9 +2,16 @@ extends SceneTree
 
 const Progress := preload("res://scripts/progress.gd")
 const Guardian := preload("res://scripts/player.gd")
+const Arena := preload("res://scripts/game_world.gd")
 
 
 func _initialize() -> void:
+	var arena := Arena.new()
+	arena.obstacles.append({"pos": Vector3.ZERO, "r": 3.0, "top_r": 1.7, "h": 2.0})
+	assert(arena.ground_height_at(Vector3.ZERO) == 2.0, "Pillar summit")
+	assert(is_equal_approx(arena.ground_height_at(Vector3(2, 0, 0)), 0.8), "Terrace landing")
+	assert(arena.ground_height_at(Vector3(4, 0, 0)) == 0.0, "Arena floor")
+	arena.free()
 	# A predicted stomp must descend through the head before the floor.
 	var hit := Guardian._time_to_height(0, 10, 1.5, 20)
 	assert(is_equal_approx(hit, 0.81622777), "Use the descending crossing")
