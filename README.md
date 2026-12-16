@@ -55,8 +55,11 @@ GitHub creates the tag automatically when the release is published.
 The workflow displays the version on the title screen, attaches all three ZIPs to a
 GitHub Release, then uses the Actions secret `BUTLER_API_KEY` to update the
 `windows`, `linux` and `web` channels on [itch.io](https://chemsoyi.itch.io/garden-guard).
-Set the page visibility on itch.io when ready for players. If only the itch.io upload
-fails, fix the issue and rerun failed jobs so the release is reused.
+Set the page visibility on itch.io when ready for players. If GitHub published the
+release but itch.io deployment failed, go to **Actions → CD → Run workflow** on
+`main`. Select **Upload the latest existing GitHub Release to itch.io only** and
+leave the version blank. This downloads and verifies all three ZIPs from the latest
+published release, skips building and tagging, and uploads them with the original version.
 
 ## Play in a browser
 
