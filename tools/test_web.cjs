@@ -117,8 +117,8 @@ async function playWithTouch(browser, name, device) {
   await page.waitForTimeout(300);
   await shot('5-pause');
   // RESUME is the first button, in the left column on a phone and on top on a tablet.
-  if (compact) await tap(view.w / 2 - 137, view.h / 2 - 36);
-  else await tap(view.w / 2, view.h / 2 - 99);
+  if (compact) await tap(view.w / 2 - 137, view.h / 2 - 73);
+  else await tap(view.w / 2, view.h / 2 - 140);
   await screen('Playing');
 
   // Switching apps pauses the run.

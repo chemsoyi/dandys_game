@@ -20,7 +20,7 @@ const THEMES := {
 	},
 	"frost": {
 		"sky_top": Color(0.45, 0.62, 0.92), "sky_horizon": Color(0.88, 0.94, 1.0), "fog": Color(0.85, 0.92, 1.0),
-		"ground_dark": Color(0.72, 0.8, 0.9), "ground_light": Color(0.93, 0.96, 1.0), "dirt": Color(0.5, 0.55, 0.66),
+		"ground_dark": Color(0.38, 0.56, 0.74), "ground_light": Color(0.75, 0.84, 0.94), "dirt": Color(0.5, 0.55, 0.66),
 		"water": Color(0.35, 0.6, 0.8), "water_glow": 0.0, "ambient": 0.6, "sun": 1.2, "sun_color": Color(0.95, 0.97, 1.0),
 		"decor": "snow", "trees": "pine", "tuft": Color(0.6, 0.8, 0.9),
 		"pillar": Color(0.6, 0.78, 0.9), "pillar_top": Color(0.95, 0.97, 1.0),
@@ -76,13 +76,17 @@ static func add_sky_and_sun(parent: Node, theme_id: String = "garden") -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_energy = th["ambient"]
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 0.92
+	var compatibility := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	env.tonemap_exposure = 0.78 if compatibility else 0.92
+	if theme_id == "frost":
+		env.ambient_light_energy = 0.38
+		env.tonemap_exposure *= 0.85
 	# Ambient occlusion darkens creases and contact points, which gives real depth.
-	env.ssao_enabled = not OS.has_feature("web")
+	env.ssao_enabled = not compatibility
 	env.ssao_radius = 1.2
 	env.ssao_intensity = 2.5
 	env.ssao_power = 1.6
-	env.glow_enabled = not OS.has_feature("web")
+	env.glow_enabled = not compatibility
 	env.glow_intensity = 0.5
 	env.glow_bloom = 0.0
 	env.glow_hdr_threshold = 1.3
@@ -98,7 +102,7 @@ static func add_sky_and_sun(parent: Node, theme_id: String = "garden") -> void:
 
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-42.0, 40.0, 0.0)
-	sun.light_energy = th["sun"]
+	sun.light_energy = 0.84 if theme_id == "frost" else th["sun"]
 	sun.light_color = th["sun_color"]
 	sun.shadow_enabled = not OS.has_feature("web")
 	sun.shadow_blur = 1.5
@@ -189,6 +193,11 @@ static func add_island(parent: Node3D, radius: float, rng: RandomNumberGenerator
 	var deco := Node3D.new()
 	deco.name = "Decor"
 	parent.add_child(deco)
+	if theme_id != "menu":
+		_add_horizon(deco, th, theme_id)
+		for i in 6:
+			var angle := TAU * (i + 0.25) / 6
+			_windmill(deco, angle, radius + 2.6, th)
 	_scatter_decor(deco, String(th["decor"]), radius, rng)
 
 	var tuft_color: Color = th["tuft"]
@@ -218,6 +227,83 @@ static func add_island(parent: Node3D, radius: float, rng: RandomNumberGenerator
 			CharacterModel.sphere(deco, rng.randf_range(0.5, 0.9), stone_base, pos + Vector3(0, 0.2, 0), Vector3(1.3, 0.7, 1.0))
 			continue
 		_tree(deco, String(th["trees"]), pos, rng)
+
+
+## A continuous faceted skyline outside the camera's orbit. One mesh for both
+## ridges, with a private seed so decoration never changes gameplay placement.
+static func _windmill(parent: Node3D, angle: float, distance: float, th: Dictionary) -> void:
+	var mill := Node3D.new()
+	parent.add_child(mill)
+	mill.rotation.y = angle
+	mill.position = Vector3.FORWARD.rotated(Vector3.UP, angle) * distance
+	var trim: Color = th["pillar_top"]
+	CharacterModel.cylinder(mill, 0.68, 3.8, th["pillar"], Vector3.UP * 1.9)
+	CharacterModel.cone(mill, 1.05, 1.6, trim, Vector3.UP * 4.55)
+	var wheel := Node3D.new()
+	mill.add_child(wheel)
+	wheel.position = Vector3(0, 3.25, 1.1)
+	for i in 4:
+		var arm := Node3D.new()
+		wheel.add_child(arm)
+		arm.rotation.z = i * PI / 2
+		CharacterModel.box(arm, Vector3(0.1, 2.0, 0.1), trim, Vector3.UP)
+		CharacterModel.box(arm, Vector3(0.48, 1.35, 0.08), Color("fff1cd"), Vector3(0.23, 1.3, 0))
+	CharacterModel.sphere(wheel, 0.28, Color("ffae40"), Vector3.ZERO)
+	wheel.create_tween().set_loops().tween_property(wheel, "rotation:z", TAU, 12.0).as_relative()
+
+
+static func _add_horizon(parent: Node3D, th: Dictionary, id: String) -> void:
+	var random := RandomNumberGenerator.new()
+	random.seed = id.hash()
+	var sharp := id in ["frost", "volcano", "core"]
+	var peaks := 24 if sharp else 12
+	var segments := peaks * 6
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mist: Color = th["fog"]
+	var rock: Color = th["pillar"]
+	var crest: Color = th["pillar_top"]
+	for layer in 2:
+		var distance := 48.0 + layer * 22.0
+		var previous: Array[Vector3] = []
+		var first: Array[Vector3] = []
+		var phase := random.randf() * TAU
+		var haze := 0.20 + layer * 0.32
+		for i in range(segments + 1):
+			var angle := TAU * i / segments
+			var direction := Vector3(cos(angle), 0, sin(angle))
+			var wave := 0.5 + 0.5 * cos(peaks * angle + phase)
+			var height := -2.2 + layer * 1.5 + sin(angle * 5 + phase) * 1.6
+			height += wave * (6.0 if sharp else 3.5) + random.randf_range(-0.45, 0.45)
+			var column: Array[Vector3] = [
+				direction * distance - Vector3.UP * 5.0,
+				direction * (distance + 3.5) + Vector3.UP * (height * 0.68 - 0.8),
+				direction * (distance + 5.0) + Vector3.UP * height,
+			]
+			if i == 0:
+				first = column
+			elif i == segments:
+				column = first
+			if i > 0:
+				for band in 2:
+					var color := (rock if band == 0 else crest).lerp(mist, haze)
+					if id == "garden":
+						color = Color(0.16, 0.48, 0.41).lerp(crest, band * 0.65).lerp(mist, haze)
+					color = color.darkened(0.09 + 0.07 * sin(angle * 9 + phase))
+					surface.set_color(color)
+					for point in [previous[band], column[band], previous[band + 1],
+							previous[band + 1], column[band], column[band + 1]]:
+						surface.add_vertex(point)
+			previous = column
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var ridge := MeshInstance3D.new()
+	ridge.mesh = surface.commit()
+	ridge.material_override = mat
+	ridge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(ridge)
 
 
 static func _scatter_decor(deco: Node3D, style: String, radius: float, rng: RandomNumberGenerator) -> void:

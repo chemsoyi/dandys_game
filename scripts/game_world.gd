@@ -56,6 +56,8 @@ var pending_levels := 0
 var awaiting_choice := false
 var spawn_timer := 1.0
 var shake_amt := 0.0
+var hit_groups: Array[Dictionary] = []
+var spare_labels: Array[Label3D] = []
 var cam_focus := Vector3.ZERO
 var cam_yaw := 0.0
 var cam_yaw_target := 0.0
@@ -125,7 +127,7 @@ func start(data: Dictionary, level_idx: int = 0, difficulty: String = "medium") 
 	camera.fov = 50.0
 	# Depth of field: distant parts of the island blur slightly, like looking at a real diorama.
 	var attrs := CameraAttributesPractical.new()
-	attrs.dof_blur_far_enabled = true
+	attrs.dof_blur_far_enabled = RenderingServer.get_current_rendering_method() == "forward_plus"
 	attrs.dof_blur_far_distance = 20.0
 	attrs.dof_blur_far_transition = 14.0
 	attrs.dof_blur_amount = 0.06
@@ -147,14 +149,30 @@ func start(data: Dictionary, level_idx: int = 0, difficulty: String = "medium") 
 func _build_arena() -> void:
 	var th := Scenery.theme(theme_id)
 	for i in int(map_data["pillars"]):
-		var spot := _free_spot(1.8, 6.0, ARENA_RADIUS - 4.0)
+		var terrace := i % 2 == 0
+		var spot := _free_spot(3.0 if terrace else 1.8, 6.0, ARENA_RADIUS - 4.0)
 		if spot == Vector3.INF:
 			continue
 		var r := rng.randf_range(1.1, 1.7)
 		var h := rng.randf_range(1.2, 2.2)
-		var body := _static_obstacle(spot, r, h)
-		CharacterModel.build_pillar(body, r, h, rng, th["pillar"], th["pillar_top"])
-		obstacles.append({"pos": spot, "r": r, "h": h, "bounce": false, "body": body, "fade": 0.0})
+		var outer := r + (1.3 if terrace else 0.0)
+		var body := _static_obstacle(spot, outer, h * 0.4 if terrace else h)
+		var summit: StaticBody3D = body
+		var obstacle := {"pos": spot, "r": outer, "top_r": r, "h": h, "bounce": false, "body": body, "fade": 0.0}
+		if terrace:
+			CharacterModel.cylinder(body, outer, h * 0.4 - 0.08, th["pillar"], Vector3.UP * (h * 0.2 - 0.04))
+			CharacterModel.cylinder(body, outer, 0.08, th["ground_light"], Vector3.UP * (h * 0.4 - 0.04))
+			summit = AnimatableBody3D.new()
+			_obstacle_shape(summit, r, h)
+			body.add_child(summit)
+			obstacle["lift"] = summit
+			obstacle["phase"] = float(i)
+			for petal in 6:
+				var axis := Vector3.RIGHT.rotated(Vector3.UP, petal * TAU / 6)
+				var spot_on_cap := axis * r * 0.55 + Vector3.UP * (h + 0.06)
+				CharacterModel.sphere(summit, r * 0.17, Color("ffed85"), spot_on_cap, Vector3(1, 0.3, 1), 0.6)
+		CharacterModel.build_pillar(summit, r, h, rng, th["pillar"], th["pillar_top"], theme_id)
+		obstacles.append(obstacle)
 	for i in int(map_data["mushrooms"]):
 		var spot := _free_spot(1.3, 5.0, ARENA_RADIUS - 3.0)
 		if spot == Vector3.INF:
@@ -194,9 +212,15 @@ var obstacles_free_zones: Array = []
 
 func _static_obstacle(pos: Vector3, r: float, h: float) -> StaticBody3D:
 	var body := StaticBody3D.new()
+	body.position = pos
+	_obstacle_shape(body, r, h)
+	add_child(body)
+	return body
+
+
+func _obstacle_shape(body: StaticBody3D, r: float, h: float) -> void:
 	body.collision_layer = 8
 	body.collision_mask = 0
-	body.position = pos
 	var cs := CollisionShape3D.new()
 	var shape := CylinderShape3D.new()
 	shape.radius = r
@@ -204,8 +228,13 @@ func _static_obstacle(pos: Vector3, r: float, h: float) -> StaticBody3D:
 	cs.shape = shape
 	cs.position.y = h * 0.5
 	body.add_child(cs)
-	add_child(body)
-	return body
+
+
+func _move_lifts() -> void:
+	for o in obstacles:
+		if o.has("lift"):
+			# Keep the moving column embedded in its fixed landing at both extremes.
+			o["lift"].position.y = float(o["h"]) * 0.35 * sin(time_alive * 1.6 + float(o["phase"]))
 
 
 func _free_spot(r: float, min_d: float, max_d: float) -> Vector3:
@@ -228,8 +257,11 @@ func _free_spot(r: float, min_d: float, max_d: float) -> Vector3:
 func ground_height_at(pos: Vector3) -> float:
 	for o in obstacles:
 		var op: Vector3 = o["pos"]
-		if Vector2(pos.x - op.x, pos.z - op.z).length() < float(o["r"]):
-			return float(o["h"])
+		var offset := Vector2(pos.x - op.x, pos.z - op.z).length()
+		if offset < float(o["r"]):
+			if offset >= float(o.get("top_r", o["r"])):
+				return float(o["h"]) * 0.4
+			return float(o["h"]) + (o["lift"].position.y if o.has("lift") else 0.0)
 	return 0.0
 
 
@@ -280,6 +312,7 @@ func _physics_process(delta: float) -> void:
 	if finished:
 		return
 	time_alive += delta
+	_move_lifts()
 	_spawning(delta)
 	_swarms()
 	_meteors(delta)
@@ -296,6 +329,10 @@ func _physics_process(delta: float) -> void:
 	hud_changed.emit()
 
 
+static func encounter_fov(distance: float) -> float:
+	return 50.0 if distance < 0.0 else 56.0 + 9.0 * smoothstep(3.0, 12.0, distance)
+
+
 func _process(delta: float) -> void:
 	if player == null:
 		return
@@ -308,6 +345,15 @@ func _process(delta: float) -> void:
 	var pvel: Vector3 = player.velocity
 	# Follow height partly, look a little ahead of movement, and pull back when airborne.
 	var target := Vector3(ppos.x, ppos.y * 0.5, ppos.z) + Vector3(pvel.x, 0.0, pvel.z) * 0.12
+	var distance := -1.0
+	if boss_spawned:
+		var active = _alive_boss()
+		if active != null:
+			var toward: Vector3 = active.global_position - ppos
+			toward.y = 0.0
+			distance = toward.length()
+			target += toward.limit_length(12.0) * 0.22
+	camera.fov = lerpf(camera.fov, encounter_fov(distance), 1.0 - exp(-3.0 * delta))
 	cam_focus = cam_focus.lerp(target, minf(1.0, 5.0 * delta))
 	var zoom := 1.0 + clampf((ppos.y - ground_height_at(ppos)) * 0.06, 0.0, 0.45)
 	shake_amt = maxf(shake_amt - delta * 1.5, 0.0)
@@ -496,8 +542,7 @@ func compress_bosses(first: float) -> void:
 
 
 func disable_bosses() -> void:
-	for entry in boss_schedule:
-		entry["time"] = 99999.0
+	boss_schedule.clear()
 
 
 # ---------------------------------------------------------------- queries
@@ -775,6 +820,8 @@ func _on_player_died() -> void:
 # ---------------------------------------------------------------- moves & combos
 
 func on_stomp(pos: Vector3, count: int) -> void:
+	shake(minf(0.08 + 0.02 * count, 0.16))
+	ring_effect(pos, 0.85, Color(1.0, 0.48, 0.08), 0.13)
 	ring_effect(pos, 1.6, Color(1.0, 1.0, 0.7), 0.25)
 	burst(pos, Color(1.0, 0.95, 0.6), 6, 3.0)
 	if count >= 2:
@@ -813,6 +860,7 @@ func pound_shockwave(pos: Vector3, radius: float, dmg: float, big: bool = true) 
 	ring_effect(pos, radius, Color(1.0, 0.9, 0.5), 0.4)
 	if big:
 		ring_effect(pos, radius * 0.6, Color(1, 1, 1), 0.25)
+		burst(pos + Vector3.UP * 0.15, Color("ffce42"), 12, 9.0)
 		burst(pos, Color(0.75, 0.65, 0.45), 20, 6.0)
 		shake(0.3 + radius * 0.03)
 		hitstop(0.07)
@@ -1011,19 +1059,72 @@ func warn_area(owner_node: Node3D, radius: float, duration: float) -> void:
 	cm.height = 0.04
 	cm.radial_segments = 48
 	mi.mesh = cm
-	var m := CharacterModel.mat(Color(1.0, 0.1, 0.1), 0.0, 0.0)
+	var m := CharacterModel.mat(Color(0.95, 0.03, 0.08), 0.0, 0.18)
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mi.material_override = m
 	mi.position = Vector3(0.0, 0.06, 0.0)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	owner_node.add_child(mi)
+	# Keep the danger boundary visible from frame one. The inner ring
+	# reaches it as the attack lands, even on bright ground.
+	var edge := TorusMesh.new()
+	edge.inner_radius = radius - 0.24
+	# Bright radial marks distinguish hostile circles from expanding friendly effects.
+	var ink := CharacterModel.overlay_mat(Color("fff3c4"))
+	ink.render_priority = 11
+	for i in 12:
+		var tick := MeshInstance3D.new()
+		var mark := BoxMesh.new()
+		mark.size = Vector3(0.38, 0.04, 0.14)
+		tick.mesh = mark
+		tick.material_override = ink
+		tick.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tick.rotation.y = TAU * i / 12
+		tick.position = Vector3.RIGHT.rotated(Vector3.UP, tick.rotation.y) * (radius - 0.2)
+		mi.add_child(tick)
+	edge.outer_radius = radius
+	edge.rings = 56
+	edge.ring_segments = 5
+	for moving in [false, true]:
+		var ring := MeshInstance3D.new()
+		ring.mesh = edge
+		ring.material_override = CharacterModel.overlay_mat(Color(1, 0.8, 0.35) if moving else Color(1, 0.08, 0.12), 0.95)
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.add_child(ring)
+		if moving:
+			ring.scale = Vector3(0.1, 1, 0.1)
+			ring.create_tween().tween_property(ring, "scale", Vector3.ONE, duration)
 	var tw := mi.create_tween()
 	tw.tween_property(m, "albedo_color:a", 0.6, duration)
 	tw.tween_callback(mi.queue_free)
 
 
+func _group_hit(pos: Vector3, amount: float, big: bool) -> bool:
+	for group in hit_groups:
+		if group.big != big or time_alive - group.start > 0.18:
+			continue
+		if pos.distance_squared_to(group.origin) < 4.0:
+			group.total += amount
+			group.count += 1
+			group.label.text = "%d (%d)" % [roundi(group.total), group.count]
+			return true
+	return false
+
+
 func show_damage(pos: Vector3, amount: float, big: bool = false, text: String = "") -> void:
-	var l := Label3D.new()
+	if text.is_empty() and _group_hit(pos, amount, big):
+		return
+	var l: Label3D
+	if spare_labels.is_empty():
+		l = Label3D.new()
+		add_child(l)
+	else:
+		l = spare_labels.pop_back()
+		l.visible = true
+	l.scale = Vector3.ONE
+	var group := {"start": time_alive, "origin": pos, "total": amount, "count": 1, "big": big, "label": l}
+	if text.is_empty():
+		hit_groups.append(group)
 	l.text = text if text != "" else str(int(round(amount)))
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
@@ -1031,10 +1132,18 @@ func show_damage(pos: Vector3, amount: float, big: bool = false, text: String = 
 	l.outline_size = 12
 	l.pixel_size = 0.006
 	l.modulate = Color(1.0, 0.9, 0.3) if big else Color(1, 1, 1)
-	l.position = pos + Vector3(randf_range(-0.3, 0.3), 0.0, 0.0)
-	add_child(l)
+	l.position = pos + Vector3.UP * (0.3 if big else 0.0)
 	var tw := l.create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(l, "position:y", l.position.y + 1.2, 0.6)
+	if big:
+		l.scale = Vector3.ONE * 1.55
+		tw.tween_property(l, "scale", Vector3.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "position:y", l.position.y + (1.8 if big else 1.2), 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(l, "modulate:a", 0.0, 0.4).set_delay(0.2)
-	tw.chain().tween_callback(l.queue_free)
+	tw.chain().tween_callback(func() -> void:
+		hit_groups.erase(group)
+		if spare_labels.size() < 20:
+			l.visible = false
+			spare_labels.append(l)
+		else:
+			l.queue_free())

@@ -552,19 +552,36 @@ static func build_chest() -> Node3D:
 
 ## A grassy stone pillar the guardian can climb onto. Visual only; the caller adds collision.
 static func build_pillar(parent: Node3D, r: float, h: float, rng: RandomNumberGenerator,
-		base_color: Color = Color(0.52, 0.5, 0.48), top_color: Color = Color(0.36, 0.62, 0.26)) -> void:
-	var stone := base_color.lerp(base_color.lightened(0.15), rng.randf())
-	cylinder(parent, r, h, stone, Vector3(0, h * 0.5, 0))
-	cylinder(parent, r * 1.12, 0.25, stone.darkened(0.15), Vector3(0, 0.12, 0))
-	cylinder(parent, r * 1.04, 0.14, top_color, Vector3(0, h + 0.02, 0))
-	for i in 5:
-		var a := rng.randf() * TAU
-		var d := rng.randf() * r * 0.7
-		cone(parent, 0.05, 0.3, Color(0.4, 0.7, 0.3), Vector3(cos(a) * d, h + 0.2, sin(a) * d))
-	for i in 3:
-		var a := rng.randf() * TAU
-		sphere(parent, rng.randf_range(0.2, 0.35), stone.darkened(0.1), Vector3(cos(a) * (r + 0.2), 0.12, sin(a) * (r + 0.2)), Vector3(1.3, 0.6, 1.0))
-	sphere(parent, r * 0.35, Color(0.32, 0.55, 0.25), Vector3(r * 0.6, h * 0.55, r * 0.6), Vector3(0.8, 1.6, 0.5))
+		base_color: Color, top_color: Color, biome: String) -> void:
+	var stone := base_color.lightened(rng.randf_range(0.0, 0.12))
+	var cap := Vector3.UP * (h - 0.07)
+	if biome in ["garden", "night"]:
+		var petals := Color("ff87a8") if biome == "garden" else Color("a78aff")
+		cylinder(parent, r * 0.88, h - 0.12, stone, Vector3.UP * (h - 0.12) * 0.5)
+		for i in 8:
+			var angle := i * TAU / 8
+			var out := Vector3.RIGHT.rotated(Vector3.UP, angle)
+			var bud := sphere(parent, r * 0.39, petals, cap + out * r * 0.69, Vector3(1, 0.28, 0.76))
+			bud.rotation.y = angle
+			if i % 2 == 0:
+				sphere(parent, r * 0.3, top_color, out * r * 0.79 + Vector3.UP * h * 0.4, Vector3(1, 1.35, 1))
+		cylinder(parent, r * 0.64, 0.15, Color("ffbe42") if biome == "garden" else Color("75eedf"), cap)
+	elif biome == "desert":
+		for i in 4:
+			var y := h * (i + 0.5) / 4
+			var layer := stone.lightened(0.09 * i) if i < 3 else top_color
+			var slab := cylinder(parent, r * (1.04 if i % 2 else 0.92), h / 4, layer, Vector3.UP * y)
+			slab.rotation.y = i * 0.3
+	else:
+		var tint := Color("8ceaff") if biome == "frost" else (Color("ff6424") if biome == "volcano" else Color("fa56de"))
+		cylinder(parent, r * 0.9, h, stone, Vector3.UP * h * 0.5)
+		for i in 7:
+			var a := i * TAU / 7
+			var side := Vector3.RIGHT.rotated(Vector3.UP, a) * r * 0.79
+			var length := h * rng.randf_range(0.56, 0.95)
+			box(parent, Vector3(r * 0.35, length, r * 0.62), stone, side + Vector3.UP * length * 0.5, Vector3.UP * a)
+			box(parent, Vector3(r * 0.36, 0.08, r * 0.63), tint, side + Vector3.UP * length, Vector3.UP * a, 0.5)
+		cylinder(parent, r, 0.16, top_color, cap)
 
 
 ## Springy red toadstool. Returns the cap node so it can wobble when bounced on.

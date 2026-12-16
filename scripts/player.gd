@@ -872,31 +872,39 @@ func _update_aids(delta: float) -> void:
 	var vel := Vector3(0.0, -POUND_SPEED, 0.0) if pounding else velocity
 	var grav := 0.0 if pounding else GRAVITY
 	var land_h := ground_y
-	var t_land := _time_to_height(y0, vel.y, land_h, grav)
+	var t_land := maxf(0.0, _time_to_height(y0, vel.y, land_h, grav))
 	var land := global_position + Vector3(vel.x, 0.0, vel.z) * t_land
 	land_h = world.ground_height_at(land)
 	t_land = _time_to_height(y0, vel.y, land_h, grav)
+	if t_land < 0.0:
+		land_h = 0.0
+		t_land = maxf(0.0, _time_to_height(y0, vel.y, land_h, grav))
 	land = global_position + Vector3(vel.x, 0.0, vel.z) * t_land
-	var stomp_target = null
+	var has_target := false
+	var horizontal := Vector3(vel.x, 0, vel.z)
 	for e in world.get_enemies():
 		if e.dead:
 			continue
 		var ep: Vector3 = e.global_position
+		var top: float = ep.y + e.top_height
+		# Test the descending arc at the enemy's head, before we reach the floor.
+		var hit_time := _time_to_height(y0, vel.y, top, grav)
+		if hit_time < 0.0 or hit_time > t_land:
+			continue
+		var hit := global_position + horizontal * hit_time
 		var reach: float = e.radius + 0.35
-		if Vector2(land.x - ep.x, land.z - ep.z).length() < reach and y0 > float(e.top_height) - 0.2:
-			stomp_target = e
-			break
-	if stomp_target != null:
-		land_h = stomp_target.top_height
-		t_land = _time_to_height(y0, vel.y, land_h, grav)
-		land = global_position + Vector3(vel.x, 0.0, vel.z) * t_land
+		if Vector2(hit.x - ep.x, hit.z - ep.z).length_squared() < reach * reach:
+			land_h = top
+			t_land = hit_time
+			land = hit
+			has_target = true
 	guide.visible = true
 	for i in GUIDE_DOTS:
 		var t := t_land * float(i + 1) / float(GUIDE_DOTS + 1)
 		var p := global_position + Vector3(vel.x * t, vel.y * t - 0.5 * grav * t * t, vel.z * t)
 		guide_dots[i].global_position = p + Vector3(0, 0.5, 0)
 	landing_ring.global_position = Vector3(land.x, land_h + 0.05, land.z)
-	var gold := stomp_target != null or pounding
+	var gold := has_target or pounding
 	landing_mat.albedo_color = Color(1.0, 0.8, 0.15, 0.95) if gold else Color(1, 1, 1, 0.85)
 	var s := 1.4 if gold else 1.0
 	if pounding:
@@ -904,8 +912,10 @@ func _update_aids(delta: float) -> void:
 	landing_ring.scale = Vector3(s, 0.3, s)
 
 
-func _time_to_height(y0: float, vy: float, h: float, grav: float) -> float:
+static func _time_to_height(y0: float, vy: float, h: float, grav: float) -> float:
 	if grav <= 0.0:
-		return maxf(y0 - h, 0.0) / maxf(-vy, 0.01)
-	var disc := vy * vy + 2.0 * grav * maxf(y0 - h, 0.0)
+		return (y0 - h) / maxf(-vy, 0.01)
+	var disc := vy * vy + 2.0 * grav * (y0 - h)
+	if disc < 0.0:
+		return -1.0
 	return (vy + sqrt(disc)) / grav

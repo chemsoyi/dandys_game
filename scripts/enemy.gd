@@ -155,6 +155,9 @@ func _physics_process(delta: float) -> void:
 		slow_t -= delta
 		spd *= 0.5
 	match kind:
+		"boss", "golem":
+			if telegraphed:
+				spd = 0.0
 		"spitter":
 			if dist < 6.0:
 				move = -dir
@@ -263,9 +266,9 @@ func _bomber_logic(delta: float, dist: float) -> void:
 
 func _slam_logic(delta: float, dist: float, slam_radius: float, interval: float) -> void:
 	slam_timer -= delta
-	if slam_timer <= 0.9 and not telegraphed:
+	if slam_timer <= 1.25 and not telegraphed:
 		telegraphed = true
-		world.warn_area(self, slam_radius, 0.9)
+		world.warn_area(self, slam_radius, slam_timer)
 		Sfx.play("warn", -4.0, 0.0)
 	if slam_timer <= 0.0:
 		slam_timer = interval / (1.0 + (power - 1.0) * 0.5)

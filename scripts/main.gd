@@ -61,6 +61,7 @@ var menu_cam: Camera3D
 ## True while the player is using a touch screen; a key, gamepad or real mouse turns it off.
 var touch_mode := false
 var touch: TouchControls
+var touch_settings := ConfigFile.new()
 ## True when the screen is too small for the full-size menus (phones, small embeds).
 var compact := false
 ## "Turn your device" cover, shown while a touch screen is held upright.
@@ -946,6 +947,9 @@ func _start_game(idx: int) -> void:
 	_build_hud()
 	world.start(GameData.CHARACTERS[idx], selected_level, selected_difficulty)
 	touch = TouchControls.new()
+	if not autotest:
+		touch_settings.load("user://touch.cfg")
+	_apply_touch_settings()
 	touch.world = world
 	touch.pause_pressed.connect(_auto_pause)
 	hud.add_child(touch)
@@ -1004,7 +1008,7 @@ func _build_hud() -> void:
 	hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	tl.add_child(hp_label)
 	hp_bar = _bar(Color(0.95, 0.32, 0.38))
-	hp_bar.custom_minimum_size = Vector2(300, 22)
+	hp_bar.custom_minimum_size = Vector2(228, 16)
 	tl.add_child(hp_bar)
 	weapon_label = _label("", 20)
 	weapon_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -1054,11 +1058,19 @@ func _build_hud() -> void:
 	combo_label.pivot_offset = Vector2(300, 37)
 	combo_label.modulate.a = 0.0
 
-	time_label = _label("", 26 if compact else 32)
+	time_label = _label("", 20 if compact else 22, Color("fff2cc"), 0)
 	hud.add_child(time_label)
-	time_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	time_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	time_label.offset_left = -190
+	time_label.offset_right = 190
 	time_label.offset_top = 22
-	time_label.offset_bottom = 100
+	time_label.offset_bottom = 62
+	time_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var clock_bg := _box(Color("152637dd"), Color("76c8bc"))
+	clock_bg.set_border_width_all(2)
+	clock_bg.content_margin_top = 3
+	clock_bg.content_margin_bottom = 3
+	time_label.add_theme_stylebox_override("normal", clock_bg)
 
 	info_label = _label("", 22)
 	info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -1082,7 +1094,7 @@ func _build_hud() -> void:
 	boss_box.add_child(boss_bar)
 	boss_box.visible = false
 
-	msg_label = _label("", 40, GOLD, 12)
+	msg_label = _label("", 30, GOLD, 8)
 	hud.add_child(msg_label)
 	msg_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	msg_label.offset_bottom = -140 if compact else -260
@@ -1126,11 +1138,9 @@ func _update_hud() -> void:
 	var nb: Dictionary = world.next_boss_info()
 	if not nb.is_empty() and world._alive_boss() == null:
 		var left := maxf(float(nb["time"]) - t, 0.0)
-		line += "\n%s in %02d:%02d" % [String(nb["name"]).capitalize(), int(left) / 60, int(left) % 60]
+		line += "   |   %s  %02d:%02d" % [nb["name"], int(left) / 60, int(left) % 60]
 	time_label.text = line
-	info_label.text = "Level %d\nBlight cleared: %d" % [world.level, world.kills]
-	if not compact:  # no room beside the timer on a phone
-		info_label.text += "\n%s (%s)" % [world.map_data["name"], GameData.DIFFICULTIES[world.difficulty_id]["name"]]
+	info_label.text = "Lv %d   ·   %d cleared" % [world.level, world.kills]
 	fly_row.visible = p.can_fly
 	fly_bar.value = p.fly_meter / p.fly_max
 	special_row.visible = p.special != ""
@@ -1181,7 +1191,7 @@ func _on_level_up(options: Array) -> void:
 		world.apply_upgrade(String(options[0]["id"]))
 		return
 	get_tree().paused = true
-	var s := _new_screen(0.55)
+	var s := _new_screen(0.78)
 	var v := _center_column(s)
 	v.add_child(_label("LEVEL UP!", 64, GOLD, 14))
 	v.add_child(_label("Tap a blessing" if touch_mode else "Choose a blessing  (1 / 2 / 3)", 24))
@@ -1190,9 +1200,19 @@ func _on_level_up(options: Array) -> void:
 	for i in options.size():
 		var o: Dictionary = options[i]
 		var b := Button.new()
-		b.text = "%s\n\n%s" % [o["title"], o["desc"]]
-		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		b.custom_minimum_size = Vector2(290, 190)
+		b.custom_minimum_size = Vector2(290, 210)
+		b.accessibility_name = "%s. %s" % [o["title"], o["desc"]]
+		var accent: Color = [Color("195743"), Color("633b7c"), Color("7c381d")][i]
+		b.add_theme_stylebox_override("normal", _box(accent.lerp(Color.WHITE, 0.9), accent))
+		var stack := VBoxContainer.new()
+		stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		stack.alignment = BoxContainer.ALIGNMENT_CENTER
+		b.add_child(stack)
+		stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 12)
+		for line in [_label("—  %d  —" % (i + 1), 18, accent, 0),
+				_label(o["title"], 26, accent, 0), _label(o["desc"], 21, INK, 0)]:
+			line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			stack.add_child(line)
 		b.pressed.connect(_click)
 		b.pressed.connect(_choose.bind(String(o["id"])))
 		r.add_child(b)
@@ -1218,6 +1238,27 @@ func _auto_pause() -> void:
 		_toggle_pause()
 
 
+func _apply_touch_settings() -> void:
+	touch.button_scale = clampf(float(touch_settings.get_value("buttons", "size", 85)), 75, 100) / 100.0
+	touch.button_opacity = clampf(float(touch_settings.get_value("buttons", "opacity", 35)), 20, 70) / 100.0
+
+
+func _touch_option(row: Control, key: String, title: String, values: Array) -> void:
+	var button := _button("", Callable())
+	var refresh := func() -> void:
+		var value := touch.button_scale if key == "size" else touch.button_opacity
+		button.text = "%s: %d%%" % [title, roundi(value * 100)]
+	button.pressed.connect(func() -> void:
+		var index := values.find(touch_settings.get_value("buttons", key, values[0]))
+		touch_settings.set_value("buttons", key, values[(index + 1) % values.size()])
+		_apply_touch_settings()
+		refresh.call()
+		if not autotest:
+			touch_settings.save("user://touch.cfg"))
+	refresh.call()
+	row.add_child(button)
+
+
 func _toggle_pause() -> void:
 	if paused_overlay:
 		_label_canvas("Playing")
@@ -1225,12 +1266,13 @@ func _toggle_pause() -> void:
 		get_tree().paused = false
 		return
 	get_tree().paused = true
-	var s := _new_screen(0.5)
+	var s := _new_screen(0.74)
 	paused_overlay = true
 	var v := _center_column(s)
 	v.add_child(_label("PAUSED", 56 if compact else 72, GOLD, 14))
 	var grid := GridContainer.new()
 	grid.columns = 2 if compact else 1
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	grid.add_theme_constant_override("h_separation", 14)
 	grid.add_theme_constant_override("v_separation", 14)
 	v.add_child(grid)
@@ -1248,6 +1290,10 @@ func _toggle_pause() -> void:
 	var full := _fullscreen_button()
 	if full:
 		grid.add_child(full)
+	if touch_mode:
+		var controls := _row(v, 14)
+		_touch_option(controls, "size", "BUTTON SIZE", [85, 100, 75])
+		_touch_option(controls, "opacity", "OPACITY", [35, 50, 70, 20])
 	resume.grab_focus()
 	_label_canvas("Paused")
 
@@ -1627,6 +1673,12 @@ func _touch_test(delta: float) -> void:
 				and touch.fingers.is_empty() and not Input.is_action_pressed("jump"))
 			for i: int in [0, 7, 9]:
 				_finger(i, left, false)],
+		[4.8, func() -> void:
+			var buttons := screen.find_children("*", "Button", true, false)
+			buttons[-2].pressed.emit()
+			buttons[-1].pressed.emit()
+			_check("pause changes touch size and opacity", is_equal_approx(touch.button_scale, 1.0)
+				and is_equal_approx(touch.button_opacity, 0.5))],
 		[4.9, func() -> void: _tap_button(0, true)],
 		[4.95, func() -> void: _tap_button(0, false)],
 		[5.1, func() -> void:
@@ -1664,6 +1716,9 @@ func _touch_test(delta: float) -> void:
 	if touch_step < steps.size() and touch_t >= float(steps[touch_step][0]):
 		touch_step += 1
 		(steps[touch_step - 1][1] as Callable).call()
+		# Deliver synthetic gestures before the next physics tick, even when
+		# movie capture combines several physics ticks in one rendered frame.
+		Input.flush_buffered_events()
 
 
 ## Drags the guardian strip sideways: it should scroll without picking the card under the finger.

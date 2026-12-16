@@ -83,10 +83,15 @@ jobs:
       !cancelled() && needs.version.result == 'success' &&
       (needs.release.result == 'success' || inputs.retry_itch == true)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/upload_itch.py
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         if: inputs.retry_itch != true
         with:
@@ -122,6 +127,4 @@ jobs:
         run: |
           test -n "$VERSION" || { echo "Missing release version"; exit 1; }
           test -n "$BUTLER_API_KEY" || { echo "Missing BUTLER_API_KEY"; exit 1; }
-          for platform in windows linux web; do
-            tools/linux-amd64/butler push "GardenGuard-$platform.zip" "chemsoyi/garden-guard:$platform" --userversion "$VERSION"
-          done
+          python3 tools/upload_itch.py
