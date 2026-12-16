@@ -1,6 +1,6 @@
 # Garden Guard — Gemini review and optimization
 
-**Status: Proposed for review.** This document describes a future local workflow. It does not enable automation, call Gemini, or change the release pipeline.
+**Current implementation** — The [local command](../tools/ai_optimize.py) loads configuration, submits prepared evidence to Gemini and tracks review steps. The diagrams describe the broader design. Automatic game capture, Codex editing, test execution and rollback remain separate from this command. CI and releases are unchanged.
 
 The goal is a game that scores **at least 4.5 out of 5 in every category** on two consecutive evaluations of the same build. Every Gemini response gets its own report. The default limit is **10 cycles** per run, and a run can finish below target.
 
@@ -69,19 +69,37 @@ The diagram shows the normal decisions. At every stage, cancellation, a deadline
 
 ## Limits and configuration
 
-Proposed local file: `config/ai_review.toml`. Only the 10-cycle default is fixed by this request. The remaining values are suggested starting points.
+Edit [config/ai_review.toml](../config/ai_review.toml) before a new run. Keep the API key in the local environment. Python 3.11 or later is required.
 
 ```toml
 [review]
+model = "gemini-3.5-flash"
 max_cycles = 10
 target_score = 4.5
 max_stalled_cycles = 3
 max_run_minutes = 120
 max_edit_minutes = 10
 max_gemini_cost_usd = 10.00
+estimated_call_usd = 0.49
 ```
 
-The proposed command is `python tools/ai_optimize.py`. Use `python tools/ai_optimize.py --max-cycles 3` for a shorter run, or edit the TOML to change the default for future runs. Command-line values take precedence. Reject negative, fractional or missing-value overrides. Zero means a single baseline report, with no edits or confirmation.
+Run `python tools/ai_optimize.py --show-config` to inspect effective settings offline. New runs accept `--max-cycles 3` and `--model gemini-3.5-flash` overrides. Zero cycles means baseline only. The model must support video and JSON output. Adjust the per-call estimate when switching models. The command budgets requests using that estimate. Actual charges can differ.
+
+### Local review steps
+
+Start from the commit used to record the evidence. Each submission sends six clips named `garden-review.mp4`, `phone-review.mp4`, and `map2-review.mp4` through `map5-review.mp4`, plus any matching screenshots listed in `SHOTS`. Use only the intended game captures. The command records the current Git HEAD and cannot verify the origin of the clips.
+
+```powershell
+python tools/ai_optimize.py --evidence .\baseline\evidence
+# Set $run to the run directory printed above.
+python tools/ai_optimize.py --resume $run --begin-edit
+# Apply changes, run tests, commit and capture the new build.
+python tools/ai_optimize.py --resume $run --evidence .\candidate\evidence
+```
+
+Use `--begin-edit` only when the command prints `edit`. The edit window includes validation and recording. When it prints `confirm`, submit fresh evidence from the same commit without starting another edit. Stop on a terminal status. Each run keeps its own settings snapshot. Resuming uses that snapshot and rejects overrides. A failed or pending request cannot be replayed automatically.
+
+### Design targets for unattended operation
 
 | Control | Enforcement |
 | --- | --- |
