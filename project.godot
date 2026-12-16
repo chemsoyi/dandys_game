@@ -26,3 +26,5 @@ window/stretch/aspect="expand"
 [rendering]
 
 anti_aliasing/quality/msaa_3d=2
+anti_aliasing/quality/msaa_3d.web=0
+renderer/rendering_method.web="gl_compatibility"

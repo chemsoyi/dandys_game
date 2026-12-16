@@ -15,8 +15,9 @@ In GitHub **Actions**, choose a workflow and click **Run workflow**.
 [CI](https://github.com/chemsoyi/dandys_game/actions/workflows/ci.yml) runs on pull requests
 to `main`. It lints GDScript, checks each script with Godot, tests version selection and
 saved progress, runs the unlock suite and simulates 15 seconds of gameplay. It then
-exports Windows and Linux x86_64 ZIPs as a downloadable artifact.
-Extract the whole platform ZIP and keep the executable beside its PCK file.
+exports Windows, Linux and Web ZIPs. CI extracts the web ZIP and uses Chromium
+to choose a guardian and map, start a run, pause and resume before uploading artifacts.
+For desktop, extract the whole platform ZIP and keep the executable beside its PCK file.
 
 [CD](https://github.com/chemsoyi/dandys_game/actions/workflows/cd.yml) runs after every
 push to `main`, including merges. It repeats CI on the actual commit before publishing.
@@ -31,11 +32,29 @@ The largest change since the highest reachable stable `vX.Y.Z` tag wins, startin
 Run `python tools/next_version.py` to preview the version. Empty output skips publishing.
 GitHub creates the tag automatically when the release is published.
 
-The workflow displays the version on the title screen, attaches both ZIPs to a
+The workflow displays the version on the title screen, attaches all three ZIPs to a
 GitHub Release, then uses the Actions secret `BUTLER_API_KEY` to update the
-`windows` and `linux` channels on [itch.io](https://chemsoyi.itch.io/garden-guard).
+`windows`, `linux` and `web` channels on [itch.io](https://chemsoyi.itch.io/garden-guard).
 Set the page visibility on itch.io when ready for players. If only the itch.io upload
 fails, fix the issue and rerun failed jobs so the release is reused.
+
+## Play in a browser
+
+After the first Web upload, open **Edit game** on itch.io. Set **Kind of project**
+to **HTML**, mark the `web` upload as **This file will be played in the browser**,
+and leave Windows and Linux as downloads. Use a 1280 × 720 embed with fullscreen
+enabled. Save and try **Run game** on the project page. Later releases update the
+same channel. See [Butler's HTML instructions](https://itch.io/docs/butler/pushing.html).
+
+The single-threaded build needs WebGL 2 and a keyboard or gamepad. It uses the
+Compatibility renderer with shadows, glow, SSAO and MSAA disabled. For a local
+preview, install Godot 4.8 export templates, create `build/web` and an empty
+`build/.gdignore`, then run these commands and visit <http://127.0.0.1:8000/>.
+
+```sh
+godot --headless --export-release Web build/web/index.html
+python -m http.server 8000 --bind 127.0.0.1 --directory build/web
+```
 
 ## Run
 

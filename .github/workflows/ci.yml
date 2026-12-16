@@ -68,12 +68,13 @@ jobs:
           }
           test_game --unlocktest
           test_game --autotest=0 --seconds=15 --boss
-      - name: Export desktop builds
+      - name: Export Windows, Linux and Web
         run: |
           dest="$HOME/.local/share/godot/export_templates/4.8.stable"
-          mkdir -p "$dest" build/{windows,linux}
+          mkdir -p "$dest" build/{windows,linux,web}
+          touch build/.gdignore
           curl -fsSL --retry 3 "${GODOT_URL}_export_templates.tpz" -o "$RUNNER_TEMP/templates.zip"
-          unzip -j "$RUNNER_TEMP/templates.zip" templates/{linux_release.x86_64,windows_release_x86_64.exe,version.txt} -d "$dest"
+          unzip -j "$RUNNER_TEMP/templates.zip" templates/{linux_release.x86_64,windows_release_x86_64.exe,web_nothreads_release.zip,version.txt} -d "$dest"
           godot --headless --export-release "Windows Desktop" build/windows/GardenGuard.exe
           godot --headless --export-release Linux build/linux/GardenGuard.x86_64
           chmod +x build/linux/GardenGuard.x86_64
@@ -81,6 +82,16 @@ jobs:
             test -s "build/$platform/GardenGuard.pck"
             (cd "build/$platform" && zip -r "../GardenGuard-$platform.zip" .)
           done
+          godot --headless --export-release Web build/web/index.html
+          (cd build/web && zip -r ../GardenGuard-web.zip .)
+      - name: Play the packaged Web build in Chromium
+        timeout-minutes: 6
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund playwright@1.56.1
+          export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
+          "$NODE_PATH/.bin/playwright" install --with-deps --only-shell chromium
+          unzip -q build/GardenGuard-web.zip -d "$RUNNER_TEMP/site"
+          node tools/test_web.cjs "$RUNNER_TEMP/site"
       - uses: actions/upload-artifact@v4
         with:
           name: GardenGuard
