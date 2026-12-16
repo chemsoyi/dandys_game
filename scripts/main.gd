@@ -61,6 +61,13 @@ var menu_cam: Camera3D
 ## True while the player is using a touch screen; a key, gamepad or real mouse turns it off.
 var touch_mode := false
 var touch: TouchControls
+## True when the screen is too small for the full-size menus (phones, small embeds).
+var compact := false
+## "Turn your device" cover, shown while a touch screen is held upright.
+var rotate_cover: CanvasLayer
+var canvas_name := ""
+var hint_labels: Array[Label] = []
+var auto_phone := false
 
 var autotest := false
 var auto_touch := false
@@ -111,6 +118,8 @@ func _ready() -> void:
 	add_child(ui)
 	_parse_args()
 	touch_mode = auto_touch or _is_handheld()
+	_fit_screen()
+	get_window().size_changed.connect(_fit_screen)
 	if auto_unlocktest:
 		_unlock_test()
 		get_tree().quit()
@@ -227,6 +236,8 @@ func _parse_args() -> void:
 		elif a == "--flyhold":
 			auto_flyhold = true
 			auto_keys = true
+		elif a == "--phone":
+			auto_phone = true
 		elif a == "--touch":
 			auto_touch = true
 			auto_keys = true
@@ -277,6 +288,101 @@ func _set_touch_mode(on: bool) -> void:
 		return
 	touch_mode = on
 	_layout_hud()
+	_set_hints()
+	_fit_screen()
+
+
+## Enlarges text and buttons on small browser screens and picks the compact menus when needed.
+## At the design size (1280x720) one unit is one CSS pixel; on a phone it would shrink to about
+## half, so it is kept at 0.73 or more, which makes a 64-unit button 47 CSS pixels tall.
+func _fit_screen() -> void:
+	var win := get_window()
+	var pixels := Vector2(win.size)
+	var factor := 1.0
+	var upright := false
+	if OS.has_feature("web") or auto_phone:
+		var css := pixels / (maxf(DisplayServer.screen_get_scale(), 1.0) if OS.has_feature("web") else 1.0)
+		factor = clampf(0.73 / minf(css.x / 1280.0, css.y / 720.0), 1.0, 1.5)
+		upright = touch_mode and css.y > css.x
+	if not is_equal_approx(win.content_scale_factor, factor):
+		win.content_scale_factor = factor
+	_show_rotate_cover(upright)
+	if upright:
+		return
+	var view := get_viewport().get_visible_rect().size
+	var small := view.x < 1240.0 or view.y < 640.0
+	if small == compact:
+		return
+	compact = small
+	match menu_mode:
+		"title":
+			_show_title()
+		"select":
+			_show_select()
+		"maps":
+			_show_level_select()
+
+
+func _show_rotate_cover(on: bool) -> void:
+	if on == (rotate_cover != null):
+		return
+	if not on:
+		rotate_cover.queue_free()
+		rotate_cover = null
+		_label_canvas(canvas_name)
+		return
+	_auto_pause()
+	rotate_cover = CanvasLayer.new()
+	rotate_cover.layer = 20
+	add_child(rotate_cover)
+	var bg := ColorRect.new()
+	bg.theme = theme_res
+	bg.color = Color(0.1, 0.07, 0.16)
+	rotate_cover.add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var l := _label("Turn your device sideways to play", 56, GOLD, 12)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	bg.add_child(l)
+	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 40)
+	var shown := canvas_name
+	_label_canvas("Rotate device")
+	canvas_name = shown
+
+
+func _set_hints() -> void:
+	if hint_labels.is_empty() or not is_instance_valid(hint_labels[0]):
+		return
+	if touch_mode:
+		hint_labels[0].text = "Left thumb: move     JUMP: land on enemies to stomp, tap again in mid-air to ground-pound     DASH: dodge"
+		hint_labels[1].text = "Glim, Buzzby & Plume: hold JUMP in mid-air to fly     Swipe the right side: turn the camera"
+	else:
+		hint_labels[0].text = "Move: WASD     Jump: Space / Enter (land on enemies to stomp!)     Ground pound: tap Jump in mid-air     Dash: Shift"
+		hint_labels[1].text = "Glim, Buzzby & Plume: hold Jump in mid-air to fly     Rotate camera: Q / E     Pause: Esc     Music: M"
+
+
+## A strip of cards that scrolls sideways by dragging, for the compact menus.
+func _card_strip(parent: Control) -> HBoxContainer:
+	var sc := ScrollContainer.new()
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.follow_focus = true
+	sc.scroll_deadzone = 12
+	parent.add_child(sc)
+	var strip := _row(sc, 10)
+	strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return strip
+
+
+## Compact menus put BACK and the main button on either side of the heading.
+func _compact_header(parent: Control, text: String, back: Button, next: Button) -> void:
+	var r := HBoxContainer.new()
+	parent.add_child(r)
+	r.add_child(back)
+	var l := _label(text, 32, GOLD, 10)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	r.add_child(l)
+	r.add_child(next)
 
 
 ## Follows whatever the player is using right now.
@@ -373,9 +479,9 @@ func _margin_column(parent: Control) -> VBoxContainer:
 	parent.add_child(m)
 	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
-		m.add_theme_constant_override(side, 36)
+		m.add_theme_constant_override(side, 18 if compact else 36)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 14)
+	v.add_theme_constant_override("separation", 8 if compact else 14)
 	m.add_child(v)
 	return v
 
@@ -385,7 +491,7 @@ func _center_column(parent: Control) -> VBoxContainer:
 	parent.add_child(c)
 	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 18)
+	v.add_theme_constant_override("separation", 10 if compact else 18)
 	c.add_child(v)
 	return v
 
@@ -498,6 +604,7 @@ func _animate_menu(delta: float) -> void:
 # ---------------------------------------------------------------- screens
 
 func _label_canvas(screen: String) -> void:
+	canvas_name = screen
 	if OS.has_feature("web"):
 		var document = JavaScriptBridge.get_interface("document")
 		document.querySelector("canvas").setAttribute("aria-label", "Garden Guard - " + screen)
@@ -512,7 +619,7 @@ func _show_title() -> void:
 	Sfx.music("menu")
 	var s := _new_screen()
 	var v := _margin_column(s)
-	v.add_child(_label(GameData.GAME_TITLE, 96, GOLD, 18))
+	v.add_child(_label(GameData.GAME_TITLE, 72 if compact else 96, GOLD, 18))
 	v.add_child(_label("Defend the garden from the Blight!", 30))
 	var version := str(ProjectSettings.get_setting("application/config/version", ""))
 	if not version.is_empty():
@@ -523,8 +630,11 @@ func _show_title() -> void:
 	r.add_child(play)
 	if not OS.has_feature("web"):
 		r.add_child(_button("QUIT", func() -> void: get_tree().quit()))
-	v.add_child(_label("Move: WASD     Jump: Space / Enter (land on enemies to stomp!)     Ground pound: tap Jump in mid-air     Dash: Shift", 20))
-	v.add_child(_label("Glim, Buzzby & Plume: hold Jump in mid-air to fly     Rotate camera: Q / E     Pause: Esc     Music: M", 20))
+	hint_labels = [_label("", 17 if compact else 20), _label("", 17 if compact else 20)]
+	for l in hint_labels:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(l)
+	_set_hints()
 	play.grab_focus()
 	_label_canvas("Play")
 
@@ -543,28 +653,36 @@ func _show_select() -> void:
 				break
 	var s := _new_screen()
 	var v := _margin_column(s)
-	v.add_child(_label("CHOOSE YOUR FIRST GUARDIAN" if starter_mode else "CHOOSE YOUR GUARDIAN", 56, GOLD, 14))
-	if starter_mode:
-		v.add_child(_label("Pick Wriggle or Munch to start. The other one joins you after clearing Sunny Garden on Easy 5 times.", 22))
+	var heading := "CHOOSE YOUR FIRST GUARDIAN" if starter_mode else "CHOOSE YOUR GUARDIAN"
+	var back := _button("BACK", _show_title, Vector2(160 if compact else 200, 60))
+	next_button = _button("NEXT", _confirm_guardian, Vector2(160 if compact else 260, 60))
+	if compact:
+		_compact_header(v, heading, back, next_button)
 	else:
-		v.add_child(_label("Guardians unlocked: %d / %d" % [Progress.unlocked_count(), GameData.CHARACTERS.size()], 22))
+		v.add_child(_label(heading, 56, GOLD, 14))
+	var sub := "Guardians unlocked: %d / %d" % [Progress.unlocked_count(), GameData.CHARACTERS.size()]
+	if starter_mode:
+		sub = "Pick Wriggle or Munch to start. The other one joins you after clearing Sunny Garden on Easy 5 times."
+	v.add_child(_label(sub, 17 if compact else 22))
 	_spacer(v)
-	desc_label = _label("", 22)
+	var strip := _card_strip(v) if compact else null
+	desc_label = _label("", 17 if compact else 22)
 	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc_label.custom_minimum_size = Vector2(900, 0)
+	desc_label.custom_minimum_size = Vector2(0 if compact else 900, 0)
 	v.add_child(desc_label)
 	card_buttons.clear()
 	var group := ButtonGroup.new()
 	var per_row := ceili(GameData.CHARACTERS.size() / 2.0)
-	var cards: HBoxContainer
+	var cards := strip
 	for i in GameData.CHARACTERS.size():
-		if i % per_row == 0:
+		if not compact and i % per_row == 0:
 			cards = _row(v, 10)
 		var c: Dictionary = GameData.CHARACTERS[i]
 		var b := Button.new()
 		var open := _can_pick(i)
 		b.text = "%s\n%s" % [c["name"], c["role"] if open else "Locked"]
 		b.custom_minimum_size = Vector2(160, 64)
+		b.mouse_filter = Control.MOUSE_FILTER_PASS  # lets a drag that starts on a card scroll the strip
 		if not open:
 			b.modulate = Color(0.7, 0.7, 0.75)
 		b.add_theme_font_size_override("font_size", 19)
@@ -578,10 +696,10 @@ func _show_select() -> void:
 		b.focus_entered.connect(_select_char.bind(i))
 		cards.add_child(b)
 		card_buttons.append(b)
-	var r := _row(v)
-	r.add_child(_button("BACK", _show_title, Vector2(200, 60)))
-	next_button = _button("NEXT", _confirm_guardian, Vector2(260, 60))
-	r.add_child(next_button)
+	if not compact:
+		var r := _row(v)
+		r.add_child(back)
+		r.add_child(next_button)
 	_select_char(selected)
 	card_buttons[selected].grab_focus()
 	_label_canvas("Choose guardian")
@@ -643,7 +761,12 @@ func _show_level_select() -> void:
 	s.add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var v := _margin_column(s)
-	v.add_child(_label("CHOOSE A MAP", 52, GOLD, 14))
+	var back := _button("BACK", _show_select, Vector2(160 if compact else 200, 60))
+	var go := _button("START!", func() -> void: _start_game(selected), Vector2(160 if compact else 260, 60))
+	if compact:
+		_compact_header(v, "CHOOSE A MAP", back, go)
+	else:
+		v.add_child(_label("CHOOSE A MAP", 52, GOLD, 14))
 	var diff_row := _row(v, 14)
 	diff_row.add_child(_label("Difficulty:", 24))
 	var dgroup := ButtonGroup.new()
@@ -663,18 +786,23 @@ func _show_level_select() -> void:
 			selected_difficulty = d
 			_refresh_level_buttons())
 		diff_row.add_child(b)
-	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 14)
-	grid.add_theme_constant_override("v_separation", 12)
-	var center := CenterContainer.new()
-	center.add_child(grid)
-	v.add_child(center)
+	var grid: Container
+	if compact:
+		grid = _card_strip(v)
+	else:
+		grid = GridContainer.new()
+		grid.columns = 3
+		grid.add_theme_constant_override("h_separation", 14)
+		grid.add_theme_constant_override("v_separation", 12)
+		var center := CenterContainer.new()
+		center.add_child(grid)
+		v.add_child(center)
 	level_buttons.clear()
 	var lgroup := ButtonGroup.new()
 	for i in GameData.LEVELS.size():
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(370, 112)
+		b.custom_minimum_size = Vector2(320 if compact else 370, 112)
+		b.mouse_filter = Control.MOUSE_FILTER_PASS
 		b.toggle_mode = true
 		b.button_group = lgroup
 		var th := Scenery.theme(String(GameData.LEVELS[i]["theme"]))
@@ -688,14 +816,15 @@ func _show_level_select() -> void:
 		b.focus_entered.connect(_select_level.bind(i))
 		grid.add_child(b)
 		level_buttons.append(b)
-	map_desc_label = _label("", 21)
+	map_desc_label = _label("", 17 if compact else 21)
 	map_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	map_desc_label.custom_minimum_size = Vector2(1000, 0)
+	map_desc_label.custom_minimum_size = Vector2(0 if compact else 1000, 0)
 	v.add_child(map_desc_label)
 	_spacer(v)
-	var r := _row(v)
-	r.add_child(_button("BACK", _show_select, Vector2(200, 60)))
-	r.add_child(_button("START!", func() -> void: _start_game(selected), Vector2(260, 60)))
+	if not compact:
+		var r := _row(v)
+		r.add_child(back)
+		r.add_child(go)
 	_refresh_level_buttons()
 	_select_level(selected_level)
 	level_buttons[selected_level].grab_focus()
@@ -854,7 +983,7 @@ func _build_hud() -> void:
 	combo_label.pivot_offset = Vector2(300, 37)
 	combo_label.modulate.a = 0.0
 
-	time_label = _label("", 32)
+	time_label = _label("", 26 if compact else 32)
 	hud.add_child(time_label)
 	time_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	time_label.offset_top = 22
@@ -885,7 +1014,8 @@ func _build_hud() -> void:
 	msg_label = _label("", 40, GOLD, 12)
 	hud.add_child(msg_label)
 	msg_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	msg_label.offset_bottom = -260
+	msg_label.offset_bottom = -140 if compact else -260
+	msg_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	msg_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	msg_label.modulate.a = 0.0
 
@@ -927,8 +1057,9 @@ func _update_hud() -> void:
 		var left := maxf(float(nb["time"]) - t, 0.0)
 		line += "\n%s in %02d:%02d" % [String(nb["name"]).capitalize(), int(left) / 60, int(left) % 60]
 	time_label.text = line
-	info_label.text = "Level %d\nBlight cleared: %d\n%s (%s)" % [world.level, world.kills, world.map_data["name"],
-		GameData.DIFFICULTIES[world.difficulty_id]["name"]]
+	info_label.text = "Level %d\nBlight cleared: %d" % [world.level, world.kills]
+	if not compact:  # no room beside the timer on a phone
+		info_label.text += "\n%s (%s)" % [world.map_data["name"], GameData.DIFFICULTIES[world.difficulty_id]["name"]]
 	fly_row.visible = p.can_fly
 	fly_bar.value = p.fly_meter / p.fly_max
 	special_row.visible = p.special != ""
@@ -1026,18 +1157,23 @@ func _toggle_pause() -> void:
 	var s := _new_screen(0.5)
 	paused_overlay = true
 	var v := _center_column(s)
-	v.add_child(_label("PAUSED", 72, GOLD, 14))
+	v.add_child(_label("PAUSED", 56 if compact else 72, GOLD, 14))
+	var grid := GridContainer.new()
+	grid.columns = 2 if compact else 1
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 14)
+	v.add_child(grid)
 	var resume := _button("RESUME", _toggle_pause)
-	v.add_child(resume)
-	v.add_child(_button("RESTART", func() -> void: _start_game(selected)))
+	grid.add_child(resume)
+	grid.add_child(_button("RESTART", func() -> void: _start_game(selected)))
 	var music := _button("", Callable())
 	var name_music := func() -> void: music.text = "MUSIC: ON" if Sfx.inst.music_enabled else "MUSIC: OFF"
 	music.pressed.connect(func() -> void:
 		Sfx.toggle_music()
 		name_music.call())
 	name_music.call()
-	v.add_child(music)
-	v.add_child(_button("MAIN MENU", _show_title))
+	grid.add_child(music)
+	grid.add_child(_button("MAIN MENU", _show_title))
 	resume.grab_focus()
 	_label_canvas("Paused")
 
@@ -1059,12 +1195,12 @@ func _on_game_over(victory: bool) -> void:
 	var diff_name: String = GameData.DIFFICULTIES[world.difficulty_id]["name"]
 	if victory:
 		var fresh := _mark_cleared(selected_level, selected_difficulty)
-		v.add_child(_label("VICTORY!", 84, GOLD, 16))
+		v.add_child(_label("VICTORY!", 64 if compact else 84, GOLD, 16))
 		v.add_child(_label("%s cleared on %s!" % [map_name, diff_name], 28))
 		for n in fresh:
 			v.add_child(_label("NEW GUARDIAN UNLOCKED: %s!" % n.to_upper(), 34, Color(0.6, 1.0, 0.6), 12))
 	else:
-		v.add_child(_label("THE GARDEN HAS FALLEN", 64, Color(1.0, 0.45, 0.45), 14))
+		v.add_child(_label("THE GARDEN HAS FALLEN", 52 if compact else 64, Color(1.0, 0.45, 0.45), 14))
 		v.add_child(_label("%s - %s" % [map_name, diff_name], 24))
 	var t: float = world.time_alive
 	v.add_child(_label("Survived %02d:%02d     Level %d     Blight cleared: %d" % [int(t) / 60, int(t) % 60, world.level, world.kills], 26))
@@ -1073,12 +1209,12 @@ func _on_game_over(victory: bool) -> void:
 	if victory and selected_level < GameData.LEVELS.size() - 1:
 		first = _button("NEXT MAP", func() -> void:
 			selected_level += 1
-			_start_game(selected), Vector2(220, 64))
+			_start_game(selected), Vector2(200 if compact else 220, 64))
 		r.add_child(first)
-	var again := _button("PLAY AGAIN", func() -> void: _start_game(selected), Vector2(220, 64))
+	var again := _button("PLAY AGAIN", func() -> void: _start_game(selected), Vector2(200 if compact else 220, 64))
 	r.add_child(again)
-	r.add_child(_button("CHANGE MAP", _show_level_select, Vector2(220, 64)))
-	r.add_child(_button("MAIN MENU", _show_title, Vector2(220, 64)))
+	r.add_child(_button("CHANGE MAP", _show_level_select, Vector2(200 if compact else 220, 64)))
+	r.add_child(_button("MAIN MENU", _show_title, Vector2(200 if compact else 220, 64)))
 	(first if first else again).grab_focus()
 	_guard_taps(s)
 	if autotest:
