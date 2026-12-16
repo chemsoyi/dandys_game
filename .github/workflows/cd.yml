@@ -81,12 +81,12 @@ jobs:
           unzip -q butler.zip -d tools
           chmod +x tools/butler
           tools/butler -V
-      - name: Upload both platforms to itch.io
+      - name: Upload Windows, Linux and Web to itch.io
         env:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           test -n "$BUTLER_API_KEY" || { echo "Missing BUTLER_API_KEY"; exit 1; }
-          for platform in windows linux; do
+          for platform in windows linux web; do
             tools/butler push "GardenGuard-$platform.zip" "chemsoyi/garden-guard:$platform" --userversion "$VERSION"
           done

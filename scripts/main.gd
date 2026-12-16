@@ -445,6 +445,12 @@ func _animate_menu(delta: float) -> void:
 
 # ---------------------------------------------------------------- screens
 
+func _label_canvas(screen: String) -> void:
+	if OS.has_feature("web"):
+		var document = JavaScriptBridge.get_interface("document")
+		document.querySelector("canvas").setAttribute("aria-label", "Garden Guard - " + screen)
+
+
 func _show_title() -> void:
 	get_tree().paused = false
 	Engine.time_scale = 1.0
@@ -463,10 +469,12 @@ func _show_title() -> void:
 	var r := _row(v)
 	var play := _button("PLAY", _show_select)
 	r.add_child(play)
-	r.add_child(_button("QUIT", func() -> void: get_tree().quit()))
+	if not OS.has_feature("web"):
+		r.add_child(_button("QUIT", func() -> void: get_tree().quit()))
 	v.add_child(_label("Move: WASD     Jump: Space / Enter (land on enemies to stomp!)     Ground pound: tap Jump in mid-air     Dash: Shift", 20))
 	v.add_child(_label("Glim, Buzzby & Plume: hold Jump in mid-air to fly     Rotate camera: Q / E     Pause: Esc     Music: M", 20))
 	play.grab_focus()
+	_label_canvas("Play")
 
 
 func _show_select() -> void:
@@ -524,6 +532,7 @@ func _show_select() -> void:
 	r.add_child(next_button)
 	_select_char(selected)
 	card_buttons[selected].grab_focus()
+	_label_canvas("Choose guardian")
 
 
 func _select_char(i: int) -> void:
@@ -638,6 +647,7 @@ func _show_level_select() -> void:
 	_refresh_level_buttons()
 	_select_level(selected_level)
 	level_buttons[selected_level].grab_focus()
+	_label_canvas("Choose map")
 
 
 func _refresh_level_buttons() -> void:
@@ -686,6 +696,7 @@ func _start_game(idx: int) -> void:
 	world.combo.connect(_show_combo)
 	_build_hud()
 	world.start(GameData.CHARACTERS[idx], selected_level, selected_difficulty)
+	_label_canvas("Playing")
 	if autotest and auto_boss:
 		world.compress_bosses(20.0)
 	if autotest:
@@ -930,6 +941,7 @@ func _choose(id: String) -> void:
 
 func _toggle_pause() -> void:
 	if paused_overlay:
+		_label_canvas("Playing")
 		_clear_screen()
 		get_tree().paused = false
 		return
@@ -943,6 +955,7 @@ func _toggle_pause() -> void:
 	v.add_child(_button("RESTART", func() -> void: _start_game(selected)))
 	v.add_child(_button("MAIN MENU", _show_title))
 	resume.grab_focus()
+	_label_canvas("Paused")
 
 
 func _on_game_over(victory: bool) -> void:
