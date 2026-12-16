@@ -1,6 +1,6 @@
 # Garden Guard
 
-A 3D survivor-like made in **Godot 4.8** (GDScript). Pick one of ten garden guardians and hold off waves of the Blight until the Rot King appears, then defeat it.
+A 3D survivor-like made in **Godot 4.8** (GDScript). Start with one of two starter guardians, unlock eleven more and hold off waves of the Blight until the Rot King appears, then defeat it.
 
 ## Run
 
@@ -17,7 +17,7 @@ Open `project.godot` in Godot 4.8 and press **F5**, or from a terminal:
 | Move | WASD / Arrow keys | Left stick |
 | Jump (land on enemies to stomp them) | Space / Enter | A |
 | Ground pound (while in the air) | Space / Enter | A |
-| Fly – Glim and Buzzby (hold in the air) | Hold Space / Enter | Hold A |
+| Fly – Glim, Buzzby and Plume (hold in the air) | Hold Space / Enter | Hold A |
 | Dash (brief invulnerability, hits enemies) | Shift / K | B |
 | Rotate camera 45° | Q / E | LB / RB |
 | Pause | Esc / P | Start |
@@ -28,22 +28,46 @@ Open `project.godot` in Godot 4.8 and press **F5**, or from a terminal:
 
 | Guardian | Role | Weapon → evolution | Skill |
 |---|---|---|---|
+| Wriggle (worm) | Digger | Mud Burst → Mudslide (mud erupts under the nearest enemy, one at a time; cracks Barkback armour) | – |
+| Munch (caterpillar) | Spinner | Silk Shot → Cocoon Storm (sticky silk that slows enemies to half speed) | – |
 | Thistle | Bruiser | Thorn Whirl → Bramble Storm (orbiting thorns) | – |
 | Glim | Sharpshooter | Spark Shot → Starfall (homing sparks) | **Flight** – hold Jump in mid-air to fly, up to 10 s (let go to drop; meter recharges on the ground) |
 | Cobble | Tank | Quake Pulse → Earthshaker (area pulses) | – |
-| Lilypip | Jumper | Lily Disc → Lotus Cyclone (piercing discs) | Biggest jumps and stomps. **Gobble** – every 30 s, automatically snaps up the nearest enemy with its long tongue and heals 10 HP (not bosses) |
+| Lilypip | Jumper | Lily Disc → Lotus Cyclone (piercing discs) | Biggest jumps and stomps. **Gobble** – every 10 s, automatically snaps up the nearest enemy with its long tongue and heals 10 HP (not bosses) |
 | Puffcap | Alchemist | Toxic Cloud → Plague Garden (lingering poison clouds) | **Regrowth** – slowly regenerates HP |
 | Zephyr | Skyrunner | Gust Twister → Hurricane (tornadoes that drag enemies in) | **Updraft** – double jump |
 | Prickle | Defender | Needle Burst → Cactus Bloom (needles in every direction) | **Spiny** – enemies that touch it get pricked; 25% less contact damage |
-| Buzzby | Pollinator | Pollen Zap → Hive Storm (zaps that chain from enemy to enemy) | **Nectar Sense** – 2.5× pickup range and +25% XP. **Flight** like Glim (hold Jump, up to 10 s). **Sting** – when an enemy comes inside the dashed yellow ring (2.5 m) around Buzzby, it is stung and defeated at once; recharges in 20 s (not bosses) |
+| Buzzby | Pollinator | Pollen Zap → Hive Storm (zaps that chain from enemy to enemy) | **Nectar Sense** – 2.5× pickup range and +25% XP. **Flight** like Glim (hold Jump, up to 10 s). **Sting** – when an enemy comes inside the dashed yellow ring (2.5 m) around Buzzby, it is stung and defeated at once; recharges in 15 s (not bosses) |
 | Sprig | Skirmisher | Maple Key → Autumn Gale (spinning seeds that fly out and come back) | **Quickstep** – dash recharges twice as fast and hits a wider path |
 | Gourdon | Bombardier | Seed Bomb → Pumpkin Barrage (lobbed bombs that explode on landing) | **Second Bloom** – once per run, survives a fatal hit with half HP and a blast |
+| Plume (robin) | Sentinel | Feather Fan → Feather Tempest (fans of piercing feathers) | 260 HP, the most of anyone. **Flight** like Glim, but up to 30 s. **Peck** – every 3 s, pecks an enemy inside the small dashed red ring (1.5 m), defeating it at once; bosses can be pecked too but only take 70 damage |
 
-For Glim and Buzzby, a quick tap of Jump in mid-air is the ground pound (holding it flies). For Zephyr, a further Jump press after the double jump is the ground pound.
+### Unlocking guardians
+
+On the first visit you pick a starter: **Wriggle** or **Munch**. Everyone else is locked (their cards say "Locked"; select one to see its requirement and progress). Clears are counted per map and difficulty, and new unlocks are announced on the victory screen.
+
+| Guardian | How to unlock |
+|---|---|
+| Wriggle / Munch | Starter – the one you didn't pick: clear Sunny Garden on Easy 5 times |
+| Thistle | Clear Sunny Garden on Medium 5 times |
+| Glim | Clear Sunny Garden on Hard once |
+| Cobble | Clear Sunny Garden on Medium 3 times |
+| Lilypip | Clear Sunny Garden on Hard once |
+| Sprig | Clear Sunny Garden on Hard once |
+| Puffcap | Clear Moonlit Grove on Easy twice |
+| Zephyr | Clear Frosty Peaks on Easy 5 times |
+| Prickle | Clear Sunset Dunes on Medium twice |
+| Buzzby | Clear Sunny Garden on Medium 5 times playing as Glim |
+| Gourdon | Clear Ember Volcano twice, any difficulty |
+| Plume | Clear every map on Hard, clear Blight Core on Hard 5 times, and unlock every other guardian |
+
+Progress is saved in `user://progress.cfg`; delete it to start over.
+
+For Glim, Buzzby and Plume, a quick tap of Jump in mid-air is the ground pound (holding it flies). For Zephyr, a further Jump press after the double jump is the ground pound.
 
 ## Maps and difficulty
 
-After choosing a guardian you pick a map and a difficulty (**Easy / Medium / Hard** – enemy health, damage, spawn rate and your HP all change). Cleared maps are remembered per difficulty, and winning offers **Next Map**.
+After choosing a guardian you pick a map and a difficulty (**Easy / Medium / Hard** – enemy health, damage, spawn rate and your HP all change). Clears are counted per map and difficulty (they unlock guardians), and winning offers **Next Map**.
 
 | # | Map | Hazard | Boss(es) |
 |---|---|---|---|
@@ -64,7 +88,9 @@ While airborne, a dotted arc shows your jump and a ring marks the landing spot �
 - **Ground pound** – press jump in mid-air to slam down. The higher you fall, the bigger the shockwave.
 - **Bounce mushrooms** – land on the red toadstools to launch high into the air. Ground-pound onto one for a *super bounce*.
 - **Pillars** – climb the grassy stone pillars to get above the crowd (Spore Spitters will still lob bombs at you).
-- **Treasure chests** – dropped by Bramble Ogres (and sometimes Spitters). Each holds a 10-second power-up: **Frenzy** (2.5× attack speed), **Magnet** (all crystals fly to you) or **Giant** (grow and crush everything).
+- **Treasure chests** – dropped by Bramble Ogres (22.5%), Barkbacks (7.5%), Spitters (3.75%), and by each Blight Core boss except the last. Each one is a gamble:
+  - 60%: a 10-second power-up – **Frenzy** (2.5× attack speed), **Magnet** (all crystals fly to you), **Giant** (grow and crush everything), **Swift** (run 60% faster), **Shield** (a bubble blocks all damage) or **Lucky** (crystals give double XP).
+  - 40%: an 8-second curse – **Sluggish** (move at 60% speed), **Jammed** (weapon attacks at half speed), **Fragile** (take 50% more damage), **Tired** (can't dash), **Heavy** (jumps are about half as high) or **Swarmed** (enemies spawn twice as fast).
 
 ### The Blight
 
@@ -99,12 +125,14 @@ python tools/gen_audio.py
 - `scripts/scenery.gd` – sky, lighting, fog, island and decoration
 - `scripts/audio.gd` – sound effects and music (`Sfx.play(...)`, `Sfx.music(...)`)
 - `audio/` – generated music loops and sound effects
-- `scripts/game_data.gd` – title, guardian stats, weapon names
+- `scripts/game_data.gd` – title, guardian stats and unlock rules, weapon names
+- `scripts/progress.gd` – saved clears, starter choice and guardian unlocks
+- `scripts/hero_anim.gd` – per-guardian walk / idle / flight animation
 
 ## Automated test mode
 
 ```
-# Headless simulated run (guardian 0-9), boss forced at 0:20
+# Headless simulated run (guardian 0-12), boss forced at 0:20
 Godot_v4.8-stable_win64_console.exe --headless --path . --fixed-fps 60 -- --autotest=0 --seconds=120 --boss
 
 # Also walk through the menus, and save screenshots (needs a window, so no --headless)
@@ -120,10 +148,13 @@ Extra test flags (after `--`):
 | `--weakboss` | Boss has 150 HP – exercises the victory path |
 | `--hearts` | Drops a heart next to the hurt bot and checks it heals |
 | `--keys` | Drives movement/jump through real input actions; presses Esc to pause/unpause; picks level-ups with the `1` key and a mouse click |
-| `--flyhold` | Holds / taps the real Jump action to check hold-to-fly and tap-to-pound (use with Glim `1` or Buzzby `7`) |
+| `--flyhold` | Holds / taps the real Jump action to check hold-to-fly and tap-to-pound (use with Glim `3`, Buzzby `9` or Plume `12`) |
+| `--chesttest` | Applies every chest buff and curse in turn and checks each one works |
+| `--unlocktest` | Runs the unlock rules on a scratch save and checks each one (no game is played) |
+| `--lockview` | Menus use a blank scratch save, so `--ui` shows the first-visit starter screen and locks |
 | `--crowd` | Starts with ~170 enemies; run without `--headless` and without `--fixed-fps` to measure real FPS |
 | `--stomper` | Bot chases enemies and stomps them, to exercise combos, chests and power-ups |
 | `--level=N` | Map 0–5 (default 0) |
 | `--difficulty=easy\|medium\|hard` | Difficulty (default medium) |
 
-`--autotest=N` picks the guardian (0–9). With `--boss`, a map's bosses arrive at 0:20, 0:40, 1:00.
+`--autotest=N` picks the guardian (0–12, in select-screen order; test runs ignore locks). With `--boss`, a map's bosses arrive at 0:20, 0:40, 1:00.

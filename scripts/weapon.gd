@@ -13,6 +13,8 @@ var orbiters: Array[Node3D] = []
 var built_for := ""
 ## Set by the Frenzy power-up: much faster attacks.
 var frenzy := false
+## Set by the Jammed chest curse: attacks at half speed.
+var jammed := false
 
 
 func setup(k: String, p, w) -> void:
@@ -54,6 +56,12 @@ func next_desc() -> String:
 			return "More maple keys that hit harder."
 		"seedbomb":
 			return "More, bigger and stronger seed bombs."
+		"mud":
+			return "Mud bursts hit harder and come more often."
+		"silk":
+			return "More silk threads that hit harder and slow for longer."
+		"feather":
+			return "Wider fans of sharper feathers, more often."
 		_:
 			return "More discs that hit harder."
 
@@ -66,7 +74,7 @@ func stats() -> Dictionary:
 			return {"count": 8 if ev else 1 + level, "radius": 3.2 if ev else 1.8 + 0.25 * lv,
 				"damage": 40.0 if ev else 10.0 + 5.0 * lv, "spin": 4.5 if ev else 2.6 + 0.2 * lv}
 		"bolt":
-			return {"cooldown": 0.3 if ev else 1.1 - 0.12 * lv, "count": 5 if ev else 1 + floori(lv / 2.0),
+			return {"cooldown": 0.55 if ev else 1.1 - 0.12 * lv, "count": 3 if ev else 1 + floori(lv / 2.0),
 				"damage": 45.0 if ev else 12.0 + 6.0 * lv}
 		"pulse":
 			return {"cooldown": 1.1 if ev else 2.4 - 0.22 * lv, "radius": 7.5 if ev else 3.0 + 0.6 * lv,
@@ -90,6 +98,16 @@ func stats() -> Dictionary:
 		"seedbomb":
 			return {"cooldown": 0.9 if ev else 1.9 - 0.15 * lv, "count": 4 if ev else 1 + floori((lv - 1.0) / 2.0),
 				"radius": 3.3 if ev else 2.0 + 0.22 * lv, "damage": 60.0 if ev else 20.0 + 8.0 * lv}
+		"mud":
+			# One enemy per burst, on a slow-ish timer: strong single hits, not crowd control.
+			return {"cooldown": 1.4 if ev else 2.6 - 0.15 * lv, "radius": 1.2 if ev else 0.9,
+				"damage": 40.0 if ev else 12.0 + 5.0 * lv}
+		"silk":
+			return {"cooldown": 0.5 if ev else 1.0 - 0.09 * lv, "count": 4 if ev else 1 + floori(lv / 2.0),
+				"damage": 42.0 if ev else 12.0 + 6.0 * lv, "pierce": 3 if ev else 1, "slow": 3.0 if ev else 1.5 + 0.2 * lv}
+		"feather":
+			return {"cooldown": 0.7 if ev else 1.3 - 0.12 * lv, "count": 12 if ev else 3 + floori(lv / 2.0),
+				"damage": 45.0 if ev else 14.0 + 6.0 * lv, "pierce": 3 if ev else 2}
 		_:
 			return {"cooldown": 0.45 if ev else 1.2 - 0.12 * lv, "count": 8 if ev else 1 + floori((lv - 1.0) / 2.0),
 				"damage": 50.0 if ev else 15.0 + 7.0 * lv}
@@ -99,6 +117,9 @@ func _physics_process(delta: float) -> void:
 	if player == null or player.is_dead:
 		return
 	var s := stats()
+	# Jammed: every weapon's timers (and the orbit's spin) run at half speed.
+	if jammed:
+		delta *= 0.5
 	match kind:
 		"orbit":
 			_orbit(delta, s)
@@ -118,6 +139,12 @@ func _physics_process(delta: float) -> void:
 			_boomerang(delta, s)
 		"seedbomb":
 			_seedbomb(delta, s)
+		"mud":
+			_mud(delta, s)
+		"silk":
+			_silk(delta, s)
+		"feather":
+			_feather(delta, s)
 		_:
 			_disc(delta, s)
 
@@ -249,6 +276,95 @@ func _lob_bomb(from: Vector3, to: Vector3, radius: float, dmg: float, ev: bool) 
 
 
 const ZoneScript := preload("res://scripts/zone.gd")
+
+
+## Mud burst: the ground erupts under the nearest enemy, hitting only that one enemy.
+## Hits from below, so it cracks Barkback armour.
+func _mud(delta: float, s: Dictionary) -> void:
+	cooldown -= delta
+	if cooldown > 0.0:
+		return
+	var t = world.nearest_enemy(player.global_position, 12.0)
+	if t == null:
+		cooldown = 0.2
+		return
+	cooldown = float(s["cooldown"]) * (0.4 if frenzy else 1.0)
+	var ev := is_evolved()
+	var r: float = s["radius"]
+	var col := Color(0.55, 0.36, 0.2) if ev else Color(0.48, 0.33, 0.2)
+	var tp: Vector3 = t.global_position
+	var at := Vector3(tp.x, maxf(tp.y, 0.0), tp.z)
+	world.ring_effect(at, r, col, 0.3)
+	world.burst(at + Vector3(0, 0.3, 0), col, 8, 6.0)
+	_mud_spikes(at, r, col)
+	t.take_damage(float(s["damage"]), true)
+	Sfx.play("boom", -13.0, 0.15, 0.7)
+
+
+## A ring of earthy spikes that shoot up and sink back down.
+func _mud_spikes(at: Vector3, r: float, col: Color) -> void:
+	var n := Node3D.new()
+	world.add_child(n)
+	n.global_position = at
+	for k in 7:
+		var a := TAU * k / 7.0 + randf() * 0.4
+		var p := Vector3.ZERO if k == 0 else Vector3(cos(a), 0.0, sin(a)) * r * 0.7
+		CharacterModel.cone(n, 0.22, 0.9 if k == 0 else 0.6, col.darkened(0.1 * (k % 2)), p + Vector3(0, 0.3, 0))
+	n.scale = Vector3(1.0, 0.05, 1.0)
+	var tw := n.create_tween()
+	tw.tween_property(n, "scale", Vector3.ONE, 0.1).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.25)
+	tw.tween_property(n, "scale", Vector3(1.0, 0.05, 1.0), 0.2)
+	tw.tween_callback(n.queue_free)
+
+
+## Silk shot: sticky threads at the nearest enemies that slow them down.
+func _silk(delta: float, s: Dictionary) -> void:
+	cooldown -= delta
+	if cooldown > 0.0:
+		return
+	var targets: Array = world.enemies_near(player.global_position, 13.0)
+	if targets.is_empty():
+		cooldown = 0.15
+		return
+	cooldown = float(s["cooldown"]) * (0.4 if frenzy else 1.0)
+	var ev := is_evolved()
+	var from: Vector3 = player.global_position + Vector3(0.0, 0.7, 0.0)
+	var n: int = s["count"]
+	for i in n:
+		var t = targets[i % targets.size()]
+		var dir: Vector3 = (t.center() - from).normalized().rotated(Vector3.UP, (float(i) - (n - 1) * 0.5) * 0.15)
+		var p := ProjectileScript.new()
+		world.add_child(p)
+		p.launch(world, from, dir, 15.0, float(s["damage"]), 1.2, int(s["pierce"]), false, null,
+			Color(1.0, 1.0, 0.95) if ev else Color(0.95, 0.95, 0.88), 0.2 if ev else 0.16, "silk")
+		p.slow = float(s["slow"])
+	Sfx.play("whoosh", -14.0, 0.1, 1.5)
+
+
+## Feather fan: a spread of sharp feathers towards the nearest enemy (all round once evolved).
+func _feather(delta: float, s: Dictionary) -> void:
+	cooldown -= delta
+	if cooldown > 0.0:
+		return
+	var t = world.nearest_enemy(player.global_position, 13.0)
+	if t == null:
+		cooldown = 0.15
+		return
+	cooldown = float(s["cooldown"]) * (0.4 if frenzy else 1.0)
+	var ev := is_evolved()
+	var base: Vector3 = t.global_position - player.global_position
+	base.y = 0.0
+	base = base.normalized() if base.length() > 0.1 else player.facing
+	var n: int = s["count"]
+	for i in n:
+		var dir := base.rotated(Vector3.UP, TAU * float(i) / float(n)) if ev 			else base.rotated(Vector3.UP, (float(i) - (n - 1) * 0.5) * 0.22)
+		var p := ProjectileScript.new()
+		world.add_child(p)
+		p.launch(world, player.global_position + Vector3(0.0, 0.9, 0.0), dir, 16.0, float(s["damage"]),
+			0.9, int(s["pierce"]), false, null, Color(0.95, 0.45, 0.25) if ev else Color(0.6, 0.42, 0.3),
+			0.22 if ev else 0.18, "feather")
+	Sfx.play("whoosh", -12.0, 0.1, 1.6)
 
 
 func _ready_to_fire(delta: float, s: Dictionary) -> bool:

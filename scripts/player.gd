@@ -1,4 +1,6 @@
 extends CharacterBody3D
+
+const HeroAnim := preload("res://scripts/hero_anim.gd")
 ## The guardian: camera-relative movement, jump, stomp combos, ground pound and dash.
 
 signal died
@@ -18,6 +20,15 @@ var world
 var max_hp := 100.0
 var hp := 100.0
 var speed := 7.0
+## Chest curses: "sluggish" slows movement, "fragile" makes hits hurt 50% more.
+var speed_mult := 1.0
+var fragile := false
+## More chest effects: "shield" blocks all damage, "tired" stops dashing,
+## "heavy" makes every jump lower.
+var shielded := false
+var tired := false
+var jump_mult := 1.0
+var shield_bubble: Node3D
 var jump_velocity := 10.5
 var stomp_damage := 25.0
 var magnet_range := 3.0
@@ -31,6 +42,8 @@ var model: Node3D
 var body: Node3D
 var hover := false
 var anim_t := 0.0
+var gait_t := 0.0
+var walk_blend := 0.0
 
 var air_time := 0.0
 var coyote := 0.0
@@ -47,7 +60,8 @@ var squash := 0.0
 var giant := false
 
 # Guardian skills.
-const FLY_MAX := 10.0
+## Seconds of flight on a full meter (set per guardian by "fly_time", default 10).
+var FLY_MAX := 10.0
 var skill := ""
 var flying := false
 var fly_meter := FLY_MAX
@@ -68,9 +82,19 @@ var special := ""
 var special_cd := 0.0
 var special_cd_max := 20.0
 var specials_used := 0
+## Sting animation: hold Buzzby facing its target, and lift it during the strike.
+var sting_lock := 0.0
+var sting_lift := 0.0
+## Extra forward tilt of the body during Plume's peck (added on top of the running lean).
+var peck_tilt := 0.0
+var lean_x := 0.0
 var sting_ring: Node3D
 ## Enemies must come this close (in metres) before Buzzby can sting them.
 const STING_RANGE := 2.5
+## Plume's peck: a short reach and a quick recharge. Regular enemies are defeated outright;
+## bosses can be pecked too, but only take PECK_BOSS_DAMAGE.
+const PECK_RANGE := 1.5
+const PECK_BOSS_DAMAGE := 70.0
 ## Gobble reaches the nearest enemy anywhere on the island.
 const EAT_RANGE := 1000.0
 # Map effects (set each frame by the world / zones).
@@ -121,12 +145,17 @@ func setup(d: Dictionary, w) -> void:
 	revive_ready = skill == "revive"
 	var abilities: Array = d.get("abilities", [])
 	can_fly = skill == "fly" or abilities.has("fly")
+	FLY_MAX = float(d.get("fly_time", 10.0))
+	fly_meter = FLY_MAX
 	if abilities.has("sting"):
 		special = "sting"
-		special_cd_max = 20.0
+		special_cd_max = 15.0
+	elif abilities.has("peck"):
+		special = "peck"
+		special_cd_max = 3.0
 	elif abilities.has("eat"):
 		special = "eat"
-		special_cd_max = 30.0
+		special_cd_max = 10.0
 	collision_layer = 1
 	collision_mask = 4 | 2 | 8
 	var cs := CollisionShape3D.new()
@@ -142,7 +171,9 @@ func setup(d: Dictionary, w) -> void:
 	_build_marker()
 	_build_jump_guide()
 	if special == "sting":
-		_build_sting_ring()
+		_build_sting_ring(STING_RANGE, Color(1.0, 0.8, 0.15))
+	elif special == "peck":
+		_build_sting_ring(PECK_RANGE, Color(1.0, 0.35, 0.25))
 
 
 # ---------------------------------------------------------------- main loop
@@ -161,7 +192,7 @@ func _physics_process(delta: float) -> void:
 		coyote = COYOTE_TIME
 		air_time = 0.0
 		air_jumps = 1 if skill == "double_jump" else 0
-		fly_meter = minf(FLY_MAX, fly_meter + delta * 2.5)
+		fly_meter = minf(FLY_MAX, fly_meter + delta * FLY_MAX / 4.0)
 		flying = false
 	else:
 		coyote -= delta
@@ -178,7 +209,7 @@ func _physics_process(delta: float) -> void:
 	jump_buffer = JUMP_BUFFER_TIME if jump_pressed else jump_buffer - delta
 	dash_cd -= delta
 
-	if dash_pressed and dash_cd <= 0.0 and not pounding:
+	if dash_pressed and dash_cd <= 0.0 and not pounding and not tired:
 		_start_dash(dir)
 
 	if dashing > 0.0:
@@ -192,7 +223,7 @@ func _physics_process(delta: float) -> void:
 	elif pounding:
 		velocity = Vector3(0.0, -POUND_SPEED, 0.0)
 	else:
-		var move_speed := speed * slow_factor * (1.15 if flying else 1.0)
+		var move_speed := speed * speed_mult * slow_factor * (1.15 if flying else 1.0)
 		var target := Vector2(dir.x, dir.z) * move_speed
 		if ice and on_floor:
 			# Ice: you keep sliding and turn slowly.
@@ -247,9 +278,11 @@ func _physics_process(delta: float) -> void:
 		global_position = Vector3(0, 1, 0)
 
 	var moving := dir.length() > 0.1
+	sting_lock = maxf(sting_lock - delta, 0.0)
 	if moving and dashing <= 0.0:
 		facing = dir.normalized()
-		model.rotation.y = lerp_angle(model.rotation.y, atan2(dir.x, dir.z), minf(1.0, 14.0 * delta))
+		if sting_lock <= 0.0:  # keep facing the target while stinging
+			model.rotation.y = lerp_angle(model.rotation.y, atan2(dir.x, dir.z), minf(1.0, 14.0 * delta))
 	if giant:
 		_giant_crush()
 	if regen > 0.0 and hp < max_hp:
@@ -268,7 +301,7 @@ func _physics_process(delta: float) -> void:
 # ---------------------------------------------------------------- moves
 
 func _jump(v: float, sound: bool = true) -> void:
-	velocity.y = v
+	velocity.y = v * jump_mult
 	coyote = 0.0
 	squash = 0.35
 	if sound:
@@ -371,16 +404,16 @@ func _special(delta: float) -> void:
 			sting_ring.global_position = Vector3(global_position.x, g + 0.06, global_position.z)
 	if special_cd > 0.0:
 		return
-	var reach := STING_RANGE if special == "sting" else EAT_RANGE
+	var reach := STING_RANGE if special == "sting" else (PECK_RANGE if special == "peck" else EAT_RANGE)
 	var best = null
 	var best_d := reach
 	for e in world.get_enemies():
-		if not is_instance_valid(e) or e.dead or e.is_boss or e.emerge > 0.0:
+		if not is_instance_valid(e) or e.dead or e.emerge > 0.0 or (e.is_boss and special != "peck"):
 			continue
 		var off: Vector3 = e.global_position - global_position
 		var d := Vector2(off.x, off.z).length()
-		# Sting range is measured across the ground (matching the ring), within flying height.
-		if special == "sting" and absf(off.y) > 4.0:
+		# Sting / peck range is measured across the ground (matching the ring), within flying height.
+		if special != "eat" and absf(off.y) > 4.0:
 			continue
 		if d < best_d:
 			best_d = d
@@ -391,57 +424,206 @@ func _special(delta: float) -> void:
 	specials_used += 1
 	if special == "sting":
 		_sting(best)
+	elif special == "peck":
+		_peck(best)
 	else:
 		_eat(best)
 
 
-## Buzzby darts its stinger into the enemy, defeating it outright.
+## Buzzby turns to the enemy, cocks its abdomen, then lunges and whips it down and forward
+## under its body to sting - the enemy is defeated outright at the moment of the strike.
 func _sting(e) -> void:
 	var to: Vector3 = e.center()
-	var dart := Node3D.new()
-	world.add_child(dart)
-	var from := global_position + Vector3(0, 0.7, 0)
-	dart.global_position = from
-	if from.distance_to(to) > 0.05:
-		dart.look_at(to, Vector3.UP)
-	CharacterModel.cone(dart, 0.07, 0.35, Color(0.15, 0.12, 0.1), Vector3.ZERO, Vector3(-PI / 2.0, 0, 0), 0.0)
-	var tw := dart.create_tween()
-	tw.tween_property(dart, "global_position", to, 0.12)
-	tw.tween_callback(dart.queue_free)
+	var off := to - global_position
+	off.y = 0.0
+	if off.length() > 0.05:
+		model.rotation.y = atan2(off.x, off.z)
+	sting_lock = 0.6
+	var lunge := clampf(off.length() - 0.9, 0.0, 1.6)
+	var abd := body.get_node_or_null("Abdomen") as Node3D
+	var tw := create_tween()
+	# Wind-up: tail cocked up, a little hop.
+	tw.set_parallel(true)
+	if abd:
+		tw.tween_property(abd, "rotation:x", 0.55, 0.12).set_ease(Tween.EASE_OUT)
+	tw.tween_property(self, "sting_lift", 0.25, 0.12)
+	# Strike: lunge and swing the stinger forward under the body.
+	tw.chain()
+	if abd:
+		tw.tween_property(abd, "rotation:x", -2.4, 0.08).set_ease(Tween.EASE_IN)
+	tw.tween_property(body, "position:z", lunge, 0.08)
+	tw.tween_property(self, "sting_lift", 0.42, 0.08)
+	tw.chain().tween_callback(_sting_hit.bind(e, to))
+	# Hold for a beat, then settle back.
+	tw.chain().tween_interval(0.12)
+	tw.chain()
+	if abd:
+		tw.tween_property(abd, "rotation:x", 0.0, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(body, "position:z", 0.0, 0.28)
+	tw.tween_property(self, "sting_lift", 0.0, 0.28)
+	Sfx.play("whoosh", -6.0, 0.0, 1.6)
+
+
+## Plume rears its head back, then jabs down hard with its beak (leaning its whole body
+## into it), hits on the first jab, and follows up with a quick second peck.
+func _peck(e) -> void:
+	var to: Vector3 = e.center()
+	var off := to - global_position
+	off.y = 0.0
+	if off.length() > 0.05:
+		model.rotation.y = atan2(off.x, off.z)
+	sting_lock = 0.75
+	var lunge := clampf(off.length() - 0.7, 0.0, 0.8)
+	var head := body.get_node_or_null("Head") as Node3D
+	var tw := create_tween()
+	# Wind-up: head pulled back, body leaning back a touch.
+	tw.set_parallel(true)
+	if head:
+		tw.tween_property(head, "rotation:x", -0.6, 0.12).set_ease(Tween.EASE_OUT)
+	tw.tween_property(self, "peck_tilt", -0.12, 0.12)
+	# Jab: head snaps forward and down, body tips in and lunges.
+	tw.chain()
+	if head:
+		tw.tween_property(head, "rotation:x", 1.1, 0.07).set_ease(Tween.EASE_IN)
+	tw.tween_property(self, "peck_tilt", 0.4, 0.07)
+	tw.tween_property(body, "position:z", lunge, 0.07)
+	tw.chain().tween_callback(_peck_hit.bind(e, to))
+	# Quick recoil and a second, smaller peck.
+	tw.chain()
+	if head:
+		tw.tween_property(head, "rotation:x", 0.3, 0.07)
+	tw.tween_property(self, "peck_tilt", 0.2, 0.07)
+	tw.chain()
+	if head:
+		tw.tween_property(head, "rotation:x", 0.9, 0.06).set_ease(Tween.EASE_IN)
+	tw.chain()
+	# Settle back upright.
+	if head:
+		tw.tween_property(head, "rotation:x", 0.0, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(self, "peck_tilt", 0.0, 0.22)
+	tw.tween_property(body, "position:z", 0.0, 0.22)
+	Sfx.play("whoosh", -8.0, 0.0, 2.0)
+
+
+func _peck_hit(e, to: Vector3) -> void:
 	if is_instance_valid(e) and not e.dead:
+		to = e.center()
+		e.take_damage(PECK_BOSS_DAMAGE if e.is_boss else e.hp + 1.0, true)
+	world.burst(to, Color(1.0, 0.5, 0.3), 10, 3.5)
+	world.show_damage(to + Vector3(0, 1.0, 0), 0.0, false, "PECK!")
+	world.shake(0.08)
+	Sfx.play("hit", -4.0, 0.0, 0.8)
+
+
+func _sting_hit(e, to: Vector3) -> void:
+	if is_instance_valid(e) and not e.dead:
+		to = e.center()
 		e.take_damage(e.hp + 1.0, true)
-	world.burst(to, Color(1.0, 0.85, 0.2), 12, 4.0)
+	world.burst(to, Color(1.0, 0.85, 0.2), 14, 4.0)
 	world.ring_effect(to, 1.2, Color(1.0, 0.85, 0.2), 0.25)
 	world.show_damage(to + Vector3(0, 0.8, 0), 0.0, true, "STING!")
+	world.shake(0.12)
 	Sfx.play("zap", -4.0, 0.0, 0.7)
 
 
-## Lilypip shoots out its tongue, reels the enemy in and gulps it down (heals a little).
+## Lilypip's gobble: it turns to the enemy, opens wide and shoots out a bendy tongue with a
+## sticky tip. The tip catches the enemy and reels it back in; the mouth snaps shut, the belly
+## bulges - GULP! - and Lilypip heals a little.
+## Enough pieces for a smooth tongue on a long reach; only as many as needed are shown.
+const TONGUE_SEGMENTS := 60
+const TONGUE_PINK := Color(1.0, 0.45, 0.58)
+
+
 func _eat(e) -> void:
-	var mouth := global_position + Vector3(0, 0.66, 0) + facing * 0.4
-	var to: Vector3 = e.center()
-	var dist := mouth.distance_to(to)
-	var tongue := Node3D.new()
-	world.add_child(tongue)
-	tongue.global_position = mouth
-	if dist > 0.05:
-		tongue.look_at(to, Vector3.UP)
-	var strip := Node3D.new()
-	tongue.add_child(strip)
-	CharacterModel.cylinder(strip, 0.07, 1.0, Color(1.0, 0.45, 0.55), Vector3(0, 0, -0.5), Vector3(PI / 2.0, 0, 0), 0.2)
-	CharacterModel.sphere(strip, 0.14, Color(1.0, 0.4, 0.5), Vector3(0, 0, -1.0), Vector3(1.0, 1.0, 0.6), 0.2)
-	strip.scale = Vector3(1, 1, 0.01)
-	var tw := tongue.create_tween()
+	var target: Vector3 = e.center()
+	var center_off: Vector3 = target - e.global_position
+	var flat := target - global_position
+	flat.y = 0.0
+	if flat.length() > 0.05:
+		model.rotation.y = atan2(flat.x, flat.z)
+	var dist := flat.length()
 	# Longer reaches take a little longer, so the tongue is visible shooting out and reeling in.
 	var out_t := 0.1 + dist * 0.012
-	var back_t := 0.22 + dist * 0.015
-	tw.tween_property(strip, "scale", Vector3(1, 1, dist), out_t)
-	tw.tween_property(strip, "scale", Vector3(1, 1, 0.01), back_t)
-	tw.tween_callback(tongue.queue_free)
-	if is_instance_valid(e) and not e.dead:
-		e.swallowed(mouth, out_t, back_t)
+	var back_t := 0.25 + dist * 0.015
+	sting_lock = out_t + back_t + 0.3  # keep facing the catch
+	e.catch_on_tongue()
+
+	var mouth_node := body.get_node_or_null("Mouth") as Node3D
+	var mouth_rest := mouth_node.scale if mouth_node else Vector3.ONE
+	if mouth_node:
+		var open := create_tween()
+		open.tween_property(mouth_node, "scale", Vector3(mouth_rest.x * 1.15, 0.16, mouth_rest.z * 1.8), 0.06)
+
+	var tongue := Node3D.new()
+	world.add_child(tongue)
+	var segs: Array[MeshInstance3D] = []
+	for i in TONGUE_SEGMENTS:
+		var r := lerpf(0.1, 0.075, float(i) / TONGUE_SEGMENTS)
+		segs.append(CharacterModel.sphere(tongue, r, TONGUE_PINK, Vector3.ZERO, Vector3.ONE, 0.15))
+	var tip := CharacterModel.sphere(tongue, 0.17, TONGUE_PINK.darkened(0.08), Vector3.ZERO, Vector3(1.0, 0.85, 1.0), 0.2)
+
+	var shoot := func(p: float) -> void:
+		var m := _mouth_point()
+		_place_tongue(segs, tip, m, m.lerp(target, 1.0 - pow(1.0 - p, 2.0)))
+	var reel := func(p: float) -> void:
+		var m := _mouth_point()
+		var t := target.lerp(m, p * p)
+		_place_tongue(segs, tip, m, t)
+		if is_instance_valid(e):
+			e.global_position = t - center_off * (1.0 - p)
+			e.model.scale = Vector3.ONE * lerpf(1.0, 0.25, p)
+	var gulp := func() -> void:
+		if is_instance_valid(e):
+			e.queue_free()
+		tongue.queue_free()
+		_gulp_done(mouth_node, mouth_rest)
+
+	var tw := tongue.create_tween()
+	tw.tween_method(shoot, 0.0, 1.0, out_t)
+	tw.tween_callback(func() -> void:
+		Sfx.play("splat", -6.0, 0.0, 1.4)
+		world.burst(target, Color(1.0, 0.6, 0.7), 6, 2.0))
+	tw.tween_method(reel, 0.0, 1.0, back_t)
+	tw.tween_callback(gulp)
+	Sfx.play("whoosh", -6.0, 0.0, 1.8)
+
+
+## Where the tongue leaves the body: Lilypip's mouth, nudged forward.
+func _mouth_point() -> Vector3:
+	var fwd := Vector3(sin(model.rotation.y), 0.0, cos(model.rotation.y))
+	var mouth_node := body.get_node_or_null("Mouth") as Node3D
+	if mouth_node:
+		return mouth_node.global_position + fwd * 0.05
+	return global_position + Vector3(0, 0.66, 0) + fwd * 0.45
+
+
+## Lays the tongue segments along a gentle arc from the mouth to the tip.
+func _place_tongue(segs: Array[MeshInstance3D], tip: MeshInstance3D, m: Vector3, t: Vector3) -> void:
+	var length := m.distance_to(t)
+	var ctrl := (m + t) * 0.5 + Vector3.UP * (0.1 + length * 0.07)
+	# One piece every ~7 cm, so neighbouring pieces overlap into a smooth tongue.
+	var n := clampi(int(length / 0.07), 0, segs.size())
+	for i in segs.size():
+		segs[i].visible = i < n
+		if i < n:
+			var u := float(i + 1) / float(n + 1)
+			segs[i].global_position = m.lerp(ctrl, u).lerp(ctrl.lerp(t, u), u)
+	tip.global_position = t
+
+
+## Mouth snaps shut, the belly bulges, and Lilypip heals.
+func _gulp_done(mouth_node: Node3D, mouth_rest: Vector3) -> void:
+	if mouth_node and is_instance_valid(mouth_node):
+		var close := create_tween()
+		close.tween_property(mouth_node, "scale", mouth_rest, 0.08)
+	var belly_node := body.get_node_or_null("Belly") as Node3D
+	if belly_node:
+		var rest := belly_node.scale
+		var bulge := create_tween()
+		bulge.tween_property(belly_node, "scale", rest * 1.3, 0.1).set_ease(Tween.EASE_OUT)
+		bulge.tween_property(belly_node, "scale", rest, 0.35).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	squash = -0.35
 	heal(10.0)
-	squash = 0.4
 	world.show_damage(global_position + Vector3(0, 1.8, 0), 0.0, true, "GULP!")
 	Sfx.play("pop", -2.0, 0.0, 0.6)
 
@@ -500,6 +682,19 @@ func set_giant(on: bool) -> void:
 	tw.tween_property(model, "scale", Vector3.ONE * (1.7 if on else 1.0), 0.3).set_trans(Tween.TRANS_BACK)
 
 
+## Shield power-up: a shimmering bubble that blocks every hit while it lasts.
+func set_shield(on: bool) -> void:
+	shielded = on
+	if on and shield_bubble == null:
+		shield_bubble = Node3D.new()
+		add_child(shield_bubble)
+		var mi := CharacterModel.sphere(shield_bubble, 1.0, Color(0.5, 0.85, 1.0), Vector3(0, 0.8, 0), Vector3(1.0, 1.1, 1.0), 0.8, 0.28)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	elif not on and shield_bubble != null:
+		shield_bubble.queue_free()
+		shield_bubble = null
+
+
 func _giant_crush() -> void:
 	for e in world.get_enemies():
 		if e.dead or e.emerge > 0.0:
@@ -511,10 +706,12 @@ func _giant_crush() -> void:
 
 
 func hurt(amount: float) -> void:
-	if is_dead or invuln > 0.0 or giant:
+	if is_dead or invuln > 0.0 or giant or shielded:
 		return
 	if thorns:
 		amount *= 0.75
+	if fragile:
+		amount *= 1.5
 	damage_taken += amount
 	invuln = 0.7
 	blink = 0.7
@@ -553,9 +750,13 @@ func heal(amount: float) -> void:
 
 func _animate(delta: float, moving: bool) -> void:
 	anim_t += delta * (11.0 if moving else 3.0)
-	var hop := absf(sin(anim_t)) * (0.12 if moving and is_on_floor() else 0.03)
+	gait_t += delta
+	# Walk blend: 1 while moving on the ground, easing in and out so steps don't snap.
+	var target_walk := 1.0 if moving and is_on_floor() and dashing <= 0.0 else 0.0
+	walk_blend = move_toward(walk_blend, target_walk, delta * 5.0)
+	var g := HeroAnim.animate(body, String(data["id"]), gait_t, walk_blend, flying)
 	var base := (0.25 + sin(anim_t * 0.4) * 0.08) if hover else 0.0
-	body.position.y = base + hop
+	body.position.y = base + g.x + sting_lift
 	# Squash on landing, stretch on take-off, settling back to normal.
 	squash = lerpf(squash, 0.0, minf(1.0, 10.0 * delta))
 	body.scale = Vector3(1.0 - squash * 0.5, 1.0 + squash, 1.0 - squash * 0.5)
@@ -565,40 +766,35 @@ func _animate(delta: float, moving: bool) -> void:
 		lean = 0.5
 	elif moving:
 		lean = 0.15
-	body.rotation.x = lerpf(body.rotation.x, lean, minf(1.0, 10.0 * delta))
+	lean_x = lerpf(lean_x, lean, minf(1.0, 10.0 * delta))
+	body.rotation.x = lean_x + peck_tilt
+	body.rotation.z = g.y
 	if pounding:
 		body.rotation.y += delta * 25.0
 	else:
 		body.rotation.y = lerp_angle(body.rotation.y, 0.0, minf(1.0, 12.0 * delta))
-	if body.has_node("WingL"):
-		var flap := sin(anim_t * (14.0 if flying else 6.0)) * (0.8 if flying else 0.5)
-		var wl := body.get_node_or_null("WingL") as Node3D
-		var wr := body.get_node_or_null("WingR") as Node3D
-		if wl:
-			wl.rotation.z = flap
-		if wr:
-			wr.rotation.z = -flap
 
 
 # ---------------------------------------------------------------- visibility aids
 
 ## A gold ring at the feet and a bobbing arrow overhead, drawn on top of everything.
-## Buzzby: a dashed yellow ring on the ground marking how close enemies must be to get stung.
-func _build_sting_ring() -> void:
+## A dashed ring on the ground marking how close enemies must be to get stung (Buzzby)
+## or pecked (Plume).
+func _build_sting_ring(radius: float, col: Color) -> void:
 	sting_ring = Node3D.new()
 	sting_ring.top_level = true  # stays on the ground even while Buzzby flies
 	add_child(sting_ring)
-	var mat := CharacterModel.overlay_mat(Color(1.0, 0.8, 0.15), 0.55)
+	var mat := CharacterModel.overlay_mat(col, 0.55)
 	var dash := BoxMesh.new()
 	dash.size = Vector3(0.08, 0.02, 0.32)
-	var n := 24
+	var n := roundi(24.0 * radius / STING_RANGE)
 	for i in n:
 		var a := TAU * i / n
 		var mi := MeshInstance3D.new()
 		mi.mesh = dash
 		mi.material_override = mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.position = Vector3(cos(a), 0.0, sin(a)) * STING_RANGE
+		mi.position = Vector3(cos(a), 0.0, sin(a)) * radius
 		mi.rotation.y = -a
 		sting_ring.add_child(mi)
 

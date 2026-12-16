@@ -17,6 +17,8 @@ var model: Node3D
 var boomerang = null
 var age := 0.0
 var returning := false
+## Silk threads: seconds the enemy they hit is slowed for.
+var slow := 0.0
 
 
 func launch(w, from: Vector3, dir: Vector3, spd: float, dmg: float, lifetime: float, pierce_count: int,
@@ -46,6 +48,16 @@ func launch(w, from: Vector3, dir: Vector3, spd: float, dmg: float, lifetime: fl
 		for side: float in [-1.0, 1.0]:
 			CharacterModel.sphere(model, size * 0.5, color, Vector3(side * size * 0.55, 0, 0), Vector3(1.2, 0.12, 0.45), 0.4)
 		spin = 18.0
+	elif style == "silk":
+		# A sticky glob of silk trailing a thin thread.
+		CharacterModel.sphere(model, size, color, Vector3.ZERO, Vector3.ONE, 0.6)
+		CharacterModel.cylinder(model, size * 0.15, size * 6.0, color, Vector3(0, 0, -size * 3.0), Vector3(PI / 2.0, 0, 0), 0.4)
+		model.rotation.y = atan2(dir.x, dir.z)
+	elif style == "feather":
+		# A pointed feather: a flat vane along a quill.
+		CharacterModel.sphere(model, size, color, Vector3.ZERO, Vector3(0.6, 0.12, 2.6), 0.2)
+		CharacterModel.cylinder(model, size * 0.08, size * 5.0, Color(0.95, 0.9, 0.8), Vector3.ZERO, Vector3(PI / 2.0, 0, 0))
+		model.rotation.y = atan2(dir.x, dir.z)
 	else:
 		CharacterModel.sphere(model, size, color, Vector3.ZERO, Vector3.ONE, 3.0)
 
@@ -90,6 +102,8 @@ func _physics_process(delta: float) -> void:
 		if global_position.distance_to(ec) < reach:
 			hit[id] = true
 			e.take_damage(damage)
+			if slow > 0.0 and is_instance_valid(e) and not e.dead:
+				e.slow_t = maxf(e.slow_t, slow)
 			pierce -= 1
 			if pierce <= 0:
 				queue_free()
