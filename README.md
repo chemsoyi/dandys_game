@@ -2,6 +2,26 @@
 
 A 3D survivor-like made in **Godot 4.8** (GDScript). Start with one of two starter guardians, unlock eleven more and hold off waves of the Blight until the Rot King appears, then defeat it.
 
+## Builds and releases
+
+[Garden Guard on GitHub Actions](https://github.com/chemsoyi/dandys_game/actions/workflows/game.yml)
+runs the unlock tests and a 15-second gameplay simulation on pull requests and pushes.
+Branch pushes also produce a downloadable artifact with Windows and Linux x86_64 ZIPs.
+Extract the whole platform ZIP and keep the executable beside its PCK file.
+
+To publish, choose **one** of these methods for each new version.
+
+- Once the workflow is on `main`, choose **Actions → Garden Guard → Run workflow**,
+  select `main` and enter a fresh version such as `0.1.0`.
+- Or tag the exact commit to release with `git tag v0.1.0` and push with
+  `git push origin v0.1.0`. This publishes from any branch containing the workflow.
+
+The workflow displays the version on the title screen, attaches both ZIPs to a
+GitHub Release, then uses the Actions secret `BUTLER_API_KEY` to update the
+`windows` and `linux` channels on [itch.io](https://chemsoyi.itch.io/garden-guard).
+Set the page visibility on itch.io when ready for players. If only the itch.io upload
+fails, fix the issue and rerun failed jobs so the release is reused.
+
 ## Run
 
 Open `project.godot` in Godot 4.8 and press **F5**, or from a terminal:

@@ -456,6 +456,9 @@ func _show_title() -> void:
 	var v := _margin_column(s)
 	v.add_child(_label(GameData.GAME_TITLE, 96, GOLD, 18))
 	v.add_child(_label("Defend the garden from the Blight!", 30))
+	var version := str(ProjectSettings.get_setting("application/config/version", ""))
+	if not version.is_empty():
+		v.add_child(_label("v" + version, 18))
 	_spacer(v)
 	var r := _row(v)
 	var play := _button("PLAY", _show_select)
