@@ -153,16 +153,24 @@ func _build_arena() -> void:
 			continue
 		var r := rng.randf_range(1.1, 1.7)
 		var h := rng.randf_range(1.2, 2.2)
-		var body := _static_obstacle(spot, r, h)
-		CharacterModel.build_pillar(body, r, h, rng, th["pillar"], th["pillar_top"])
-		var outer := r
+		var outer := r + (1.3 if terrace else 0.0)
+		var body := _static_obstacle(spot, outer, h * 0.4 if terrace else h)
+		var summit: StaticBody3D = body
+		var obstacle := {"pos": spot, "r": outer, "top_r": r, "h": h, "bounce": false, "body": body, "fade": 0.0}
 		if terrace:
-			outer += 1.3
-			var step := _static_obstacle(spot, outer, h * 0.4)
-			step.reparent(body)
-			CharacterModel.cylinder(step, outer, h * 0.4 - 0.08, th["pillar"], Vector3.UP * (h * 0.2 - 0.04))
-			CharacterModel.cylinder(step, outer, 0.08, th["ground_light"], Vector3.UP * (h * 0.4 - 0.04))
-		obstacles.append({"pos": spot, "r": outer, "top_r": r, "h": h, "bounce": false, "body": body, "fade": 0.0})
+			CharacterModel.cylinder(body, outer, h * 0.4 - 0.08, th["pillar"], Vector3.UP * (h * 0.2 - 0.04))
+			CharacterModel.cylinder(body, outer, 0.08, th["ground_light"], Vector3.UP * (h * 0.4 - 0.04))
+			summit = AnimatableBody3D.new()
+			_obstacle_shape(summit, r, h)
+			body.add_child(summit)
+			obstacle["lift"] = summit
+			obstacle["phase"] = float(i)
+			for petal in 6:
+				var axis := Vector3.RIGHT.rotated(Vector3.UP, petal * TAU / 6)
+				var spot_on_cap := axis * r * 0.55 + Vector3.UP * (h + 0.06)
+				CharacterModel.sphere(summit, r * 0.17, Color("ffed85"), spot_on_cap, Vector3(1, 0.3, 1), 0.6)
+		CharacterModel.build_pillar(summit, r, h, rng, th["pillar"], th["pillar_top"])
+		obstacles.append(obstacle)
 	for i in int(map_data["mushrooms"]):
 		var spot := _free_spot(1.3, 5.0, ARENA_RADIUS - 3.0)
 		if spot == Vector3.INF:
@@ -202,9 +210,15 @@ var obstacles_free_zones: Array = []
 
 func _static_obstacle(pos: Vector3, r: float, h: float) -> StaticBody3D:
 	var body := StaticBody3D.new()
+	body.position = pos
+	_obstacle_shape(body, r, h)
+	add_child(body)
+	return body
+
+
+func _obstacle_shape(body: StaticBody3D, r: float, h: float) -> void:
 	body.collision_layer = 8
 	body.collision_mask = 0
-	body.position = pos
 	var cs := CollisionShape3D.new()
 	var shape := CylinderShape3D.new()
 	shape.radius = r
@@ -212,8 +226,13 @@ func _static_obstacle(pos: Vector3, r: float, h: float) -> StaticBody3D:
 	cs.shape = shape
 	cs.position.y = h * 0.5
 	body.add_child(cs)
-	add_child(body)
-	return body
+
+
+func _move_lifts() -> void:
+	for o in obstacles:
+		if o.has("lift"):
+			# Keep the moving column embedded in its fixed landing at both extremes.
+			o["lift"].position.y = float(o["h"]) * 0.35 * sin(time_alive * 1.6 + float(o["phase"]))
 
 
 func _free_spot(r: float, min_d: float, max_d: float) -> Vector3:
@@ -238,7 +257,9 @@ func ground_height_at(pos: Vector3) -> float:
 		var op: Vector3 = o["pos"]
 		var offset := Vector2(pos.x - op.x, pos.z - op.z).length()
 		if offset < float(o["r"]):
-			return float(o["h"]) * (0.4 if offset >= float(o.get("top_r", o["r"])) else 1.0)
+			if offset >= float(o.get("top_r", o["r"])):
+				return float(o["h"]) * 0.4
+			return float(o["h"]) + (o["lift"].position.y if o.has("lift") else 0.0)
 	return 0.0
 
 
@@ -289,6 +310,7 @@ func _physics_process(delta: float) -> void:
 	if finished:
 		return
 	time_alive += delta
+	_move_lifts()
 	_spawning(delta)
 	_swarms()
 	_meteors(delta)
@@ -823,6 +845,7 @@ func pound_shockwave(pos: Vector3, radius: float, dmg: float, big: bool = true) 
 	ring_effect(pos, radius, Color(1.0, 0.9, 0.5), 0.4)
 	if big:
 		ring_effect(pos, radius * 0.6, Color(1, 1, 1), 0.25)
+		burst(pos + Vector3.UP * 0.15, Color("ffce42"), 12, 9.0)
 		burst(pos, Color(0.75, 0.65, 0.45), 20, 6.0)
 		shake(0.3 + radius * 0.03)
 		hitstop(0.07)
@@ -1061,6 +1084,9 @@ func show_damage(pos: Vector3, amount: float, big: bool = false, text: String = 
 	add_child(l)
 	var tw := l.create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(l, "position:y", l.position.y + 1.2, 0.6)
+	if big:
+		l.scale = Vector3.ONE * 1.55
+		tw.tween_property(l, "scale", Vector3.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "position:y", l.position.y + (1.8 if big else 1.2), 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(l, "modulate:a", 0.0, 0.4).set_delay(0.2)
 	tw.chain().tween_callback(l.queue_free)

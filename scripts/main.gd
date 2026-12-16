@@ -1185,7 +1185,7 @@ func _on_level_up(options: Array) -> void:
 		world.apply_upgrade(String(options[0]["id"]))
 		return
 	get_tree().paused = true
-	var s := _new_screen(0.55)
+	var s := _new_screen(0.78)
 	var v := _center_column(s)
 	v.add_child(_label("LEVEL UP!", 64, GOLD, 14))
 	v.add_child(_label("Tap a blessing" if touch_mode else "Choose a blessing  (1 / 2 / 3)", 24))
@@ -1194,9 +1194,19 @@ func _on_level_up(options: Array) -> void:
 	for i in options.size():
 		var o: Dictionary = options[i]
 		var b := Button.new()
-		b.text = "%s\n\n%s" % [o["title"], o["desc"]]
-		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		b.custom_minimum_size = Vector2(290, 190)
+		b.custom_minimum_size = Vector2(290, 210)
+		b.accessibility_name = "%s. %s" % [o["title"], o["desc"]]
+		var accent: Color = [Color("195743"), Color("633b7c"), Color("7c381d")][i]
+		b.add_theme_stylebox_override("normal", _box(accent.lerp(Color.WHITE, 0.9), accent))
+		var stack := VBoxContainer.new()
+		stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		stack.alignment = BoxContainer.ALIGNMENT_CENTER
+		b.add_child(stack)
+		stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 12)
+		for line in [_label("—  %d  —" % (i + 1), 18, accent, 0),
+				_label(o["title"], 26, accent, 0), _label(o["desc"], 21, INK, 0)]:
+			line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			stack.add_child(line)
 		b.pressed.connect(_click)
 		b.pressed.connect(_choose.bind(String(o["id"])))
 		r.add_child(b)
@@ -1250,7 +1260,7 @@ func _toggle_pause() -> void:
 		get_tree().paused = false
 		return
 	get_tree().paused = true
-	var s := _new_screen(0.5)
+	var s := _new_screen(0.74)
 	paused_overlay = true
 	var v := _center_column(s)
 	v.add_child(_label("PAUSED", 56 if compact else 72, GOLD, 14))

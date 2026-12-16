@@ -11,6 +11,15 @@ func _initialize() -> void:
 	assert(arena.ground_height_at(Vector3.ZERO) == 2.0, "Pillar summit")
 	assert(is_equal_approx(arena.ground_height_at(Vector3(2, 0, 0)), 0.8), "Terrace landing")
 	assert(arena.ground_height_at(Vector3(4, 0, 0)) == 0.0, "Arena floor")
+	var lift := AnimatableBody3D.new()
+	arena.add_child(lift)
+	arena.obstacles[0]["lift"] = lift
+	arena.obstacles[0]["phase"] = 0.0
+	for direction in [-1.0, 1.0]:
+		arena.time_alive = direction * PI / 3.2
+		arena._move_lifts()
+		assert(is_equal_approx(arena.ground_height_at(Vector3.ZERO), 2.0 + direction * 0.7), "Lift travel")
+		assert(is_equal_approx(arena.ground_height_at(Vector3(2, 0, 0)), 0.8), "Landing stays fixed")
 	arena.free()
 	# A predicted stomp must descend through the head before the floor.
 	var hit := Guardian._time_to_height(0, 10, 1.5, 20)
