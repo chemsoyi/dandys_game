@@ -125,7 +125,7 @@ func start(data: Dictionary, level_idx: int = 0, difficulty: String = "medium") 
 	camera.fov = 50.0
 	# Depth of field: distant parts of the island blur slightly, like looking at a real diorama.
 	var attrs := CameraAttributesPractical.new()
-	attrs.dof_blur_far_enabled = true
+	attrs.dof_blur_far_enabled = RenderingServer.get_current_rendering_method() == "forward_plus"
 	attrs.dof_blur_far_distance = 20.0
 	attrs.dof_blur_far_transition = 14.0
 	attrs.dof_blur_amount = 0.06
@@ -775,6 +775,8 @@ func _on_player_died() -> void:
 # ---------------------------------------------------------------- moves & combos
 
 func on_stomp(pos: Vector3, count: int) -> void:
+	shake(minf(0.08 + 0.02 * count, 0.16))
+	ring_effect(pos, 0.85, Color(1.0, 0.48, 0.08), 0.13)
 	ring_effect(pos, 1.6, Color(1.0, 1.0, 0.7), 0.25)
 	burst(pos, Color(1.0, 0.95, 0.6), 6, 3.0)
 	if count >= 2:

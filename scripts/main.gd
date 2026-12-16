@@ -61,6 +61,7 @@ var menu_cam: Camera3D
 ## True while the player is using a touch screen; a key, gamepad or real mouse turns it off.
 var touch_mode := false
 var touch: TouchControls
+var touch_settings := ConfigFile.new()
 ## True when the screen is too small for the full-size menus (phones, small embeds).
 var compact := false
 ## "Turn your device" cover, shown while a touch screen is held upright.
@@ -946,6 +947,9 @@ func _start_game(idx: int) -> void:
 	_build_hud()
 	world.start(GameData.CHARACTERS[idx], selected_level, selected_difficulty)
 	touch = TouchControls.new()
+	if not autotest:
+		touch_settings.load("user://touch.cfg")
+	_apply_touch_settings()
 	touch.world = world
 	touch.pause_pressed.connect(_auto_pause)
 	hud.add_child(touch)
@@ -1218,6 +1222,27 @@ func _auto_pause() -> void:
 		_toggle_pause()
 
 
+func _apply_touch_settings() -> void:
+	touch.button_scale = clampf(float(touch_settings.get_value("buttons", "size", 85)), 75, 100) / 100.0
+	touch.button_opacity = clampf(float(touch_settings.get_value("buttons", "opacity", 35)), 20, 70) / 100.0
+
+
+func _touch_option(row: Control, key: String, title: String, values: Array) -> void:
+	var button := _button("", Callable())
+	var refresh := func() -> void:
+		var value := touch.button_scale if key == "size" else touch.button_opacity
+		button.text = "%s: %d%%" % [title, roundi(value * 100)]
+	button.pressed.connect(func() -> void:
+		var index := values.find(touch_settings.get_value("buttons", key, values[0]))
+		touch_settings.set_value("buttons", key, values[(index + 1) % values.size()])
+		_apply_touch_settings()
+		refresh.call()
+		if not autotest:
+			touch_settings.save("user://touch.cfg"))
+	refresh.call()
+	row.add_child(button)
+
+
 func _toggle_pause() -> void:
 	if paused_overlay:
 		_label_canvas("Playing")
@@ -1248,6 +1273,10 @@ func _toggle_pause() -> void:
 	var full := _fullscreen_button()
 	if full:
 		grid.add_child(full)
+	if touch_mode:
+		var controls := _row(v, 14)
+		_touch_option(controls, "size", "BUTTON SIZE", [85, 100, 75])
+		_touch_option(controls, "opacity", "OPACITY", [35, 50, 70, 20])
 	resume.grab_focus()
 	_label_canvas("Paused")
 
@@ -1627,6 +1656,12 @@ func _touch_test(delta: float) -> void:
 				and touch.fingers.is_empty() and not Input.is_action_pressed("jump"))
 			for i: int in [0, 7, 9]:
 				_finger(i, left, false)],
+		[4.8, func() -> void:
+			var buttons := screen.find_children("*", "Button", true, false)
+			buttons[-2].pressed.emit()
+			buttons[-1].pressed.emit()
+			_check("pause changes touch size and opacity", is_equal_approx(touch.button_scale, 1.0)
+				and is_equal_approx(touch.button_opacity, 0.5))],
 		[4.9, func() -> void: _tap_button(0, true)],
 		[4.95, func() -> void: _tap_button(0, false)],
 		[5.1, func() -> void:

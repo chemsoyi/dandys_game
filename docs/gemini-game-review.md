@@ -2,7 +2,7 @@
 
 **Status: Proposed for review.** This document describes a future local workflow. It does not enable automation, call Gemini, or change the release pipeline.
 
-The goal is a game that scores **at least 4 out of 5 in every category** on two consecutive evaluations of the same build. Every Gemini response gets its own report. The default limit is **10 cycles** per run, and a run can finish below target.
+The goal is a game that scores **at least 4.5 out of 5 in every category** on two consecutive evaluations of the same build. Every Gemini response gets its own report. The default limit is **10 cycles** per run, and a run can finish below target.
 
 ## Architecture
 
@@ -45,7 +45,7 @@ flowchart TD
     Judge --> Save["Save response and report before any edits"]
     Save --> Valid{"Valid evidence and scores?"}
     Valid -->|No| Stop["Stop and record reason"]
-    Valid -->|Yes| Pass{"All four scores at least 4 and checks pass?"}
+    Valid -->|Yes| Pass{"All four scores at least 4.5 and checks pass?"}
     Pass -->|Yes| Confirm["Capture fresh play on same build and confirm once"]
     Confirm --> Report["Save separate confirmation report"]
     Report --> Result{"Confirmation result"}
@@ -74,7 +74,7 @@ Proposed local file: `config/ai_review.toml`. Only the 10-cycle default is fixed
 ```toml
 [review]
 max_cycles = 10
-target_score = 4
+target_score = 4.5
 max_stalled_cycles = 3
 max_run_minutes = 120
 max_edit_minutes = 10

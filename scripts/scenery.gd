@@ -189,6 +189,8 @@ static func add_island(parent: Node3D, radius: float, rng: RandomNumberGenerator
 	var deco := Node3D.new()
 	deco.name = "Decor"
 	parent.add_child(deco)
+	if theme_id != "menu":
+		_add_horizon(deco, th, theme_id)
 	_scatter_decor(deco, String(th["decor"]), radius, rng)
 
 	var tuft_color: Color = th["tuft"]
@@ -218,6 +220,60 @@ static func add_island(parent: Node3D, radius: float, rng: RandomNumberGenerator
 			CharacterModel.sphere(deco, rng.randf_range(0.5, 0.9), stone_base, pos + Vector3(0, 0.2, 0), Vector3(1.3, 0.7, 1.0))
 			continue
 		_tree(deco, String(th["trees"]), pos, rng)
+
+
+## A continuous faceted skyline outside the camera's orbit. One mesh for both
+## ridges, with a private seed so decoration never changes gameplay placement.
+static func _add_horizon(parent: Node3D, th: Dictionary, id: String) -> void:
+	var random := RandomNumberGenerator.new()
+	random.seed = id.hash()
+	var sharp := id in ["frost", "volcano", "core"]
+	var peaks := 24 if sharp else 12
+	var segments := peaks * 6
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mist: Color = th["fog"]
+	var rock: Color = th["pillar"]
+	var crest: Color = th["pillar_top"]
+	for layer in 2:
+		var distance := 48.0 + layer * 22.0
+		var previous: Array[Vector3] = []
+		var first: Array[Vector3] = []
+		var phase := random.randf() * TAU
+		var haze := 0.24 + layer * 0.32
+		for i in range(segments + 1):
+			var angle := TAU * i / segments
+			var direction := Vector3(cos(angle), 0, sin(angle))
+			var wave := 0.5 + 0.5 * cos(peaks * angle + phase)
+			var height := 1.0 + layer * 3.5 + sin(angle * 5 + phase) * 1.6
+			height += wave * (6.0 if sharp else 3.5) + random.randf_range(-0.45, 0.45)
+			var column: Array[Vector3] = [
+				direction * distance - Vector3.UP * 3.0,
+				direction * (distance + 3.5) + Vector3.UP * (height * 0.68 - 0.8),
+				direction * (distance + 5.0) + Vector3.UP * height,
+			]
+			if i == 0:
+				first = column
+			elif i == segments:
+				column = first
+			if i > 0:
+				for band in 2:
+					var color := (rock if band == 0 else crest).lerp(mist, haze)
+					color = color.darkened(0.09 + 0.07 * sin(angle * 9 + phase))
+					surface.set_color(color)
+					for point in [previous[band], column[band], previous[band + 1],
+							previous[band + 1], column[band], column[band + 1]]:
+						surface.add_vertex(point)
+			previous = column
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var ridge := MeshInstance3D.new()
+	ridge.mesh = surface.commit()
+	ridge.material_override = mat
+	ridge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(ridge)
 
 
 static func _scatter_decor(deco: Node3D, style: String, radius: float, rng: RandomNumberGenerator) -> void:

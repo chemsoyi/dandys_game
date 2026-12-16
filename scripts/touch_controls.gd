@@ -18,6 +18,9 @@ const SWIPE_TURN := 0.007
 const MOVE_ACTIONS := ["move_left", "move_right", "move_up", "move_down"]
 
 var world
+# Only scale the artwork. Thumb targets and joystick travel stay predictable.
+var button_scale := 0.85
+var button_opacity := 0.35
 ## What each finger is doing: touch index -> "stick", "jump", "dash", "camera" or "none".
 var fingers := {}
 var stick_origin := Vector2.ZERO
@@ -138,15 +141,18 @@ func _draw() -> void:
 	_disc(origin, STICK_RADIUS, Color(1, 1, 1), 0.22 if using else 0.12)
 	draw_circle(origin + stick * STICK_RADIUS, 30.0, Color(1, 1, 1, 0.75 if using else 0.35), true, -1.0, true)
 
-	_disc(jump_center(), JUMP_RADIUS, Color(0.45, 0.85, 0.4), 0.85 if "jump" in held else 0.5)
+	var jump_size := JUMP_RADIUS * button_scale
+	var dash_size := DASH_RADIUS * button_scale
+	_disc(jump_center(), jump_size, Color(0.45, 0.85, 0.4), 0.85 if "jump" in held else button_opacity)
 	if p.can_fly:
-		_ring(jump_center(), JUMP_RADIUS + 8.0, p.fly_meter / p.fly_max, Color(1.0, 0.85, 0.3))
-	_caption(jump_center(), "JUMP", 26)
+		_ring(jump_center(), jump_size + 8.0, p.fly_meter / p.fly_max, Color(1.0, 0.85, 0.3))
+	_caption(jump_center(), "JUMP", roundi(26 * button_scale))
 
 	var ready_amount := 1.0 - clampf(p.dash_cd / p.dash_cooldown_max, 0.0, 1.0)
-	_disc(dash_center(), DASH_RADIUS, Color(0.3, 0.8, 0.85), (0.85 if "dash" in held else 0.5) if ready_amount >= 1.0 else 0.2)
-	_ring(dash_center(), DASH_RADIUS + 6.0, ready_amount, Color(0.4, 0.95, 0.9))
-	_caption(dash_center(), "DASH", 20)
+	_disc(dash_center(), dash_size, Color(0.3, 0.8, 0.85), (0.85 if "dash" in held else button_opacity) if ready_amount >= 1.0 else 0.15)
+	if ready_amount < 1.0:
+		_ring(dash_center(), dash_size + 6.0, ready_amount, Color(0.4, 0.95, 0.9))
+	_caption(dash_center(), "DASH", roundi(20 * button_scale))
 
 	_disc(pause_center(), PAUSE_RADIUS, Color(0.1, 0.07, 0.12), 0.55)
 	for side: float in [-1.0, 1.0]:
