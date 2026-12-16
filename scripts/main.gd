@@ -1008,7 +1008,7 @@ func _build_hud() -> void:
 	hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	tl.add_child(hp_label)
 	hp_bar = _bar(Color(0.95, 0.32, 0.38))
-	hp_bar.custom_minimum_size = Vector2(300, 22)
+	hp_bar.custom_minimum_size = Vector2(228, 16)
 	tl.add_child(hp_bar)
 	weapon_label = _label("", 20)
 	weapon_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -1058,11 +1058,19 @@ func _build_hud() -> void:
 	combo_label.pivot_offset = Vector2(300, 37)
 	combo_label.modulate.a = 0.0
 
-	time_label = _label("", 26 if compact else 32)
+	time_label = _label("", 20 if compact else 22, Color("fff2cc"), 0)
 	hud.add_child(time_label)
-	time_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	time_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	time_label.offset_left = -190
+	time_label.offset_right = 190
 	time_label.offset_top = 22
-	time_label.offset_bottom = 100
+	time_label.offset_bottom = 62
+	time_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var clock_bg := _box(Color("152637dd"), Color("76c8bc"))
+	clock_bg.set_border_width_all(2)
+	clock_bg.content_margin_top = 3
+	clock_bg.content_margin_bottom = 3
+	time_label.add_theme_stylebox_override("normal", clock_bg)
 
 	info_label = _label("", 22)
 	info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -1086,7 +1094,7 @@ func _build_hud() -> void:
 	boss_box.add_child(boss_bar)
 	boss_box.visible = false
 
-	msg_label = _label("", 40, GOLD, 12)
+	msg_label = _label("", 30, GOLD, 8)
 	hud.add_child(msg_label)
 	msg_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	msg_label.offset_bottom = -140 if compact else -260
@@ -1130,11 +1138,9 @@ func _update_hud() -> void:
 	var nb: Dictionary = world.next_boss_info()
 	if not nb.is_empty() and world._alive_boss() == null:
 		var left := maxf(float(nb["time"]) - t, 0.0)
-		line += "\n%s in %02d:%02d" % [String(nb["name"]).capitalize(), int(left) / 60, int(left) % 60]
+		line += "   |   %s  %02d:%02d" % [nb["name"], int(left) / 60, int(left) % 60]
 	time_label.text = line
-	info_label.text = "Level %d\nBlight cleared: %d" % [world.level, world.kills]
-	if not compact:  # no room beside the timer on a phone
-		info_label.text += "\n%s (%s)" % [world.map_data["name"], GameData.DIFFICULTIES[world.difficulty_id]["name"]]
+	info_label.text = "Lv %d   ·   %d cleared" % [world.level, world.kills]
 	fly_row.visible = p.can_fly
 	fly_bar.value = p.fly_meter / p.fly_max
 	special_row.visible = p.special != ""

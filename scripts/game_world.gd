@@ -169,7 +169,7 @@ func _build_arena() -> void:
 				var axis := Vector3.RIGHT.rotated(Vector3.UP, petal * TAU / 6)
 				var spot_on_cap := axis * r * 0.55 + Vector3.UP * (h + 0.06)
 				CharacterModel.sphere(summit, r * 0.17, Color("ffed85"), spot_on_cap, Vector3(1, 0.3, 1), 0.6)
-		CharacterModel.build_pillar(summit, r, h, rng, th["pillar"], th["pillar_top"])
+		CharacterModel.build_pillar(summit, r, h, rng, th["pillar"], th["pillar_top"], theme_id)
 		obstacles.append(obstacle)
 	for i in int(map_data["mushrooms"]):
 		var spot := _free_spot(1.3, 5.0, ARENA_RADIUS - 3.0)
@@ -327,6 +327,10 @@ func _physics_process(delta: float) -> void:
 	hud_changed.emit()
 
 
+static func encounter_fov(distance: float) -> float:
+	return 50.0 if distance < 0.0 else 56.0 + 9.0 * smoothstep(3.0, 12.0, distance)
+
+
 func _process(delta: float) -> void:
 	if player == null:
 		return
@@ -339,6 +343,15 @@ func _process(delta: float) -> void:
 	var pvel: Vector3 = player.velocity
 	# Follow height partly, look a little ahead of movement, and pull back when airborne.
 	var target := Vector3(ppos.x, ppos.y * 0.5, ppos.z) + Vector3(pvel.x, 0.0, pvel.z) * 0.12
+	var distance := -1.0
+	if boss_spawned:
+		var active = _alive_boss()
+		if active != null:
+			var toward: Vector3 = active.global_position - ppos
+			toward.y = 0.0
+			distance = toward.length()
+			target += toward.limit_length(12.0) * 0.22
+	camera.fov = lerpf(camera.fov, encounter_fov(distance), 1.0 - exp(-3.0 * delta))
 	cam_focus = cam_focus.lerp(target, minf(1.0, 5.0 * delta))
 	var zoom := 1.0 + clampf((ppos.y - ground_height_at(ppos)) * 0.06, 0.0, 0.45)
 	shake_amt = maxf(shake_amt - delta * 1.5, 0.0)

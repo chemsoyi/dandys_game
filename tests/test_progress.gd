@@ -7,6 +7,9 @@ const Arena := preload("res://scripts/game_world.gd")
 
 func _initialize() -> void:
 	var arena := Arena.new()
+	assert(Arena.encounter_fov(-1) == 50.0, "Normal camera without a boss")
+	assert(Arena.encounter_fov(0) > 50.0, "Keep close-range attacks visible")
+	assert(Arena.encounter_fov(12) == Arena.encounter_fov(40), "Limit zoom at long range")
 	arena.obstacles.append({"pos": Vector3.ZERO, "r": 3.0, "top_r": 1.7, "h": 2.0})
 	assert(arena.ground_height_at(Vector3.ZERO) == 2.0, "Pillar summit")
 	assert(is_equal_approx(arena.ground_height_at(Vector3(2, 0, 0)), 0.8), "Terrace landing")
