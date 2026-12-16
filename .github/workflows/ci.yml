@@ -14,7 +14,8 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # Playwright 1.56.1 ships Chromium headless shell and dependency lists for Ubuntu 24.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       GODOT_URL: https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable
