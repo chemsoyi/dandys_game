@@ -7,6 +7,7 @@ const Progress := preload("res://scripts/progress.gd")
 
 const WorldScript := preload("res://scripts/game_world.gd")
 const AudioScript := preload("res://scripts/audio.gd")
+const TouchControls := preload("res://scripts/touch_controls.gd")
 
 const GOLD := Color(1.0, 0.86, 0.35)
 const INK := Color(0.18, 0.1, 0.05)
@@ -57,7 +58,15 @@ var combo_label: Label
 var combo_tween: Tween
 var menu_cam: Camera3D
 
+## True while the player is using a touch screen; a key, gamepad or real mouse turns it off.
+var touch_mode := false
+var touch: TouchControls
+
 var autotest := false
+var auto_touch := false
+var touch_step := 0
+var touch_t := 0.0
+var touch_mark := 0.0
 var auto_ui := false
 var auto_char := 0
 var auto_seconds := 120.0
@@ -101,6 +110,7 @@ func _ready() -> void:
 	ui.layer = 10
 	add_child(ui)
 	_parse_args()
+	touch_mode = auto_touch or _is_handheld()
 	if auto_unlocktest:
 		_unlock_test()
 		get_tree().quit()
@@ -217,6 +227,9 @@ func _parse_args() -> void:
 		elif a == "--flyhold":
 			auto_flyhold = true
 			auto_keys = true
+		elif a == "--touch":
+			auto_touch = true
+			auto_keys = true
 		elif a == "--crowd":
 			auto_crowd = true
 		elif a == "--stomper":
@@ -251,6 +264,44 @@ func _shot(shot_name: String) -> void:
 	print("SHOT saved ", path)
 
 
+# ---------------------------------------------------------------- touch screens
+
+## Phones and tablets in the browser. An iPad calls itself a Mac, but no real Mac has a touch screen.
+func _is_handheld() -> bool:
+	return OS.has_feature("web_android") or OS.has_feature("web_ios") \
+			or (OS.has_feature("web_macos") and DisplayServer.is_touchscreen_available())
+
+
+func _set_touch_mode(on: bool) -> void:
+	if on == touch_mode:
+		return
+	touch_mode = on
+	_layout_hud()
+
+
+## Follows whatever the player is using right now.
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		_set_touch_mode(true)
+	elif (event is InputEventKey or event is InputEventJoypadButton) and event.pressed:
+		_set_touch_mode(false)
+	elif event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
+		_set_touch_mode(false)
+	elif event is InputEventJoypadMotion and absf(event.axis_value) > 0.5:
+		_set_touch_mode(false)
+
+
+## Swallows taps for a moment when cards pop up mid-fight, so a thumb that is
+## busy tapping JUMP doesn't pick a card by accident.
+func _guard_taps(s: Control) -> void:
+	if not touch_mode:
+		return
+	var guard := Control.new()
+	s.add_child(guard)
+	guard.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	get_tree().create_timer(0.4, true, false, true).timeout.connect(guard.queue_free)
+
+
 # ---------------------------------------------------------------- UI helpers
 
 func _label(text: String, size: int, color: Color = Color(1, 1, 1), outline: int = 8) -> Label:
@@ -268,7 +319,8 @@ func _button(text: String, cb: Callable, min_size: Vector2 = Vector2(260, 64)) -
 	b.text = text
 	b.custom_minimum_size = min_size
 	b.pressed.connect(_click)
-	b.pressed.connect(cb)
+	if cb.is_valid():
+		b.pressed.connect(cb)
 	return b
 
 
@@ -696,6 +748,11 @@ func _start_game(idx: int) -> void:
 	world.combo.connect(_show_combo)
 	_build_hud()
 	world.start(GameData.CHARACTERS[idx], selected_level, selected_difficulty)
+	touch = TouchControls.new()
+	touch.world = world
+	touch.pause_pressed.connect(_auto_pause)
+	hud.add_child(touch)
+	_layout_hud()
 	_label_canvas("Playing")
 	if autotest and auto_boss:
 		world.compress_bosses(20.0)
@@ -833,6 +890,19 @@ func _build_hud() -> void:
 	msg_label.modulate.a = 0.0
 
 
+## Moves the corners of the HUD out from under the thumbs while the touch controls show.
+func _layout_hud() -> void:
+	if hud == null or not is_instance_valid(hud) or touch == null:
+		return
+	touch.visible = touch_mode
+	info_label.offset_right = -100.0 if touch_mode else -24.0
+	boss_box.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE if touch_mode else Control.PRESET_BOTTOM_WIDE)
+	boss_box.offset_left = 340.0 if touch_mode else 240.0
+	boss_box.offset_right = -boss_box.offset_left
+	boss_box.offset_top = 66.0 if touch_mode else -80.0
+	boss_box.offset_bottom = 122.0 if touch_mode else -24.0
+
+
 func _update_hud() -> void:
 	if world == null or hud == null or world.player == null:
 		return
@@ -912,7 +982,7 @@ func _on_level_up(options: Array) -> void:
 	var s := _new_screen(0.55)
 	var v := _center_column(s)
 	v.add_child(_label("LEVEL UP!", 64, GOLD, 14))
-	v.add_child(_label("Choose a blessing  (1 / 2 / 3)", 24))
+	v.add_child(_label("Tap a blessing" if touch_mode else "Choose a blessing  (1 / 2 / 3)", 24))
 	var r := _row(v, 20)
 	var first: Button = null
 	for i in options.size():
@@ -927,7 +997,8 @@ func _on_level_up(options: Array) -> void:
 		if first == null:
 			first = b
 	first.grab_focus()
-	if autotest:
+	_guard_taps(s)
+	if autotest and not auto_touch:
 		auto_choice = String(options[0]["id"])
 		auto_choice_timer = 0.3
 
@@ -937,6 +1008,12 @@ func _choose(id: String) -> void:
 	get_tree().paused = false
 	if world:
 		world.apply_upgrade(id)
+
+
+## Pauses a running game; does nothing if it is already stopped.
+func _auto_pause() -> void:
+	if world and not world.awaiting_choice and not world.finished and not paused_overlay:
+		_toggle_pause()
 
 
 func _toggle_pause() -> void:
@@ -953,6 +1030,13 @@ func _toggle_pause() -> void:
 	var resume := _button("RESUME", _toggle_pause)
 	v.add_child(resume)
 	v.add_child(_button("RESTART", func() -> void: _start_game(selected)))
+	var music := _button("", Callable())
+	var name_music := func() -> void: music.text = "MUSIC: ON" if Sfx.inst.music_enabled else "MUSIC: OFF"
+	music.pressed.connect(func() -> void:
+		Sfx.toggle_music()
+		name_music.call())
+	name_music.call()
+	v.add_child(music)
 	v.add_child(_button("MAIN MENU", _show_title))
 	resume.grab_focus()
 	_label_canvas("Paused")
@@ -996,6 +1080,7 @@ func _on_game_over(victory: bool) -> void:
 	r.add_child(_button("CHANGE MAP", _show_level_select, Vector2(220, 64)))
 	r.add_child(_button("MAIN MENU", _show_title, Vector2(220, 64)))
 	(first if first else again).grab_focus()
+	_guard_taps(s)
 	if autotest:
 		_shot("6_gameover")
 
@@ -1020,6 +1105,9 @@ func _unhandled_input(event: InputEvent) -> void:
 # ---------------------------------------------------------------- loop & autotest
 
 func _process(delta: float) -> void:
+	# Menus turn the first finger into mouse clicks. During play the fingers belong to the touch
+	# controls; otherwise a thumb on the joystick would block other fingers from tapping a card.
+	Input.emulate_mouse_from_touch = world == null or get_tree().paused
 	if menu_world:
 		_animate_menu(delta)
 
@@ -1059,6 +1147,9 @@ func _physics_process(delta: float) -> void:
 			_start_game(auto_char)
 		return
 	if world == null or world.player == null:
+		return
+	if auto_touch:
+		_touch_test(delta)
 		return
 	if auto_choice != "":
 		auto_choice_timer -= delta
@@ -1262,6 +1353,120 @@ func _flyhold_test(p) -> void:
 		"done":
 			print("AUTOTEST_DONE")
 			get_tree().quit()
+
+
+## --touch: plays with real (simulated) fingers and checks every on-screen control.
+func _touch_test(delta: float) -> void:
+	var p = world.player
+	var left := Vector2(150.0, touch.size.y - 150.0)
+	var swipe := Vector2(touch.size.x * 0.7, touch.size.y * 0.5)
+	var steps := [
+		[0.2, func() -> void:
+			world.disable_bosses()
+			touch_mark = p.global_position.x
+			_finger(0, left, true)],
+		[0.25, func() -> void: _slide(0, left + Vector2(80, 0), Vector2(80, 0))],
+		[0.8, func() -> void:
+			_check("joystick moves the guardian", p.global_position.x > touch_mark + 1.5)
+			_finger(7, touch.jump_center(), true)],
+		[0.9, func() -> void:
+			_check("second finger jumps while moving", not p.is_on_floor() and p.velocity.x > 1.0)
+			_finger(7, touch.jump_center(), false)],
+		[1.05, func() -> void:
+			touch_mark = p.pounds
+			_finger(7, touch.jump_center(), true)],
+		[1.1, func() -> void: _finger(7, touch.jump_center(), false)],
+		[1.2, func() -> void: _check("tap in mid-air ground-pounds", p.pounding or p.pounds > touch_mark)],
+		[2.2, func() -> void:
+			touch_mark = p.dashes
+			_finger(7, touch.dash_center(), true)],
+		[2.3, func() -> void:
+			_check("DASH dashes", p.dashes > touch_mark)
+			_finger(7, touch.dash_center(), false)
+			touch_mark = world.cam_yaw_target],
+		[2.4, func() -> void: _finger(7, swipe, true)],
+		[2.45, func() -> void: _slide(7, swipe - Vector2(100, 0), Vector2(-100, 0))],
+		[2.5, func() -> void:
+			_check("swiping turns the camera", world.cam_yaw_target > touch_mark + 0.5)
+			_finger(7, swipe, false)],
+		[3.0, func() -> void: _finger(0, left, false)],
+		[3.1, func() -> void:
+			_check("lifting the thumb stops the guardian", not Input.is_action_pressed("move_right"))
+			_finger(7, touch.jump_center(), true)],
+		[4.4, func() -> void:
+			_check("holding JUMP flies only for flyers", p.flying == p.can_fly)
+			_finger(0, left, true)],
+		[4.5, func() -> void: _finger(9, touch.pause_center(), true)],
+		[4.7, func() -> void:
+			_shot("13_touch_pause")
+			_check("pause button pauses and lets go of every control", get_tree().paused and paused_overlay
+				and touch.fingers.is_empty() and not Input.is_action_pressed("jump"))
+			for i: int in [0, 7, 9]:
+				_finger(i, left, false)],
+		[4.9, func() -> void: _tap_button(0, true)],
+		[4.95, func() -> void: _tap_button(0, false)],
+		[5.1, func() -> void:
+			_check("tapping RESUME resumes", not get_tree().paused)
+			_finger(0, left, true)
+			world.add_xp(world.xp_next)],
+		[5.2, func() -> void: _tap_button(1, true)],
+		[5.25, func() -> void: _tap_button(1, false)],
+		[5.4, func() -> void:
+			_check("a stray tap right after a level-up picks nothing", world.awaiting_choice)
+			_shot("14_touch_levelup")],
+		[5.8, func() -> void: _tap_button(1, true)],
+		[5.85, func() -> void: _tap_button(1, false)],
+		[6.0, func() -> void:
+			_check("card can be tapped with a thumb still on the joystick", not world.awaiting_choice)
+			_slide(0, left + Vector2(60, 0), Vector2(60, 0))],
+		[6.05, func() -> void: _slide(0, left + Vector2(140, 0), Vector2(80, 0))],
+		[6.1, func() -> void:
+			_check("thumb picks up the joystick again", Input.is_action_pressed("move_right"))
+			touch.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+			_check("losing focus lets go", not Input.is_action_pressed("move_right"))
+			_finger(0, left, false)
+			_shot("15_touch_play")],
+		[6.3, func() -> void: _send_key(KEY_A)],
+		[6.4, func() -> void:
+			_check("a key hides the touch controls", not touch.visible)
+			_finger(0, swipe, true)
+			_finger(0, swipe, false)],
+		[6.5, func() -> void:
+			_check("a touch brings them back", touch.visible)
+			print("AUTOTEST_DONE")
+			get_tree().quit()],
+	]
+	touch_t += delta
+	if touch_step < steps.size() and touch_t >= float(steps[touch_step][0]):
+		touch_step += 1
+		(steps[touch_step - 1][1] as Callable).call()
+
+
+func _check(label: String, ok: bool) -> void:
+	print("AUTOTEST %s %s" % ["PASS" if ok else "FAIL", label])
+
+
+func _finger(index: int, pos: Vector2, pressed: bool) -> void:
+	var ev := InputEventScreenTouch.new()
+	ev.index = index
+	ev.position = get_viewport().get_final_transform() * pos
+	ev.pressed = pressed
+	Input.parse_input_event(ev)
+
+
+func _slide(index: int, pos: Vector2, relative: Vector2) -> void:
+	var to_window := get_viewport().get_final_transform()
+	var ev := InputEventScreenDrag.new()
+	ev.index = index
+	ev.position = to_window * pos
+	ev.relative = to_window.basis_xform(relative)
+	Input.parse_input_event(ev)
+
+
+func _tap_button(index: int, pressed: bool) -> void:
+	var buttons := screen.find_children("*", "Button", true, false) if screen else []
+	if index < buttons.size():
+		_finger(9, (buttons[index] as Button).get_global_rect().get_center(), pressed)
 
 
 ## --chesttest: applies every chest buff and curse in turn and checks it takes effect

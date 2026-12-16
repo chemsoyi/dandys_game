@@ -69,6 +69,8 @@ jobs:
           }
           test_game --unlocktest
           test_game --autotest=0 --seconds=15 --boss
+          test_game --autotest=0 --touch
+          test_game --autotest=3 --touch
       - name: Export Windows, Linux and Web
         run: |
           dest="$HOME/.local/share/godot/export_templates/4.8.stable"
