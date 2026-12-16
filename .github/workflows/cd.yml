@@ -2,6 +2,10 @@ name: CD
 on:
   workflow_dispatch:
     inputs:
+      retry_itch:
+        description: 'Upload the latest existing GitHub Release to itch.io only (leave version blank)'
+        type: boolean
+        default: false
       release_version:
         description: 'Publish from main. Enter a new version (e.g. 0.1.0) or leave blank for automatic versioning.'
         type: string
@@ -32,14 +36,21 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: next
+        if: inputs.retry_itch != true
         env:
           RELEASE_VERSION: ${{ inputs.release_version }}
         run: |
           version=$(python3 tools/next_version.py "$RELEASE_VERSION")
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Next release: ${version:-none}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check retry inputs
+        if: inputs.retry_itch && inputs.release_version != ''
+        run: |
+          echo "::error::Leave the version blank when retrying the latest itch.io upload."
+          exit 1
 
   build:
+    if: inputs.retry_itch != true
     needs: version
     uses: ./.github/workflows/ci.yml
     with:
@@ -68,25 +79,49 @@ jobs:
 
   itch:
     needs: [version, release]
+    if: >-
+      !cancelled() && needs.version.result == 'success' &&
+      (needs.release.result == 'success' || inputs.retry_itch == true)
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions: {}
+    permissions:
+      contents: read
     steps:
       - uses: actions/download-artifact@v4
+        if: inputs.retry_itch != true
         with:
           name: GardenGuard
+      - name: Download latest published release for retry
+        id: retry
+        if: inputs.retry_itch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'GardenGuard-*.zip'
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          echo "Retrying itch.io for $tag" >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify all game archives before uploading
+        run: |
+          for platform in windows linux web; do
+            unzip -tq "GardenGuard-$platform.zip"
+          done
       - name: Install Butler
         run: |
-          curl -fsSL --retry 3 https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default -o butler.zip
+          curl -fsSL --retry 3 --connect-timeout 15 --max-time 90 \
+            https://github.com/itchio/butler/releases/download/v15.32.0/butler-linux-amd64.zip -o butler.zip
+          echo "5db7b053fc9b578b86ffaf3520a12b952eb95c9225171cc5720dfbc9fe4574b3  butler.zip" | sha256sum --check
           unzip -q butler.zip -d tools
-          chmod +x tools/butler
-          tools/butler -V
+          chmod +x tools/linux-amd64/butler
+          tools/linux-amd64/butler -V
       - name: Upload Windows, Linux and Web to itch.io
         env:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
-          VERSION: ${{ needs.version.outputs.version }}
+          VERSION: ${{ steps.retry.outputs.version || needs.version.outputs.version }}
         run: |
+          test -n "$VERSION" || { echo "Missing release version"; exit 1; }
           test -n "$BUTLER_API_KEY" || { echo "Missing BUTLER_API_KEY"; exit 1; }
           for platform in windows linux web; do
-            tools/butler push "GardenGuard-$platform.zip" "chemsoyi/garden-guard:$platform" --userversion "$VERSION"
+            tools/linux-amd64/butler push "GardenGuard-$platform.zip" "chemsoyi/garden-guard:$platform" --userversion "$VERSION"
           done
