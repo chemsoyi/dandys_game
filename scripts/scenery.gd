@@ -195,6 +195,9 @@ static func add_island(parent: Node3D, radius: float, rng: RandomNumberGenerator
 	parent.add_child(deco)
 	if theme_id != "menu":
 		_add_horizon(deco, th, theme_id)
+		for i in 6:
+			var angle := TAU * (i + 0.25) / 6
+			_windmill(deco, angle, radius + 2.6, th)
 	_scatter_decor(deco, String(th["decor"]), radius, rng)
 
 	var tuft_color: Color = th["tuft"]
@@ -228,6 +231,27 @@ static func add_island(parent: Node3D, radius: float, rng: RandomNumberGenerator
 
 ## A continuous faceted skyline outside the camera's orbit. One mesh for both
 ## ridges, with a private seed so decoration never changes gameplay placement.
+static func _windmill(parent: Node3D, angle: float, distance: float, th: Dictionary) -> void:
+	var mill := Node3D.new()
+	parent.add_child(mill)
+	mill.rotation.y = angle
+	mill.position = Vector3.FORWARD.rotated(Vector3.UP, angle) * distance
+	var trim: Color = th["pillar_top"]
+	CharacterModel.cylinder(mill, 0.68, 3.8, th["pillar"], Vector3.UP * 1.9)
+	CharacterModel.cone(mill, 1.05, 1.6, trim, Vector3.UP * 4.55)
+	var wheel := Node3D.new()
+	mill.add_child(wheel)
+	wheel.position = Vector3(0, 3.25, 1.1)
+	for i in 4:
+		var arm := Node3D.new()
+		wheel.add_child(arm)
+		arm.rotation.z = i * PI / 2
+		CharacterModel.box(arm, Vector3(0.1, 2.0, 0.1), trim, Vector3.UP)
+		CharacterModel.box(arm, Vector3(0.48, 1.35, 0.08), Color("fff1cd"), Vector3(0.23, 1.3, 0))
+	CharacterModel.sphere(wheel, 0.28, Color("ffae40"), Vector3.ZERO)
+	wheel.create_tween().set_loops().tween_property(wheel, "rotation:z", TAU, 12.0).as_relative()
+
+
 static func _add_horizon(parent: Node3D, th: Dictionary, id: String) -> void:
 	var random := RandomNumberGenerator.new()
 	random.seed = id.hash()

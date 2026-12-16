@@ -23,6 +23,15 @@ func _initialize() -> void:
 		arena._move_lifts()
 		assert(is_equal_approx(arena.ground_height_at(Vector3.ZERO), 2.0 + direction * 0.7), "Lift travel")
 		assert(is_equal_approx(arena.ground_height_at(Vector3(2, 0, 0)), 0.8), "Landing stays fixed")
+	var number := Label3D.new()
+	arena.time_alive = 0.1
+	arena.hit_groups.append({"start": 0.0, "origin": Vector3.ZERO, "total": 5.0, "count": 1, "big": false, "label": number})
+	assert(arena._group_hit(Vector3.RIGHT, 10, false) and number.text.begins_with("15"), "Sum nearby hits")
+	assert(not arena._group_hit(Vector3.ZERO, 10, true), "Separate heavy hits")
+	assert(not arena._group_hit(Vector3.RIGHT * 3, 10, false), "Separate distant hits")
+	arena.time_alive = 0.3
+	assert(not arena._group_hit(Vector3.ZERO, 10, false), "Separate delayed hits")
+	number.free()
 	arena.free()
 	# A predicted stomp must descend through the head before the floor.
 	var hit := Guardian._time_to_height(0, 10, 1.5, 20)

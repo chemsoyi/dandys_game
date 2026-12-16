@@ -56,6 +56,8 @@ var pending_levels := 0
 var awaiting_choice := false
 var spawn_timer := 1.0
 var shake_amt := 0.0
+var hit_groups: Array[Dictionary] = []
+var spare_labels: Array[Label3D] = []
 var cam_focus := Vector3.ZERO
 var cam_yaw := 0.0
 var cam_yaw_target := 0.0
@@ -1066,7 +1068,20 @@ func warn_area(owner_node: Node3D, radius: float, duration: float) -> void:
 	# Keep the danger boundary visible from frame one. The inner ring
 	# reaches it as the attack lands, even on bright ground.
 	var edge := TorusMesh.new()
-	edge.inner_radius = radius - 0.16
+	edge.inner_radius = radius - 0.24
+	# Bright radial marks distinguish hostile circles from expanding friendly effects.
+	var ink := CharacterModel.overlay_mat(Color("fff3c4"))
+	ink.render_priority = 11
+	for i in 12:
+		var tick := MeshInstance3D.new()
+		var mark := BoxMesh.new()
+		mark.size = Vector3(0.38, 0.04, 0.14)
+		tick.mesh = mark
+		tick.material_override = ink
+		tick.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tick.rotation.y = TAU * i / 12
+		tick.position = Vector3.RIGHT.rotated(Vector3.UP, tick.rotation.y) * (radius - 0.2)
+		mi.add_child(tick)
 	edge.outer_radius = radius
 	edge.rings = 56
 	edge.ring_segments = 5
@@ -1084,8 +1099,32 @@ func warn_area(owner_node: Node3D, radius: float, duration: float) -> void:
 	tw.tween_callback(mi.queue_free)
 
 
+func _group_hit(pos: Vector3, amount: float, big: bool) -> bool:
+	for group in hit_groups:
+		if group.big != big or time_alive - group.start > 0.18:
+			continue
+		if pos.distance_squared_to(group.origin) < 4.0:
+			group.total += amount
+			group.count += 1
+			group.label.text = "%d (%d)" % [roundi(group.total), group.count]
+			return true
+	return false
+
+
 func show_damage(pos: Vector3, amount: float, big: bool = false, text: String = "") -> void:
-	var l := Label3D.new()
+	if text.is_empty() and _group_hit(pos, amount, big):
+		return
+	var l: Label3D
+	if spare_labels.is_empty():
+		l = Label3D.new()
+		add_child(l)
+	else:
+		l = spare_labels.pop_back()
+		l.visible = true
+	l.scale = Vector3.ONE
+	var group := {"start": time_alive, "origin": pos, "total": amount, "count": 1, "big": big, "label": l}
+	if text.is_empty():
+		hit_groups.append(group)
 	l.text = text if text != "" else str(int(round(amount)))
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
@@ -1093,8 +1132,7 @@ func show_damage(pos: Vector3, amount: float, big: bool = false, text: String = 
 	l.outline_size = 12
 	l.pixel_size = 0.006
 	l.modulate = Color(1.0, 0.9, 0.3) if big else Color(1, 1, 1)
-	l.position = pos + Vector3(randf_range(-0.3, 0.3), 0.0, 0.0)
-	add_child(l)
+	l.position = pos + Vector3.UP * (0.3 if big else 0.0)
 	var tw := l.create_tween()
 	tw.set_parallel(true)
 	if big:
@@ -1102,4 +1140,10 @@ func show_damage(pos: Vector3, amount: float, big: bool = false, text: String = 
 		tw.tween_property(l, "scale", Vector3.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(l, "position:y", l.position.y + (1.8 if big else 1.2), 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(l, "modulate:a", 0.0, 0.4).set_delay(0.2)
-	tw.chain().tween_callback(l.queue_free)
+	tw.chain().tween_callback(func() -> void:
+		hit_groups.erase(group)
+		if spare_labels.size() < 20:
+			l.visible = false
+			spare_labels.append(l)
+		else:
+			l.queue_free())
