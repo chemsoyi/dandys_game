@@ -1,0 +1,171 @@
+## Loaded with preload() as TouchControls by main.gd.
+extends Control
+## On-screen controls for phones and tablets: a floating joystick on the left, JUMP and DASH
+## on the right, a pause button in the top corner, and swiping the empty right side turns the
+## camera. Every finger is tracked on its own, so moving and jumping work at the same time.
+## It presses the same input actions as the keyboard, so the guardian needs no special handling.
+
+signal pause_pressed
+
+const STICK_RADIUS := 70.0
+const JUMP_RADIUS := 64.0
+const DASH_RADIUS := 46.0
+const PAUSE_RADIUS := 30.0
+## Buttons catch touches a little outside their edge, since thumbs are not precise.
+const HIT_MARGIN := 1.25
+## Camera turn in radians per unit swiped.
+const SWIPE_TURN := 0.007
+const MOVE_ACTIONS := ["move_left", "move_right", "move_up", "move_down"]
+
+var world
+## What each finger is doing: touch index -> "stick", "jump", "dash", "camera" or "none".
+var fingers := {}
+var stick_origin := Vector2.ZERO
+var stick := Vector2.ZERO
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	process_mode = Node.PROCESS_MODE_PAUSABLE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func jump_center() -> Vector2:
+	return size - Vector2(104.0, 108.0)
+
+
+func dash_center() -> Vector2:
+	return size - Vector2(232.0, 74.0)
+
+
+func pause_center() -> Vector2:
+	return Vector2(size.x - 48.0, 56.0)
+
+
+func _notification(what: int) -> void:
+	# A pause, a level-up card, a lost window or a switch to the keyboard must never
+	# leave the guardian running or flying on its own.
+	if what in [NOTIFICATION_PAUSED, NOTIFICATION_EXIT_TREE, NOTIFICATION_VISIBILITY_CHANGED,
+			NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+		release_all()
+
+
+func release_all() -> void:
+	for index: int in fingers.keys():
+		_lift(index)
+
+
+func _input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if event is InputEventScreenTouch:
+		_lift(event.index)
+		if event.pressed:
+			_touch(event.index, event.position)
+	elif event is InputEventScreenDrag:
+		if not fingers.has(event.index):
+			# A thumb that stayed down through a level-up picks up the joystick again.
+			if _in_stick_area(event.position) and not "stick" in fingers.values():
+				_touch(event.index, event.position)
+		elif fingers[event.index] == "stick":
+			_move_stick(event.position)
+		elif fingers[event.index] == "camera":
+			world.cam_yaw_target -= event.relative.x * SWIPE_TURN
+
+
+func _in_stick_area(pos: Vector2) -> bool:
+	return pos.x < size.x * 0.45
+
+
+func _touch(index: int, pos: Vector2) -> void:
+	var role := "camera"
+	if pos.distance_to(pause_center()) < PAUSE_RADIUS * HIT_MARGIN:
+		pause_pressed.emit()
+		return
+	if pos.distance_to(jump_center()) < JUMP_RADIUS * HIT_MARGIN:
+		role = "jump"
+	elif pos.distance_to(dash_center()) < DASH_RADIUS * HIT_MARGIN:
+		role = "dash"
+	elif _in_stick_area(pos):
+		role = "stick"
+	if role != "camera" and role in fingers.values():
+		role = "none"  # a second finger on the same control does nothing
+	fingers[index] = role
+	if role == "stick":
+		# Keep the whole ring on screen even when the thumb lands near the edge.
+		var room := Vector2(STICK_RADIUS, STICK_RADIUS) * 0.8
+		stick_origin = pos.clamp(room, (size - room).max(room))
+		_move_stick(pos)
+	elif role == "jump" or role == "dash":
+		Input.action_press(role)
+
+
+func _lift(index: int) -> void:
+	var role: String = fingers.get(index, "none")
+	fingers.erase(index)
+	if role == "stick":
+		stick = Vector2.ZERO
+		for action: String in MOVE_ACTIONS:
+			Input.action_release(action)
+	elif role == "jump" or role == "dash":
+		Input.action_release(role)
+
+
+func _move_stick(pos: Vector2) -> void:
+	stick = ((pos - stick_origin) / STICK_RADIUS).limit_length(1.0)
+	var amounts := [-stick.x, stick.x, -stick.y, stick.y]
+	for i in MOVE_ACTIONS.size():
+		if amounts[i] > 0.0:
+			Input.action_press(MOVE_ACTIONS[i], amounts[i])
+		else:
+			Input.action_release(MOVE_ACTIONS[i])
+
+
+# ---------------------------------------------------------------- drawing
+
+func _process(_delta: float) -> void:
+	if visible:
+		queue_redraw()
+
+
+func _draw() -> void:
+	if world == null or world.player == null:
+		return
+	var p = world.player
+	var held := fingers.values()
+	var using := "stick" in held
+	var origin := stick_origin if using else Vector2(130.0, size.y - 130.0)
+	_disc(origin, STICK_RADIUS, Color(1, 1, 1), 0.22 if using else 0.12)
+	draw_circle(origin + stick * STICK_RADIUS, 30.0, Color(1, 1, 1, 0.75 if using else 0.35), true, -1.0, true)
+
+	_disc(jump_center(), JUMP_RADIUS, Color(0.45, 0.85, 0.4), 0.85 if "jump" in held else 0.5)
+	if p.can_fly:
+		_ring(jump_center(), JUMP_RADIUS + 8.0, p.fly_meter / p.fly_max, Color(1.0, 0.85, 0.3))
+	_caption(jump_center(), "JUMP", 26)
+
+	var ready_amount := 1.0 - clampf(p.dash_cd / p.dash_cooldown_max, 0.0, 1.0)
+	_disc(dash_center(), DASH_RADIUS, Color(0.3, 0.8, 0.85), (0.85 if "dash" in held else 0.5) if ready_amount >= 1.0 else 0.2)
+	_ring(dash_center(), DASH_RADIUS + 6.0, ready_amount, Color(0.4, 0.95, 0.9))
+	_caption(dash_center(), "DASH", 20)
+
+	_disc(pause_center(), PAUSE_RADIUS, Color(0.1, 0.07, 0.12), 0.55)
+	for side: float in [-1.0, 1.0]:
+		draw_rect(Rect2(pause_center() + Vector2(side * 7.0 - 3.5, -11.0), Vector2(7.0, 22.0)), Color(1, 1, 1, 0.9))
+
+
+func _disc(center: Vector2, radius: float, color: Color, alpha: float) -> void:
+	draw_circle(center, radius, Color(color, alpha), true, -1.0, true)
+	draw_arc(center, radius, 0.0, TAU, 48, Color(1, 1, 1, 0.5), 3.0, true)
+
+
+func _ring(center: Vector2, radius: float, amount: float, color: Color) -> void:
+	if amount > 0.01:
+		draw_arc(center, radius, -PI / 2.0, -PI / 2.0 + TAU * clampf(amount, 0.0, 1.0), 48, color, 5.0, true)
+
+
+func _caption(center: Vector2, text: String, font_size: int) -> void:
+	var font := get_theme_default_font()
+	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var pos := center + Vector2(-width / 2.0, font_size * 0.36)
+	draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 8, Color(0.1, 0.06, 0.08, 0.9))
+	draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
