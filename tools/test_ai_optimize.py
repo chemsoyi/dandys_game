@@ -10,9 +10,12 @@ from urllib.error import HTTPError
 import ai_optimize as ai
 
 
-def response(score):
+def response(score, **overrides):
     item = dict(score=score, evidence="garden 0:05", strengths="Clear", issue="Flat",
-                fix="Add depth", confidence="high")
+                fix="Vary the platform heights.", confidence="high",
+                suggestion="Mark the landing with a shadow.",
+                verification="Jump at dusk and check that the landing stays visible.")
+    item.update(overrides)
     feedback = {key: item for key in ai.CATEGORIES}
     return json.dumps({"status": "completed", "usage": {"input_tokens": 100_000, "output_tokens": 5_000},
                        "output": [{"type": "reasoning"}, {"type": "message", "content": [
@@ -76,7 +79,17 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual([c["type"] for c in content],
                          ["input_text", "input_video_reference", "input_text", "input_image", "input_text"])
         self.assertEqual(content[1]["file_id"], "file-1")
+        self.assertEqual(content[-1]["text"], ai.PROMPT)
+        schema = body["text"]["format"]["schema"]
+        for category in ai.CATEGORIES:
+            for field in ("suggestion", "verification"):
+                self.assertIn(field, schema["properties"][category]["required"])
         self.assertNotIn(b"fixture", sent[1].data)
+
+    def test_actionable_feedback_required_even_at_full_score(self):
+        for field in ("suggestion", "verification"):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, f"Missing gameplay {field}"):
+                ai.parse(response(5, **{field: "  "}))
 
     @patch.dict(os.environ, OPENAI_API_KEY="fixture")
     @patch("ai_optimize.request.urlopen")
@@ -137,6 +150,9 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual([call.args[0] for call in send.call_args_list], ["gpt-first"]*3)
         self.assertEqual(json.loads((run / "state.json").read_text())["next"], "confirmed")
         self.assertEqual(len(list(run.glob("*/report.md"))), 3)
+        report = (run / "00-baseline/report.md").read_text(encoding="utf8")
+        self.assertEqual(report.count("**Improvement suggestion** Mark the landing"), 4)
+        self.assertEqual(report.count("**Verification** Jump at dusk"), 4)
 
     @patch("ai_optimize.subprocess.check_output", return_value="abc")
     @patch("ai_optimize.judge", return_value=b"{}")

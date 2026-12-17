@@ -28,23 +28,46 @@ CLIPS = ("garden", "phone", "map2", "map3", "map4", "map5")
 SHOTS = ("garden/2_select", "garden/2b_maps", "garden/3_gameplay",
          "garden/4_levelup", "phone/13_touch_pause", "phone/15_touch_play",
          "garden/7_jump_guide", "map4/3_gameplay")
-FIELDS = ("evidence", "strengths", "issue", "fix", "confidence")
-PROMPT = """Evaluate Garden Guard as an independent game reviewer.
-The file name comes before each video and screenshot.
-Inspect every clip from start to end, frames and audio, before scoring.
-Use at least 4 frames per second for combat, jumps and bosses, and look closer at anything unclear.
-Score each dimension 1 to 5 in half-point increments.
-1 severe barriers; 2 recurring friction; 3 functional with meaningful flaws; 4 polished with minor issues; 5 exceptional across scenarios.
-Judge game quality, not recording quality.
-Godot scripted play with audio at 15fps (not real FPS); garden is accelerated bosses, automated movement and upgrades, invulnerable test, simulated loss at time cap.
-Phone is emulated touch; test profile bypasses locks.
-Other clips sample varied characters across maps 2-5.
-Game includes 13 unlockable guardians, 6 stages, 3 difficulties, character-specific weapons with evolutions, hazards, upgrades, chests, dashes and stomps.
-Judge (gameplay) core gameplay & experience consistency, (content) depth and replay value, (usability) interaction, audiovisuals and usability, (scenes) 3D scenes.
-Don't infer player retention or actual device performance.
-For each dimension give score, evidence (files and timestamps), strengths, issue, fix (concrete highest-value improvement) and confidence.
-Be specific: one to four sentences per field.
-Use 0 for insufficient evidence."""
+FIELDS = ("evidence", "strengths", "issue", "fix", "suggestion", "verification", "confidence")
+PROMPT = """Review Garden Guard independently. Help the developer decide what to improve next
+and how to tell whether players benefit. Score only the build shown.
+
+Inspect every named clip from start to finish, including audio, and examine the screenshots.
+Sample combat, jumps and boss attacks at least four times per second. Revisit unclear moments.
+These are scripted 15 fps recordings. The garden run accelerates boss arrival, automates movement
+and upgrades, grants invulnerability and forces a loss at the time limit. Touch is emulated and
+the test profile bypasses locks. Other clips sample different guardians across maps 2 to 5.
+Account for those conditions. Avoid claims about real device performance, retention or unseen play.
+The design includes 13 guardians, 6 stages, 3 difficulties, evolving weapons, hazards, upgrades,
+chests, dashes and stomps. Use this context to interpret the footage. Verify features before
+recommending them and distinguish an unseen feature from a missing one.
+
+Evaluate each category independently.
+- gameplay covers control, combat feedback, fairness and consistency across encounters.
+- content covers meaningful choices, progression, encounter variety and reasons to replay.
+- usability covers touch and desktop interaction, HUD legibility, visual cues and sound.
+- scenes covers 3D depth, navigation, camera framing, occlusion and biome identity.
+
+Use half-point steps from 1 to 5. A 1 means severe barriers, 2 recurring friction, 3 functional
+play with meaningful flaws, 4 polished play with minor issues and 5 exceptional play across
+scenarios. Score the observed experience before considering any proposed changes.
+
+For every category write concise, specific feedback in the required fields.
+- evidence: Cite a filename and timestamp or screenshot and describe the observable event.
+- strengths: Identify a player benefit worth preserving.
+- issue: Explain the most consequential observed limitation and its effect on the player.
+- fix: Give the smallest practical change that addresses that limitation. If no defect is
+  evident, say so in issue and fix. Do not invent a problem to justify a recommendation.
+- suggestion: Propose one distinct enhancement even for a high score. Anchor it in a moment
+  above, describe what the player would see, hear or do differently, and explain why it helps.
+  Avoid repeating the fix or proposing generic polish. Label speculative ideas as experiments.
+- verification: Describe a repeatable playtest with an action, an observable success criterion
+  and a check that the strength is preserved. Cover both the fix and the suggestion where relevant.
+- confidence: Give high, medium or low and explain the main evidence limitation.
+
+If evidence is insufficient for a category, score it 0. Identify the gap, mark unsupported
+findings as unknown and use suggestion and verification to specify what to capture and inspect.
+Keep each field to one to three sentences. Avoid repeating advice across categories."""
 
 
 def settings(path, model=None, cycles=None):
@@ -218,7 +241,7 @@ def parse(raw):
         if type(score) not in (int, float) or not (score == 0 or 1 <= score <= 5):
             raise ValueError("Invalid score")
         for field in FIELDS:
-            if not isinstance(item[field], str) or not item[field].strip():
+            if not isinstance(item.get(field), str) or not item[field].strip():
                 raise ValueError(f"Missing {key} {field}")
     return result
 
@@ -286,7 +309,9 @@ def step(run, cfg, source, begin):
         (folder / "scores.json").write_text(json.dumps(result, indent=2), encoding="utf8")
         for key in CATEGORIES:
             lines.append(f"## {key} | {result[key]['score']}/5")
-            lines.extend(f"**{k}** {v}" for k, v in result[key].items() if k != "score")
+            for field in FIELDS:
+                label = "Improvement suggestion" if field == "suggestion" else field.capitalize()
+                lines.append(f"**{label}** {result[key][field]}")
         scores = [result[key]["score"] for key in CATEGORIES]
         state["next"] = decide(cfg, state, scores, action == "confirm")
     except Exception as exc:
