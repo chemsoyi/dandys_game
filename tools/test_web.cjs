@@ -30,6 +30,30 @@ async function open(browser, options) {
   const errors = [];
   const context = await browser.newContext(options);
   const page = await context.newPage();
+  // Observe the actual mix without changing the game's routing or starting playback.
+  await page.addInitScript(() => {
+    // Exercise the Safari session request separately from real Chromium audio.
+    if (/iPhone|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints) {
+      Object.defineProperty(navigator, 'audioSession', { value: { type: 'auto' } });
+    }
+    window.earlySources = 0;
+    window.effectsStarted = 0;
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (!navigator.userActivation.hasBeenActive && this.loop) window.earlySources++;
+      if (!this.loop && this.buffer?.duration < 1) window.effectsStarted++;
+      return start.apply(this, args);
+    };
+    const connect = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function (destination, ...args) {
+      if (destination === this.context.destination) {
+        window.gameAudio = this.context;
+        window.meter ??= this.context.createAnalyser();
+        connect.call(this, window.meter);
+      }
+      return connect.call(this, destination, ...args);
+    };
+  });
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', msg => {
     if (msg.type() === 'error' || /SCRIPT ERROR:|ERROR:/.test(msg.text())) {
@@ -45,6 +69,18 @@ async function open(browser, options) {
   return { context, page, screen, errors };
 }
 
+async function expectSound(page) {
+  // Let the menu click finish before checking for sustained music.
+  await page.waitForTimeout(1000);
+  await page.waitForFunction(() => {
+    if (window.gameAudio?.state !== 'running') return false;
+    const samples = new Float32Array(window.meter.fftSize);
+    window.meter.getFloatTimeDomainData(samples);
+    return samples.some(s => Math.abs(s) > 0.001);
+  }, null, { timeout: 10000 });
+  console.log('  Audio signal detected');
+}
+
 async function playWithKeyboard(browser) {
   console.log('keyboard and mouse');
   const { context, page, screen, errors } = await open(browser, { viewport: { width: 1280, height: 720 } });
@@ -52,6 +88,7 @@ async function playWithKeyboard(browser) {
   await page.locator('canvas').focus();
   await page.keyboard.press('Enter');
   await screen('Choose guardian');
+  await expectSound(page);
   await page.mouse.click(750, 660);
   await screen('Choose map');
   await page.mouse.click(750, 660);
@@ -92,8 +129,14 @@ async function playWithTouch(browser, name, device) {
   await screen('Play');
   await page.waitForTimeout(500);
   await shot('1-title');
+  assert.equal(await page.evaluate(() => window.earlySources), 0, 'Music started before activation');
   await tap(view.w / 2 - 142, view.h - (compact ? 108 : 138));
   await screen('Choose guardian');
+  if (name !== 'android') {
+    assert.equal(await page.evaluate(() => navigator.audioSession.type), 'playback');
+  }
+  await expectSound(page);
+  assert.ok(await page.evaluate(() => window.effectsStarted > 0), 'No menu sound effect');
   await page.waitForTimeout(500);
   await shot('2-guardian');
   await next();
@@ -103,6 +146,7 @@ async function playWithTouch(browser, name, device) {
   await next();
   await screen('Playing');
 
+  await expectSound(page);
   // Run with the left thumb while the right one jumps, then pause with a third finger.
   await down(0, 150, view.h - 150);
   await move(0, 210, view.h - 150);
@@ -127,10 +171,13 @@ async function playWithTouch(browser, name, device) {
     document.dispatchEvent(new Event('visibilitychange'));
   });
   await screen('Paused');
+  await page.evaluate(() => window.gameAudio.suspend());
   await page.evaluate(() => {
     delete document.hidden;
     document.dispatchEvent(new Event('visibilitychange'));
   });
+  await tap(view.w / 2, 20);
+  await expectSound(page);
 
   // Holding the device upright asks to turn it back.
   await page.setViewportSize({ width: height, height: width });
@@ -147,7 +194,7 @@ async function playWithTouch(browser, name, device) {
 async function run() {
   const browser = await chromium.launch({
     executablePath: process.env.CHROME_PATH,
-    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=user-gesture-required'],
   });
   try {
     await playWithKeyboard(browser);

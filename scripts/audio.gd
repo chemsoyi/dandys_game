@@ -23,6 +23,7 @@ var music_a: AudioStreamPlayer
 var music_b: AudioStreamPlayer
 var current_track := ""
 var music_enabled := true
+var waiting_for_input := false
 ## In headless runs (automated tests) there is no audio device; the dummy driver never
 ## finishes playbacks, which shows up as leaks at exit. So stay silent there.
 var silent := false
@@ -32,6 +33,19 @@ func _ready() -> void:
 	inst = self
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	silent = DisplayServer.get_name() == "headless"
+	waiting_for_input = OS.has_feature("web")
+	set_process_input(waiting_for_input)
+	if waiting_for_input:
+		# Request media playback on mobile Safari. Keep Godot's normal Web Audio
+		# handling in browsers without audio sessions or in restricted embeds.
+		JavaScriptBridge.eval("""
+			document.addEventListener('touchend', () => {
+				try {
+					const session = navigator.audioSession;
+					if (session && session.type !== 'playback') session.type = 'playback';
+				} catch (_) { /* The host may disallow audio session changes. */ }
+			}, {capture: true, passive: true});
+		""", true)
 	for n: String in SOUNDS:
 		streams[n] = load("res://audio/sfx_%s.wav" % n)
 	for t: String in TRACKS:
@@ -49,6 +63,23 @@ func _ready() -> void:
 	music_b = AudioStreamPlayer.new()
 	add_child(music_a)
 	add_child(music_b)
+
+
+func _input(event: InputEvent) -> void:
+	# A touch becomes a browser activation on release. Start the requested
+	# track then, so a blocked autoplay attempt cannot count as playing.
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			return
+	elif not (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton):
+		return
+	elif not event.pressed or event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	waiting_for_input = false
+	set_process_input(false)
+	var requested := current_track
+	current_track = ""
+	_music(requested)
 
 
 static func play(sound: String, volume_db: float = 0.0, pitch_jitter: float = 0.06, pitch: float = 1.0) -> void:
@@ -99,7 +130,7 @@ func _music(track: String) -> void:
 	if track == current_track:
 		return
 	current_track = track
-	if not music_enabled or silent:
+	if not music_enabled or silent or waiting_for_input:
 		return
 	# Crossfade: the old track fades out on one player while the new one fades in on the other.
 	var old := music_a
