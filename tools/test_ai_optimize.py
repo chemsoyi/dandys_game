@@ -33,6 +33,35 @@ class ReviewTests(unittest.TestCase):
         for name in ai.CLIPS:
             (self.root / (name + "-review.mp4")).write_bytes(b"test")
 
+    def init_repo(self, repo):
+        # Git hooks set GIT_* variables that would point these commands at the real repository.
+        clean = patch.dict(os.environ)
+        clean.start()
+        self.addCleanup(clean.stop)
+        for name in [n for n in os.environ if n.startswith("GIT_")]:
+            del os.environ[name]
+        repo.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+
+    def test_only_readable_reports_reach_git(self):
+        repo = self.root / "repo"
+        self.init_repo(repo)
+        keep = {".gitignore", "run/summary.md", "run/settings.toml", "run/00-baseline/report.md",
+                "run/00-baseline/scores.json"}
+        local = {"run/state.json", "run/state.tmp", "run/.active", "run/00-baseline/response.json",
+                 "run/00-baseline/evidence/garden-review.mp4", "run/00-baseline/evidence/garden/2_select.png",
+                 "run/00-baseline/evidence/report.md"}
+        for name in keep | local:
+            file = repo / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text("x")
+        (repo / ".gitignore").write_bytes((ai.REVIEWS / ".gitignore").read_bytes())
+        subprocess.run(["git", "add", "."], cwd=repo, check=True, capture_output=True)
+        staged = subprocess.check_output(["git", "ls-files"], cwd=repo, text=True).split()
+        self.assertEqual(set(staged), keep)
+        # Godot must not import the screenshots or put them in the exported game.
+        self.assertTrue((ai.REVIEWS.parent / ".gdignore").is_file())
+
     def test_load_and_override(self):
         self.path.write_text(ai.snapshot(dict(self.cfg, model="gpt-test", max_cycles=2)))
         self.assertEqual(ai.settings(self.path)["max_cycles"], 2)
@@ -136,11 +165,11 @@ class ReviewTests(unittest.TestCase):
         cfg = dict(self.cfg, model="gpt-first", target_score=4.5, max_cycles=1, max_judge_cost_usd=10,
                    estimated_call_usd=0.5)
         config.write_text(ai.snapshot(cfg))
-        with patch.object(ai, "CONFIG", config), patch.dict(
-                os.environ, LOCALAPPDATA=str(self.root), OPENAI_API_KEY="fixture"), patch(
+        with patch.object(ai, "CONFIG", config), patch.object(ai, "REVIEWS", self.root / "reviews"), patch.dict(
+                os.environ, OPENAI_API_KEY="fixture"), patch(
                 "sys.argv", ["ai_optimize", "--evidence", str(self.root)]):
             ai.main()
-        run, = (self.root / "GardenGuard/reviews").iterdir()
+        run, = (self.root / "reviews").iterdir()
         config.write_text(ai.snapshot(dict(cfg, model="gpt-next")))
         cfg = ai.settings(run / "settings.toml")
         ai.step(run, cfg, None, True)
@@ -154,11 +183,14 @@ class ReviewTests(unittest.TestCase):
         report = (run / "00-baseline/report.md").read_text(encoding="utf8")
         self.assertEqual(report.count("**Improvement suggestion** Mark the landing"), 4)
         self.assertEqual(report.count("**Verification** Jump at dusk"), 4)
+        summary = (run / "summary.md").read_text(encoding="utf8")
+        self.assertIn("| [00-baseline](00-baseline/report.md) | abc | 3 | 3 | 3 | 3 | $0.50 |", summary)
+        self.assertIn("| [01-confirmation](01-confirmation/report.md) | abc | 5 | 5 | 5 | 5 | $0.50 |", summary)
+        self.assertIn("Estimated total $1.50", summary)
 
     @patch("ai_optimize.judge", side_effect=[response(3), response(4)])
     def test_unchanged_game_is_not_reviewed_again(self, send):
         repo = self.root / "repo"
-        repo.mkdir()
 
         def commit(name):
             file = repo / name
@@ -168,13 +200,7 @@ class ReviewTests(unittest.TestCase):
                                         "-c", "core.hooksPath=none", "commit", "-qm", name]):
                 subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
 
-        # Git hooks set GIT_* variables that would point these commands at the real repository.
-        clean = patch.dict(os.environ)
-        clean.start()
-        self.addCleanup(clean.stop)
-        for name in [n for n in os.environ if n.startswith("GIT_")]:
-            del os.environ[name]
-        subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+        self.init_repo(repo)
         commit("scripts/a.gd")
         run = self.root / "run"
         run.mkdir()
@@ -212,6 +238,7 @@ class ReviewTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "failed"):
             ai.step(self.root, cfg, self.root, False)
         self.assertTrue((self.root / "00-baseline/report.md").exists())
+        self.assertIn("| failed | failed | failed | failed | $1.00 |", (self.root / "summary.md").read_text())
         with self.assertRaisesRegex(ValueError, "stopped"):
             ai.step(self.root, cfg, self.root, False)
         send.assert_called_once()

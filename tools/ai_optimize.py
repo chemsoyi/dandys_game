@@ -16,6 +16,7 @@ from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "config" / "ai_review.toml"
+REVIEWS = ROOT / "docs" / "reviews"  # its .gitignore keeps clips and raw responses out of Git
 KEY_FILE = Path.home() / ".config" / "garden-guard" / ".env"
 API = "https://api.openai.com/v1"
 MAX_OUTPUT_TOKENS = 16_000  # includes the model's reasoning
@@ -259,9 +260,14 @@ def save(run, state):
     temp = run / "state.tmp"
     temp.write_text(json.dumps(state, indent=2), encoding="utf8")
     temp.replace(run / "state.json")
-    lines = [f"# Garden Guard | {state['next']}", ""]
-    for report in sorted(run.glob("*/report.md")):
-        lines.append(f"- [{report.parent.name}]({report.parent.name}/report.md)")
+    lines = [f"# Garden Guard | {state['next']}", "",
+             f"| Review | Commit | {' | '.join(c.capitalize() for c in CATEGORIES)} | Cost |",
+             "| --- " * (len(CATEGORIES) + 3) + "|"]
+    for review in state.get("reviews", []):
+        scores = review["scores"] or ["failed"] * len(CATEGORIES)
+        lines.append(f"| [{review['name']}]({review['name']}/report.md) | {review['commit'][:7]} "
+                     f"| {' | '.join(map(str, scores))} | ${review['usd']:.2f} |")
+    lines += ["", f"Estimated total ${state['spent_usd']:.2f}", ""]
     (run / "summary.md").write_text("\n".join(lines), encoding="utf8")
 
 
@@ -309,7 +315,8 @@ def step(run, cfg, source, begin):
     state.update(next="pending", calls=state["calls"] + 1, commit=commit,
                  spent_usd=before + cfg["estimated_call_usd"])
     save(run, state)
-    lines = [f"# {folder.name} | {cfg['model']} | {commit}", "[Evidence](evidence/)"]
+    lines = [f"# {folder.name} | {cfg['model']} | {commit}", "Evidence is in `evidence/` on the computer that ran the review."]
+    scores = None
     try:
         raw = judge(cfg["model"], files, remaining)
         (folder / "response.json").write_bytes(raw)
@@ -331,7 +338,9 @@ def step(run, cfg, source, begin):
         lines.append(f"Review failed ({type(exc).__name__}: {exc}). No retry attempted.")
         raise ValueError(lines[-1]) from exc
     finally:
-        (folder / "report.md").write_text("\n\n".join(lines), encoding="utf8")
+        (folder / "report.md").write_text("\n\n".join(lines) + "\n", encoding="utf8")
+        state.setdefault("reviews", []).append(
+            {"name": folder.name, "commit": commit, "scores": scores, "usd": state["spent_usd"] - before})
         save(run, state)
 
 
@@ -357,8 +366,7 @@ def main():
     if args.evidence and not api_key():
         parser.error(f"Set OPENAI_API_KEY in {KEY_FILE} or the environment")
     if not run:
-        root = Path(os.getenv("LOCALAPPDATA") or Path.home() / ".local/share")
-        run = root / "GardenGuard/reviews" / (time.strftime("%Y%m%dT%H%M%SZ-", time.gmtime()) + uuid4().hex[:8])
+        run = REVIEWS / (time.strftime("%Y%m%dT%H%M%SZ-", time.gmtime()) + uuid4().hex[:8])
         run.mkdir(parents=True)
         (run / "settings.toml").write_text(snapshot(cfg), encoding="utf8")
     elif not (run / "state.json").is_file():

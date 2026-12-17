@@ -1,0 +1,9 @@
+# Commit only the readable reports. Clips, screenshots, raw responses and run state stay local.
+*
+!*/
+evidence/
+!.gitignore
+!summary.md
+!report.md
+!scores.json
+!settings.toml

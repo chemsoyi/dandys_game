@@ -118,7 +118,7 @@ Use `--begin-edit` only when the command prints `edit`. The edit window includes
 | Time and cost | Bound every process and API call by the remaining wall time. Limit output tokens. Before a judge call, reserve its estimated maximum cost using configured model rates. Stop if the estimate is unavailable or exceeds the remaining allowance. Track actual usage separately. This estimate excludes Codex usage. |
 | Stalled progress | Stop after the configured number of consecutive cycles without a better eligible build (default 5), including rejected edits. Record why each attempt failed. |
 | Restart | One process per run. Persist settings, counters and pending requests before work. Resume with the same limits. Never reset counters or silently repeat an interrupted API request. |
-| Review gate | No autonomous merge, release or upload. Keep reports local and present the best tested commit for review, even if the goal is missed. |
+| Review gate | No autonomous merge, release or upload. Push nothing automatically. Present the best tested commit for review, even if the goal is missed. |
 
 **Example:** If the baseline fails and cycle 3 reaches the target, confirm cycle 3 once. If it passes, the run ends with three edit cycles and five reports. If cycle 10 passes but confirmation cannot run within budget, mark it **unconfirmed** and stop.
 
@@ -155,7 +155,11 @@ Use the lowest category score first and the four-category mean second to rank el
 
 ## Reports and audit trail
 
-Store each run under `%LOCALAPPDATA%\GardenGuard\reviews\<UTC-time>-<run-id>\`, outside the repository. Use unique, immutable filenames for each review. Keep the raw response, validated JSON and a readable Markdown report together. Write reports before giving feedback to Codex. Never overwrite an earlier evaluation.
+Each run is stored in [docs/reviews/](reviews/), in a folder named `<UTC-time>-<run-id>`. Its [.gitignore](reviews/.gitignore) lets Git commit only `summary.md`, `report.md`, `scores.json` and `settings.toml`. Clips, screenshots, raw responses and `state.json` stay on the computer that ran the review, and `git clean -x` would delete them. `docs/.gdignore` keeps Godot from importing or exporting anything here.
+
+Commit the reports **after the run ends**. A confirmation must use the same commit as the review before it, so a commit in between blocks it. The repository is public, so pushed reports are too.
+
+Use unique, immutable filenames for each review. Keep the raw response, validated JSON and a readable Markdown report together. Write reports before giving feedback to Codex. Never overwrite an earlier evaluation.
 
 ```text
 <run-id>/
@@ -184,7 +188,7 @@ Each **report.md** includes the run and cycle IDs, timestamp, commit and build h
 
 If the judge returns malformed or incomplete feedback, keep the response and produce an error report without inventing scores. If the API fails before responding, record the failure and request ID when available. For a rejected edit, save test logs and the reason even when no review was requested.
 
-The **summary.md** links every report, maps findings to changes and conventional Git commits, compares scores by cycle, identifies the best tested revision, and records the stop reason and remaining issues. Keep this summary current after each cycle so interrupted runs remain reviewable.
+The **summary.md** currently shows the status, the scores, commit and cost of each review, and links to the reports. The full design also maps findings to changes and conventional Git commits, compares scores by cycle, identifies the best tested revision, and records the stop reason and remaining issues. Keep this summary current after each cycle so interrupted runs remain reviewable.
 
 ## Access and rollout
 
