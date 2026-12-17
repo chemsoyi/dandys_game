@@ -11,17 +11,28 @@ import sys
 import tempfile
 import time
 import tomllib
-from urllib import request
+from urllib import error, request
 from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "config" / "ai_review.toml"
+KEY_FILE = Path.home() / ".config" / "garden-guard" / ".env"
+API = "https://api.openai.com/v1"
+MAX_OUTPUT_TOKENS = 16_000  # includes the model's reasoning
+# USD per million tokens: input, cached input, cache write, output. Requests above LONG_CONTEXT
+# input tokens use the second row. https://developers.openai.com/api/docs/pricing
+PRICES = {"gpt-6.3-astra": ((8.0, 0.4, 10.0, 40.0), (16.0, 0.8, 20.0, 60.0))}
+LONG_CONTEXT = 272_000
 CATEGORIES = ("gameplay", "content", "usability", "scenes")
 CLIPS = ("garden", "phone", "map2", "map3", "map4", "map5")
 SHOTS = ("garden/2_select", "garden/2b_maps", "garden/3_gameplay",
          "garden/4_levelup", "phone/13_touch_pause", "phone/15_touch_play",
          "garden/7_jump_guide", "map4/3_gameplay")
+FIELDS = ("evidence", "strengths", "issue", "fix", "confidence")
 PROMPT = """Evaluate Garden Guard as an independent game reviewer.
+The file name comes before each video and screenshot.
+Inspect every clip from start to end, frames and audio, before scoring.
+Use at least 4 frames per second for combat, jumps and bosses, and look closer at anything unclear.
 Score each dimension 1 to 5 in half-point increments.
 1 severe barriers; 2 recurring friction; 3 functional with meaningful flaws; 4 polished with minor issues; 5 exceptional across scenarios.
 Judge game quality, not recording quality.
@@ -31,9 +42,8 @@ Other clips sample varied characters across maps 2-5.
 Game includes 13 unlockable guardians, 6 stages, 3 difficulties, character-specific weapons with evolutions, hazards, upgrades, chests, dashes and stomps.
 Judge (gameplay) core gameplay & experience consistency, (content) depth and replay value, (usability) interaction, audiovisuals and usability, (scenes) 3D scenes.
 Don't infer player retention or actual device performance.
-Return JSON keys gameplay, content, usability, scenes.
-Each has score (number), evidence (file and timestamp), strengths, issue, fix (concrete highest-value improvement), confidence (strings).
-Keep each field short.
+For each dimension give score, evidence (files and timestamps), strengths, issue, fix (concrete highest-value improvement) and confidence.
+Be specific: one to four sentences per field.
 Use 0 for insufficient evidence."""
 
 
@@ -41,7 +51,7 @@ def settings(path, model=None, cycles=None):
     document = tomllib.loads(path.read_text(encoding="utf-8-sig"))
     cfg = document.get("review")
     counts = ("max_cycles", "max_stalled_cycles", "max_run_minutes", "max_edit_minutes")
-    numbers = ("target_score", "max_gemini_cost_usd", "estimated_call_usd")
+    numbers = ("target_score", "max_judge_cost_usd", "estimated_call_usd")
     if (set(document) != {"review"} or not isinstance(cfg, dict)
             or set(cfg) != {"model", *counts, *numbers}):
         raise ValueError(f"Missing or unknown settings in {path}. See {CONFIG}")
@@ -49,8 +59,8 @@ def settings(path, model=None, cycles=None):
         cfg["model"] = model
     if cycles is not None:
         cfg["max_cycles"] = cycles
-    if not isinstance(cfg["model"], str) or not re.fullmatch(r"gemini-[A-Za-z0-9_.-]+", cfg["model"]):
-        raise ValueError("Use a Gemini model ID without a URL or models/ prefix")
+    if not isinstance(cfg["model"], str) or not re.fullmatch(r"gpt-[A-Za-z0-9_.-]+", cfg["model"]):
+        raise ValueError("Use an OpenAI model ID such as gpt-6.3-astra")
     for key in counts:
         if type(cfg[key]) is not int or cfg[key] < (0 if key == "max_cycles" else 1):
             raise ValueError(f"Invalid integer for {key}")
@@ -89,46 +99,125 @@ def decide(cfg, state, scores, confirmation):
     return "edit"
 
 
-def payload(source, dest):
-    parts = [{"text": PROMPT}]
+def collect(source, dest):
+    """Copy the evidence into the run folder and return it as (name, bytes)."""
+    files = []
     for name in [f"{c}-review.mp4" for c in CLIPS] + [f"{s}.png" for s in SHOTS]:
         file = source / name
         if name.endswith(".png") and not file.exists():
             continue
-        if file.stat().st_size > 14_000_000:
+        if file.stat().st_size > 100_000_000:
             raise ValueError("Compress the review clips before submitting")
         data = file.read_bytes()
         target = dest / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
-        mime = "video/mp4" if name.endswith(".mp4") else "image/png"
-        parts.extend([{"text": name}, {"inlineData": {
-            "mimeType": mime, "data": base64.b64encode(data).decode()}}])
-    body = json.dumps({"contents": [{"parts": parts}], "generationConfig": {
-        "responseMimeType": "application/json", "temperature": 0.2,
-        "maxOutputTokens": 4500}}).encode()
-    if len(body) > 19_000_000:
-        raise ValueError("Combined evidence exceeds the request limit")
-    return body
+        files.append((name, data))
+    return files
 
 
-def judge(model, body, timeout):
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-    req = request.Request(url, body, {"x-goog-api-key": os.environ["GEMINI_API_KEY"],
-                                      "Content-Type": "application/json"})
-    with request.urlopen(req, timeout=min(150, timeout)) as response:
-        return response.read()
+def api_key():
+    """The key from the environment, or from a private file outside the repository."""
+    key = os.getenv("OPENAI_API_KEY", "")
+    if not key and KEY_FILE.is_file():
+        for line in KEY_FILE.read_text(encoding="utf-8-sig").splitlines():
+            name, _, value = line.partition("=")
+            if name.strip() == "OPENAI_API_KEY":
+                key = value
+    return key.strip().strip("\"'")
+
+
+def call(method, path, body=None, kind="application/json", timeout=120):
+    req = request.Request(API + path, body, {"Authorization": f"Bearer {api_key()}", "Content-Type": kind},
+                          method=method)
+    try:
+        with request.urlopen(req, timeout=timeout) as response:
+            return response.read()
+    except error.HTTPError as exc:
+        # Say why, but leave out the text of a rejected key, which quotes part of it.
+        reason = "The API key was rejected"
+        if exc.code != 401:
+            try:
+                reason = json.loads(exc.read())["error"]["message"]
+            except (ValueError, KeyError, TypeError):
+                reason = exc.reason
+        raise ConnectionError(f"OpenAI error {exc.code}: {reason}") from None
+
+
+def upload(name, data, timeout):
+    """Upload a clip for the judge. OpenAI deletes it after a day even if we cannot."""
+    edge = uuid4().hex
+    fields = {"purpose": "user_data", "expires_after[anchor]": "created_at", "expires_after[seconds]": "86400"}
+    head = "".join(f'--{edge}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'
+                   for k, v in fields.items())
+    head += (f'--{edge}\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\n'
+             "Content-Type: video/mp4\r\n\r\n")
+    body = head.encode() + data + f"\r\n--{edge}--\r\n".encode()
+    return json.loads(call("POST", "/files", body, f"multipart/form-data; boundary={edge}", timeout))["id"]
+
+
+def schema():
+    text = {"type": "string"}
+    item = {"type": "object", "additionalProperties": False, "required": ["score", *FIELDS],
+            "properties": {"score": {"type": "number"}, **{f: text for f in FIELDS}}}
+    return {"type": "object", "additionalProperties": False, "required": list(CATEGORIES),
+            "properties": {key: item for key in CATEGORIES}}
+
+
+def judge(model, files, timeout):
+    """Upload the clips, let the model watch them with its video tool, then delete them."""
+    deadline = time.time() + timeout
+    uploaded = []
+    try:
+        content = []
+        for name, data in files:
+            content.append({"type": "input_text", "text": name})
+            if name.endswith(".mp4"):
+                uploaded.append(upload(name, data, max(1, min(120, deadline - time.time()))))
+                content.append({"type": "input_video_reference", "execution": "server", "file_id": uploaded[-1]})
+            else:
+                content.append({"type": "input_image",
+                                "image_url": "data:image/png;base64," + base64.b64encode(data).decode()})
+        content.append({"type": "input_text", "text": PROMPT})
+        body = {"model": model, "tools": [{"type": "video_read", "execution": "server"}],
+                "input": [{"role": "user", "content": content}], "max_output_tokens": MAX_OUTPUT_TOKENS,
+                "store": False, "text": {"format": {
+                    "type": "json_schema", "name": "game_review", "strict": True, "schema": schema()}}}
+        return call("POST", "/responses", json.dumps(body).encode(), timeout=max(1, deadline - time.time()))
+    finally:
+        for file_id in uploaded:
+            try:
+                call("DELETE", f"/files/{file_id}", timeout=30)
+            except OSError:
+                print(f"Could not delete {file_id}; it expires within a day", file=sys.stderr)
+
+
+def cost(model, raw):
+    """Estimated USD for a response, or None when the model's prices are unknown."""
+    usage = json.loads(raw).get("usage")
+    if model not in PRICES or not usage:
+        return None
+    total = usage["input_tokens"]
+    details = usage.get("input_tokens_details") or {}
+    cached, written = details.get("cached_tokens") or 0, details.get("cache_write_tokens") or 0
+    fresh, cache, write, output = PRICES[model][total > LONG_CONTEXT]
+    return ((total - cached - written) * fresh + cached * cache + written * write
+            + usage["output_tokens"] * output) / 1e6
 
 
 def parse(raw):
-    parts = json.loads(raw)["candidates"][0]["content"]["parts"]
-    result = json.loads("".join(p["text"] for p in parts if not p.get("thought")))
+    answer = json.loads(raw)
+    if answer["status"] != "completed":
+        raise ValueError("The model did not finish its answer")
+    result = json.loads("".join(
+        part["text"] for item in answer["output"] if item["type"] == "message"
+        for part in item["content"] if part["type"] == "output_text"))
     for key in CATEGORIES:
         item = result[key]
         score = item["score"]
         if type(score) not in (int, float) or not (score == 0 or 1 <= score <= 5):
             raise ValueError("Invalid score")
-        for field in ("evidence", "strengths", "issue", "fix", "confidence"):
+        for field in FIELDS:
             if not isinstance(item[field], str) or not item[field].strip():
                 raise ValueError(f"Missing {key} {field}")
     return result
@@ -147,15 +236,15 @@ def save(run, state):
 def step(run, cfg, source, begin):
     path = run / "state.json"
     state = json.loads(path.read_text()) if path.exists() else {
-        "next": "baseline", "cycle": 0, "calls": 0, "start": time.time()}
+        "next": "baseline", "cycle": 0, "calls": 0, "spent_usd": 0.0, "start": time.time()}
     action = state["next"]
     deadline = state["start"] + 60 * cfg["max_run_minutes"]
     if time.time() >= deadline:
         raise ValueError("Run time exhausted")
     if action not in ("baseline", "review", "confirm", "edit"):
         raise ValueError(f"Run stopped at {action}")
-    if (state["calls"] + 1) * cfg["estimated_call_usd"] > cfg["max_gemini_cost_usd"] + 1e-9:
-        raise ValueError("Estimated Gemini budget exhausted")
+    if state["spent_usd"] + cfg["estimated_call_usd"] > cfg["max_judge_cost_usd"] + 1e-9:
+        raise ValueError("Judge budget exhausted")
     if begin:
         if action != "edit" or state["cycle"] >= cfg["max_cycles"]:
             raise ValueError(f"Cannot begin an edit during {action}")
@@ -174,18 +263,25 @@ def step(run, cfg, source, begin):
     folder = run / f"{state['cycle']:02d}-{label}"
     with tempfile.TemporaryDirectory(dir=run) as scratch:
         evidence = Path(scratch) / "evidence"
-        body = payload(source, evidence)
+        files = collect(source, evidence)
         folder.mkdir()
         evidence.rename(folder / "evidence")
     remaining = deadline - time.time()
     if remaining <= 0:
         raise ValueError("Run time exhausted")
-    state.update(next="pending", calls=state["calls"] + 1, commit=commit)
+    # Count the estimate first, so a call that dies halfway still uses up budget.
+    before = state["spent_usd"]
+    state.update(next="pending", calls=state["calls"] + 1, commit=commit,
+                 spent_usd=before + cfg["estimated_call_usd"])
     save(run, state)
     lines = [f"# {folder.name} | {cfg['model']} | {commit}", "[Evidence](evidence/)"]
     try:
-        raw = judge(cfg["model"], body, remaining)
+        raw = judge(cfg["model"], files, remaining)
         (folder / "response.json").write_bytes(raw)
+        spent = cost(cfg["model"], raw)
+        if spent is not None:
+            state["spent_usd"] = before + spent
+            lines.append(f"Estimated cost ${spent:.2f}, run total ${state['spent_usd']:.2f}")
         result = parse(raw)
         (folder / "scores.json").write_text(json.dumps(result, indent=2), encoding="utf8")
         for key in CATEGORIES:
@@ -195,7 +291,7 @@ def step(run, cfg, source, begin):
         state["next"] = decide(cfg, state, scores, action == "confirm")
     except Exception as exc:
         state["next"] = "failed"
-        lines.append(f"Review failed ({type(exc).__name__}). No retry attempted.")
+        lines.append(f"Review failed ({type(exc).__name__}: {exc}). No retry attempted.")
         raise ValueError(lines[-1]) from exc
     finally:
         (folder / "report.md").write_text("\n\n".join(lines), encoding="utf8")
@@ -221,8 +317,8 @@ def main():
     if not args.begin_edit and not args.evidence:
         print(snapshot(cfg))
         return
-    if args.evidence and not os.getenv("GEMINI_API_KEY"):
-        parser.error("Set GEMINI_API_KEY in the local environment")
+    if args.evidence and not api_key():
+        parser.error(f"Set OPENAI_API_KEY in {KEY_FILE} or the environment")
     if not run:
         root = Path(os.getenv("LOCALAPPDATA") or Path.home() / ".local/share")
         run = root / "GardenGuard/reviews" / (time.strftime("%Y%m%dT%H%M%SZ-", time.gmtime()) + uuid4().hex[:8])
@@ -243,5 +339,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, OSError) as error:
-        sys.exit(str(error))
+    except (ValueError, OSError) as problem:
+        sys.exit(str(problem))

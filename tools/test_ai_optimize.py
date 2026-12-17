@@ -1,9 +1,11 @@
+import io
 import json
 import os
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 import ai_optimize as ai
 
@@ -12,8 +14,9 @@ def response(score):
     item = dict(score=score, evidence="garden 0:05", strengths="Clear", issue="Flat",
                 fix="Add depth", confidence="high")
     feedback = {key: item for key in ai.CATEGORIES}
-    return json.dumps({"candidates": [{"content": {"parts": [
-        {"text": json.dumps(feedback)}]}}]}).encode()
+    return json.dumps({"status": "completed", "usage": {"input_tokens": 100_000, "output_tokens": 5_000},
+                       "output": [{"type": "reasoning"}, {"type": "message", "content": [
+                           {"type": "output_text", "text": json.dumps(feedback)}]}]}).encode()
 
 
 class ReviewTests(unittest.TestCase):
@@ -27,15 +30,15 @@ class ReviewTests(unittest.TestCase):
             (self.root / (name + "-review.mp4")).write_bytes(b"test")
 
     def test_load_and_override(self):
-        self.path.write_text(ai.snapshot(dict(self.cfg, model="gemini-test", max_cycles=2)))
+        self.path.write_text(ai.snapshot(dict(self.cfg, model="gpt-test", max_cycles=2)))
         self.assertEqual(ai.settings(self.path)["max_cycles"], 2)
-        self.assertEqual(ai.settings(self.path)["model"], "gemini-test")
+        self.assertEqual(ai.settings(self.path)["model"], "gpt-test")
         self.assertEqual(ai.settings(self.path, cycles=0)["max_cycles"], 0)
-        self.assertEqual(ai.settings(self.path, model="gemini-other")["model"], "gemini-other")
+        self.assertEqual(ai.settings(self.path, model="gpt-other")["model"], "gpt-other")
 
     def test_invalid(self):
         for key, value in [("max_cycles", -1), ("max_cycles", 1.5), ("max_cycles", True),
-                           ("model", "../gemini"), ("typo", 1), ("target_score", 6),
+                           ("model", "../gpt"), ("model", "gemini-3.5-flash"), ("typo", 1), ("target_score", 6),
                            ("max_stalled_cycles", 0), ("estimated_call_usd", -1)]:
             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                 self.path.write_text(ai.snapshot(dict(self.cfg, **{key: value})))
@@ -56,45 +59,93 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(ai.decide(cfg, state, [4.5]*4, False), "confirm")
         self.assertEqual(ai.decide(cfg, state, scores, True), "cycle-limit")
 
-    @patch.dict(os.environ, GEMINI_API_KEY="fixture")
+    @patch.dict(os.environ, OPENAI_API_KEY="fixture")
     @patch("ai_optimize.request.urlopen")
-    def test_model_used_in_request(self, send):
-        ai.judge("gemini-example", b"{}", 1)
-        req = send.call_args.args[0]
-        self.assertTrue(req.full_url.endswith("/gemini-example:generateContent"))
-        self.assertNotIn("fixture", req.full_url)
+    def test_judge_uploads_asks_and_deletes(self, send):
+        replies = send.return_value.__enter__.return_value.read
+        replies.side_effect = [b'{"id": "file-1"}', b"answer", b"{}"]
+        raw = ai.judge("gpt-example", [("garden-review.mp4", b"clip"), ("garden/2_select.png", b"shot")], 60)
+        self.assertEqual(raw, b"answer")
+        sent = [call.args[0] for call in send.call_args_list]
+        self.assertEqual([(r.method, r.full_url.removeprefix(ai.API)) for r in sent],
+                         [("POST", "/files"), ("POST", "/responses"), ("DELETE", "/files/file-1")])
+        self.assertIn(b"clip", sent[0].data)
+        body = json.loads(sent[1].data)
+        self.assertEqual((body["model"], body["tools"][0]["type"]), ("gpt-example", "video_read"))
+        content = body["input"][0]["content"]
+        self.assertEqual([c["type"] for c in content],
+                         ["input_text", "input_video_reference", "input_text", "input_image", "input_text"])
+        self.assertEqual(content[1]["file_id"], "file-1")
+        self.assertNotIn(b"fixture", sent[1].data)
+
+    @patch.dict(os.environ, OPENAI_API_KEY="fixture")
+    @patch("ai_optimize.request.urlopen")
+    def test_clips_are_deleted_when_the_review_fails(self, send):
+        send.return_value.__enter__.return_value.read.side_effect = [b'{"id": "file-1"}', OSError("down"), b"{}"]
+        with self.assertRaises(OSError):
+            ai.judge("gpt-example", [("garden-review.mp4", b"clip")], 60)
+        self.assertEqual(send.call_args.args[0].method, "DELETE")
+
+    @patch.dict(os.environ, OPENAI_API_KEY="fixture")
+    def test_api_errors_explain_without_quoting_the_key(self):
+        for code, expected in [(429, "no credit"), (401, "key was rejected")]:
+            body = io.BytesIO(b'{"error": {"message": "no credit fixture"}}')
+            failure = HTTPError(ai.API, code, "x", {}, body)
+            with patch("ai_optimize.request.urlopen", side_effect=failure), self.assertRaisesRegex(OSError, expected):
+                ai.call("GET", "/models")
+
+    def test_key_file(self):
+        self.path.write_text('OTHER=1\nOPENAI_API_KEY="from-file"\n')
+        with patch.object(ai, "KEY_FILE", self.path), patch.dict(os.environ):
+            os.environ.pop("OPENAI_API_KEY", None)
+            self.assertEqual(ai.api_key(), "from-file")
+            os.environ["OPENAI_API_KEY"] = "from-env"
+            self.assertEqual(ai.api_key(), "from-env")
+
+    def test_cost(self):
+        def raw(**usage):
+            return json.dumps({"usage": usage}).encode()
+        self.assertAlmostEqual(ai.cost("gpt-6.3-astra", raw(input_tokens=100_000, output_tokens=5_000)), 1.0)
+        self.assertAlmostEqual(ai.cost("gpt-6.3-astra", raw(
+            input_tokens=200_000, output_tokens=0, input_tokens_details={"cached_tokens": 100_000})), 0.84)
+        self.assertAlmostEqual(ai.cost("gpt-6.3-astra", raw(input_tokens=300_000, output_tokens=0)), 4.8)
+        self.assertIsNone(ai.cost("gpt-unknown", raw(input_tokens=1, output_tokens=1)))
+
+    def test_unfinished_answer_is_rejected(self):
+        with self.assertRaises(ValueError):
+            ai.parse(b'{"status": "incomplete", "output": []}')
 
     @patch("ai_optimize.subprocess.check_output", return_value="abc")
     @patch("ai_optimize.judge", side_effect=[response(3), response(5), response(5)])
     def test_run_snapshot_and_confirmation(self, send, git):
         config = self.root / "defaults.toml"
-        cfg = dict(self.cfg, model="gemini-first", target_score=4.5, max_cycles=1, max_gemini_cost_usd=10,
+        cfg = dict(self.cfg, model="gpt-first", target_score=4.5, max_cycles=1, max_judge_cost_usd=10,
                    estimated_call_usd=0.5)
         config.write_text(ai.snapshot(cfg))
         with patch.object(ai, "CONFIG", config), patch.dict(
-                os.environ, LOCALAPPDATA=str(self.root), GEMINI_API_KEY="fixture"), patch(
+                os.environ, LOCALAPPDATA=str(self.root), OPENAI_API_KEY="fixture"), patch(
                 "sys.argv", ["ai_optimize", "--evidence", str(self.root)]):
             ai.main()
         run, = (self.root / "GardenGuard/reviews").iterdir()
-        config.write_text(ai.snapshot(dict(cfg, model="gemini-next")))
+        config.write_text(ai.snapshot(dict(cfg, model="gpt-next")))
         cfg = ai.settings(run / "settings.toml")
         ai.step(run, cfg, None, True)
         with self.assertRaises(ValueError):
             ai.step(run, cfg, None, True)
         ai.step(run, cfg, self.root, False)
         ai.step(run, cfg, self.root, False)
-        self.assertEqual([call.args[0] for call in send.call_args_list], ["gemini-first"]*3)
+        self.assertEqual([call.args[0] for call in send.call_args_list], ["gpt-first"]*3)
         self.assertEqual(json.loads((run / "state.json").read_text())["next"], "confirmed")
         self.assertEqual(len(list(run.glob("*/report.md"))), 3)
 
     @patch("ai_optimize.subprocess.check_output", return_value="abc")
     @patch("ai_optimize.judge", return_value=b"{}")
     def test_failed_response_and_budget(self, send, git):
-        cfg = dict(self.cfg, estimated_call_usd=1, max_gemini_cost_usd=0.5)
+        cfg = dict(self.cfg, estimated_call_usd=1, max_judge_cost_usd=0.5)
         with self.assertRaisesRegex(ValueError, "budget"):
             ai.step(self.root, cfg, self.root, False)
         send.assert_not_called()
-        cfg["max_gemini_cost_usd"] = 1
+        cfg["max_judge_cost_usd"] = 1
         with self.assertRaisesRegex(ValueError, "failed"):
             ai.step(self.root, cfg, self.root, False)
         self.assertTrue((self.root / "00-baseline/report.md").exists())

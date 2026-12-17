@@ -1,12 +1,12 @@
-# Garden Guard — Gemini review and optimization
+# Garden Guard — AI review and optimization
 
-**Current implementation** — The [local command](../tools/ai_optimize.py) loads configuration, submits prepared evidence to Gemini and tracks review steps. The diagrams describe the broader design. Automatic game capture, Codex editing, test execution and rollback remain separate from this command. CI and releases are unchanged.
+**Current implementation** — The [local command](../tools/ai_optimize.py) loads configuration, submits prepared evidence to GPT-6.3 Astra and tracks review steps. The diagrams describe the broader design. Automatic game capture, Codex editing, test execution and rollback remain separate from this command. CI and releases are unchanged.
 
-The goal is a game that scores **at least 4.5 out of 5 in every category** on two consecutive evaluations of the same build. Every Gemini response gets its own report. The default limit is **10 cycles** per run, and a run can finish below target.
+The goal is a game that scores **at least 4.5 out of 5 in every category** on two consecutive evaluations of the same build. Every judge response gets its own report. The default limit is **10 cycles** per run, and a run can finish below target.
 
 ## Architecture
 
-The laptop runs the game, collects evidence, enforces limits, applies edits and stores reports. Gemini evaluates recorded play. Codex edits the game locally using its existing sign-in. Both models use cloud inference. Only the local controller decides whether another cycle may start.
+The laptop runs the game, collects evidence, enforces limits, applies edits and stores reports. GPT-6.3 Astra evaluates recorded play through the paid OpenAI API. Codex edits the game locally using its existing ChatGPT sign-in. Both models use cloud inference. Only the local controller decides whether another cycle may start.
 
 ```mermaid
 flowchart LR
@@ -20,7 +20,7 @@ flowchart LR
         Tests --> Controller
     end
     subgraph Models["Cloud inference"]
-        Judge["Gemini judge"]
+        Judge["GPT-6.3 Astra judge"]
         Codex["Codex model"]
     end
     Evidence -->|"Selected game evidence and fixed rubric"| Judge
@@ -41,7 +41,7 @@ Start with a baseline review of the selected commit. Then allow up to ten **opti
 ```mermaid
 flowchart TD
     Start["Validate settings and create run record"] --> Base["Test and capture baseline"]
-    Base --> Judge["Request Gemini review"]
+    Base --> Judge["Request Astra review"]
     Judge --> Save["Save response and report before any edits"]
     Save --> Valid{"Valid evidence and scores?"}
     Valid -->|No| Stop["Stop and record reason"]
@@ -65,25 +65,33 @@ flowchart TD
     Stop --> End
 ```
 
-The diagram shows the normal decisions. At every stage, cancellation, a deadline, an exhausted budget or a failed report write stops further work. A failed confirmation supplies the next findings. A failed edit uses one cycle even if no Gemini call follows.
+The diagram shows the normal decisions. At every stage, cancellation, a deadline, an exhausted budget or a failed report write stops further work. A failed confirmation supplies the next findings. A failed edit uses one cycle even if no judge call follows.
 
 ## Limits and configuration
 
-Edit [config/ai_review.toml](../config/ai_review.toml) before a new run. Keep the API key in the local environment. Python 3.11 or later is required.
+Edit [config/ai_review.toml](../config/ai_review.toml) before a new run. Python 3.11 or later is required. Save the API key outside the repository, in `%USERPROFILE%\.config\garden-guard\.env`, as `OPENAI_API_KEY=...`. An `OPENAI_API_KEY` environment variable takes priority over the file. API usage is billed separately from a ChatGPT subscription and needs prepaid credit.
 
 ```toml
 [review]
-model = "gemini-3.5-flash"
+model = "gpt-6.3-astra"
 max_cycles = 10
 target_score = 4.5
 max_stalled_cycles = 5
 max_run_minutes = 120
 max_edit_minutes = 10
-max_gemini_cost_usd = 10.00
-estimated_call_usd = 0.49
+max_judge_cost_usd = 10.00
+estimated_call_usd = 2.00
 ```
 
-Run `python tools/ai_optimize.py --show-config` to inspect effective settings offline. New runs accept `--max-cycles 3` and `--model gemini-3.5-flash` overrides. Zero cycles means baseline only. The model must support video and JSON output. Adjust the per-call estimate when switching models. The command budgets requests using that estimate. Actual charges can differ.
+Run `python tools/ai_optimize.py --show-config` to inspect effective settings offline. New runs accept `--max-cycles 3` and `--model gpt-6.3-astra` overrides. Zero cycles means baseline only. The model must support the `video_read` tool and structured output. In December 2026, GPT-6.3 Astra is the only OpenAI model that does.
+
+Each request first reserves `estimated_call_usd`. The response's token usage then replaces the reservation, using the `PRICES` table in the command. For a model missing from that table, the estimate is kept. A request starts only if the amount spent plus one estimate fits within `max_judge_cost_usd`, so $10 allows about five reviews at the default estimate. The estimate has not been measured on full game footage yet. Correct it after the first baseline. Actual charges can differ, and one request can exceed its estimate.
+
+### How Astra reads the evidence
+
+1. The command uploads each clip to the OpenAI Files API with a one-day expiry. Screenshots go inside the request.
+2. Astra chooses which parts of each clip to inspect, with frames, audio or both. The prompt asks for full coverage and at least 4 frames per second during action. The saved `response.json` lists every read, so check it when a score looks wrong.
+3. The command deletes the uploaded clips, including after a failed review.
 
 ### Local review steps
 
@@ -104,8 +112,8 @@ Use `--begin-edit` only when the command prints `edit`. The edit window includes
 | Control | Enforcement |
 | --- | --- |
 | Cycle count | Reserve a numbered cycle on disk **before** starting Codex. At 10, finish evaluating the last candidate and stop before starting cycle 11. |
-| Judge calls | One baseline plus at most one review per edit and one confirmation per passing build. With 10 cycles, at most 11 ordinary reviews and 11 confirmations. No automatic Gemini retries. |
-| Time and cost | Bound every process and API call by the remaining wall time. Limit output tokens. Before a Gemini call, reserve its estimated maximum cost using configured model rates. Stop if the estimate is unavailable or exceeds the remaining allowance. Track actual usage separately. This estimate excludes Codex usage. |
+| Judge calls | One baseline plus at most one review per edit and one confirmation per passing build. With 10 cycles, at most 11 ordinary reviews and 11 confirmations. No automatic retries. The cost limit usually stops a run earlier. |
+| Time and cost | Bound every process and API call by the remaining wall time. Limit output tokens. Before a judge call, reserve its estimated maximum cost using configured model rates. Stop if the estimate is unavailable or exceeds the remaining allowance. Track actual usage separately. This estimate excludes Codex usage. |
 | Stalled progress | Stop after the configured number of consecutive cycles without a better eligible build (default 5), including rejected edits. Record why each attempt failed. |
 | Restart | One process per run. Persist settings, counters and pending requests before work. Resume with the same limits. Never reset counters or silently repeat an interrupted API request. |
 | Review gate | No autonomous merge, release or upload. Keep reports local and present the best tested commit for review, even if the goal is missed. |
@@ -116,7 +124,7 @@ Use `--begin-edit` only when the command prints `edit`. The edit window includes
 
 Use the same judge model, rubric revision, capture settings and scenario list throughout a run. Compare candidates against the baseline using fixed seeds where supported. Reserve different seeds or routes for confirmation. Keep the same hardware and graphics settings for performance comparisons.
 
-| Category | What Gemini evaluates | Evidence to collect |
+| Category | What the judge evaluates | Evidence to collect |
 | --- | --- | --- |
 | Core Gameplay & Experience Consistency | Movement, combat readability, difficulty spikes, feedback and fairness | Early play, crowded combat, boss fights, input traces, damage and survival data |
 | Content Depth & Replay Value | Meaningful differences in builds, progression, strategy and repeat runs | Contrasting guardians, upgrades, unlock paths, all six maps and repeated runs |
@@ -158,13 +166,13 @@ Store each run under `%LOCALAPPDATA%\GardenGuard\reviews\<UTC-time>-<run-id>\`, 
 
 Each **report.md** includes the run and cycle IDs, timestamp, commit and build hash, model, rubric version, platform, evidence links, four scores, rationale, strengths, prioritized findings, proposed fixes, confidence, missing evidence, test results, token usage and estimated spend. The controller adds deltas against the baseline and previous candidate after scoring. A confirmation gets a full report of its own.
 
-If Gemini returns malformed or incomplete feedback, keep the response and produce an error report without inventing scores. If the API fails before responding, record the failure and request ID when available. For a rejected edit, save test logs and the reason even when no review was requested.
+If the judge returns malformed or incomplete feedback, keep the response and produce an error report without inventing scores. If the API fails before responding, record the failure and request ID when available. For a rejected edit, save test logs and the reason even when no review was requested.
 
 The **summary.md** links every report, maps findings to changes and conventional Git commits, compares scores by cycle, identifies the best tested revision, and records the stop reason and remaining issues. Keep this summary current after each cycle so interrupted runs remain reviewable.
 
 ## Access and rollout
 
-- Use the local `GEMINI_API_KEY` only in the judge client. Exclude secrets, personal saves, microphone audio and unrelated desktop content from captures and reports. Use scratch profiles for gameplay.
-- Use the existing local Codex sign-in for edits. Validate availability of the chosen Gemini model, quota, pricing and capture tools before starting. Record the selected model ID in the run settings.
+- Use the local `OPENAI_API_KEY` only in the judge client. Do not set it system-wide, where other tools could spend the credit. Exclude secrets, personal saves, microphone audio and unrelated desktop content from captures and reports. Use scratch profiles for gameplay.
+- Use the existing local Codex sign-in for edits. Validate availability of the chosen judge model, quota, pricing and capture tools before starting. Record the selected model ID in the run settings.
 - First run a baseline-only evaluation to inspect the evidence and report. Next run one cycle to verify editing, testing, rollback and report persistence. Then enable the default 10-cycle allowance.
 - Before unattended use, test budget exhaustion, cancellation and resume, malformed feedback, a failed confirmation at the cycle limit, and a rejected edit. Verify that the controller cannot start an eleventh edit with the default settings.
