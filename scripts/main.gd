@@ -417,8 +417,8 @@ func _set_hints() -> void:
 	if hint_labels.is_empty() or not is_instance_valid(hint_labels[0]):
 		return
 	if touch_mode:
-		hint_labels[0].text = "Left thumb: move     JUMP: land on enemies to stomp, tap again in mid-air to ground-pound     DASH: dodge"
-		hint_labels[1].text = "Glim, Buzzby & Plume: hold JUMP in mid-air to fly     Swipe the right side: turn the camera"
+		hint_labels[0].text = "Left thumb: move     DASH: dodge     Swipe the right side: turn the camera"
+		hint_labels[1].text = "JUMP onto enemies to stomp     Tap JUMP again in mid-air to pound     Glim, Buzzby & Plume: hold JUMP to fly"
 	else:
 		hint_labels[0].text = "Move: WASD     Jump: Space / Enter (land on enemies to stomp!)     Ground pound: tap Jump in mid-air     Dash: Shift"
 		hint_labels[1].text = "Glim, Buzzby & Plume: hold Jump in mid-air to fly     Rotate camera: Q / E     Pause: Esc     Music: M"
@@ -480,6 +480,18 @@ func _label(text: String, size: int, color: Color = Color(1, 1, 1), outline: int
 	l.add_theme_color_override("font_color", color)
 	l.add_theme_constant_override("outline_size", outline)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return l
+
+
+## Menu details and hints: on a dark panel, and only a little smaller on phones, which shrink the whole screen.
+func _info_label(size: int) -> Label:
+	var l := _label("", maxi(size - 1, 21) if compact else size, Color(1, 1, 1), 6)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var panel := _box(Color("10202cc8"), Color("76c8bc80"))
+	panel.set_border_width_all(2)
+	panel.content_margin_top = 4
+	panel.content_margin_bottom = 4
+	l.add_theme_stylebox_override("normal", panel)
 	return l
 
 
@@ -699,9 +711,8 @@ func _show_title() -> void:
 	var full := _fullscreen_button()
 	if full:
 		r.add_child(full)
-	hint_labels = [_label("", 17 if compact else 20), _label("", 17 if compact else 20)]
+	hint_labels = [_info_label(20), _info_label(20)]
 	for l in hint_labels:
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(l)
 	_set_hints()
 	play.grab_focus()
@@ -735,8 +746,7 @@ func _show_select() -> void:
 	v.add_child(_label(sub, 17 if compact else 22))
 	_spacer(v)
 	var strip := _card_strip(v) if compact else null
-	desc_label = _label("", 17 if compact else 22)
-	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc_label = _info_label(22)
 	desc_label.custom_minimum_size = Vector2(0 if compact else 900, 0)
 	v.add_child(desc_label)
 	card_buttons.clear()
@@ -885,8 +895,7 @@ func _show_level_select() -> void:
 		b.focus_entered.connect(_select_level.bind(i))
 		grid.add_child(b)
 		level_buttons.append(b)
-	map_desc_label = _label("", 17 if compact else 21)
-	map_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	map_desc_label = _info_label(21)
 	map_desc_label.custom_minimum_size = Vector2(0 if compact else 1000, 0)
 	v.add_child(map_desc_label)
 	_spacer(v)
@@ -1093,6 +1102,8 @@ func _build_hud() -> void:
 	boss_bar.custom_minimum_size = Vector2(0, 20)
 	boss_box.add_child(boss_bar)
 	boss_box.visible = false
+
+	hud.add_child(BossMarker.new(self))
 
 	# Announcements sit in a strip under the clock, keeping the middle of the screen clear.
 	msg_label = _label("", 20 if compact else 24, GOLD, 6)

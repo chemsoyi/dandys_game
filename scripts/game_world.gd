@@ -333,6 +333,25 @@ func _physics_process(delta: float) -> void:
 	hud_changed.emit()
 
 
+## How far a charge from `from` can run before the arena edge or a pillar stops it.
+func charge_reach(from: Vector3, dir: Vector3, most: float, body_radius: float) -> float:
+	var d := 0.0
+	while d < most:
+		var at := from + dir * (d + 0.5)
+		if Vector2(at.x, at.z).length() > ARENA_RADIUS - body_radius:
+			break
+		var blocked := false
+		for o in obstacles:
+			var op: Vector3 = o["pos"]
+			if Vector2(at.x - op.x, at.z - op.z).length() < float(o["r"]) + body_radius * 0.6:
+				blocked = true
+				break
+		if blocked:
+			break
+		d += 0.5
+	return d
+
+
 ## Shift the camera toward a boss so it stays in view, without losing the guardian.
 static func boss_framing(toward: Vector3) -> Vector3:
 	return toward.limit_length(16.0) * 0.32
@@ -817,7 +836,7 @@ func _make_options() -> Array:
 		if weapon.level == GameData.MAX_WEAPON_LEVEL - 1:
 			weapon_opt = {"id": "weapon", "title": "EVOLVE!\n%s" % evolved_name, "desc": "Your weapon transforms into its ultimate form."}
 		else:
-			weapon_opt = {"id": "weapon", "title": "%s Lv %d" % [weapon.display_name(), weapon.level + 1], "desc": weapon.next_desc()}
+			weapon_opt = {"id": "weapon", "title": "%s Lv %d" % [weapon.display_name(), weapon.level + 1], "desc": weapon.upgrade_desc()}
 	pool.append({"id": "max_hp", "title": BLESSINGS["max_hp"], "desc": "+25 max HP and heal 25."})
 	pool.append({"id": "speed", "title": BLESSINGS["speed"], "desc": "+10% move speed."})
 	pool.append({"id": "stomp", "title": BLESSINGS["stomp"], "desc": "+50% stomp damage."})

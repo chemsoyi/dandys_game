@@ -36,6 +36,35 @@ func level_up() -> void:
 	level = mini(level + 1, GameData.MAX_WEAPON_LEVEL)
 
 
+## The main numbers that change at the next level, such as "Damage 15 → 20".
+func upgrade_desc() -> String:
+	var now := stats()
+	level += 1
+	var next := stats()
+	level -= 1
+	var lines := compare_stats(now, next)
+	return next_desc() if lines.is_empty() else "\n".join(lines)
+
+
+const STAT_NAMES := {"damage": "Damage", "cooldown": "Every", "count": "Count", "radius": "Size",
+	"range": "Reach", "pierce": "Pierce", "life": "Lasts", "spin": "Spin"}
+
+
+static func compare_stats(now: Dictionary, next: Dictionary, most: int = 3) -> Array[String]:
+	var lines: Array[String] = []
+	for key: String in STAT_NAMES:
+		if lines.size() >= most or not now.has(key) or not next.has(key) or is_equal_approx(float(now[key]), float(next[key])):
+			continue
+		var unit := " s" if key in ["cooldown", "life"] else ""
+		lines.append("%s %s%s → %s%s" % [STAT_NAMES[key], _num(now[key]), unit, _num(next[key]), unit])
+	return lines
+
+
+static func _num(v: Variant) -> String:
+	var f := float(v)
+	return str(int(f)) if is_equal_approx(f, roundf(f)) else "%.1f" % f
+
+
 func next_desc() -> String:
 	match kind:
 		"orbit":

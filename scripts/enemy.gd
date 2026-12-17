@@ -37,6 +37,10 @@ const ECHO_DELAY := 0.7
 var echo_timer := -1.0
 ## A returning Magma Beetle charges a second time right after the first.
 var follow_up := false
+const CHARGE_SPEED := 17.0
+const CHARGE_TIME := 0.85
+var charge_len := 14.0
+var blocked_t := 0.0
 var summon_timer := 7.0
 var shoot_timer := 1.8
 var strafe := 1.0
@@ -179,12 +183,15 @@ func _physics_process(delta: float) -> void:
 				spd = 0.0
 			elif charge_state == "charge":
 				move = charge_dir
-				spd = 17.0
+				spd = CHARGE_SPEED
 	velocity = move * spd + knock
 	velocity.y = 0.0
 	knock = knock.lerp(Vector3.ZERO, minf(1.0, 8.0 * delta))
+	var before := global_position
 	move_and_slide()
 	global_position.y = 0.0
+	if charge_state == "charge":
+		_check_charge_blocked(delta, (global_position - before).length(), spd)
 	if charge_state == "charge":
 		model.rotation.y = atan2(charge_dir.x, charge_dir.z)
 	elif dir != Vector3.ZERO:
@@ -339,12 +346,15 @@ func _beetle_charge(delta: float, p) -> void:
 				var to: Vector3 = p.global_position - global_position
 				to.y = 0.0
 				charge_dir = to.normalized() if to.length() > 0.1 else Vector3.FORWARD
-				world.warn_lane(global_position, charge_dir, 16.0, radius * 1.6, 0.9)
+				# The lane shows exactly where the charge can reach before a wall or pillar.
+				charge_len = maxf(world.charge_reach(global_position, charge_dir, CHARGE_SPEED * CHARGE_TIME, radius), 3.0)
+				world.warn_lane(global_position, charge_dir, charge_len + radius, radius * 1.6, 0.9)
 				Sfx.play("roar", -4.0, 0.0, 0.9)
 		"aim":
 			if charge_timer <= 0.0:
 				charge_state = "charge"
-				charge_timer = 0.85
+				charge_timer = charge_len / CHARGE_SPEED
+				blocked_t = 0.0
 				fire_timer = 0.0
 				world.shake(0.3)
 		"charge":
@@ -359,6 +369,22 @@ func _beetle_charge(delta: float, p) -> void:
 				charge_state = ""
 				follow_up = power >= GameData.RETURNING_POWER and not follow_up
 				charge_timer = 0.35 if follow_up else 8.0 / (1.0 + (power - 1.0) * 0.5)
+
+
+## Something unexpected (a crowd, a moving lift) stopped the charge: crash, bounce back and recover.
+func _check_charge_blocked(delta: float, moved: float, spd: float) -> void:
+	blocked_t = blocked_t + delta if moved < spd * delta * 0.3 else 0.0
+	if blocked_t < 0.08:
+		return
+	charge_state = ""
+	follow_up = false
+	charge_timer = 2.0 + 6.0 / (1.0 + (power - 1.0) * 0.5)
+	knock = -charge_dir * 9.0
+	world.burst(global_position, Color(0.75, 0.6, 0.45), 18, 6.0)
+	world.impact_burst(global_position + charge_dir * radius, radius * 1.6, 0.3)
+	world.shake(0.35)
+	Sfx.play("slam", -2.0, 0.05, 0.8)
+	pop = 1.0
 
 
 # ---------------------------------------------------------------- damage
