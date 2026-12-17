@@ -57,6 +57,9 @@ func _initialize() -> void:
 	for c: Dictionary in GameData.CHARACTERS:
 		for id: String in c["suits"]:
 			assert(Arena.BLESSINGS.has(id), "Suited blessings exist")
+	for lv: Dictionary in GameData.LEVELS.slice(1, 5):
+		var early: Array = lv["enemies"].filter(func(e: Array) -> bool: return not e[0] in ["slime", "runner"] and e[1] <= 10)
+		assert(not early.is_empty(), "%s shows its own kind of enemy early" % lv["name"])
 	var danger := Arena.new()
 	danger.dangers.append([Vector3.ZERO, Vector2(1, 8), 0.0, 5.0])
 	assert(danger._covers_danger({"pos": Vector3(0, 0, 7), "r": 1.0}), "Scenery on a lane")

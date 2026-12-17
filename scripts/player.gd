@@ -835,7 +835,10 @@ func _build_jump_guide() -> void:
 	dot_mesh.height = 0.14
 	dot_mesh.radial_segments = 8
 	dot_mesh.rings = 4
-	var dot_mat := CharacterModel.overlay_mat(Color(1, 1, 1), 0.75)
+	var dot_mat := CharacterModel.overlay_mat(Color(1, 1, 1), 0.85)
+	# A dark rim drawn first keeps the white guide visible on snow and sand.
+	var rim_mat := CharacterModel.overlay_mat(Color(0.08, 0.1, 0.16), 0.7)
+	rim_mat.render_priority = 9
 	for i in GUIDE_DOTS:
 		var d := MeshInstance3D.new()
 		d.mesh = dot_mesh
@@ -843,6 +846,12 @@ func _build_jump_guide() -> void:
 		d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		guide.add_child(d)
 		guide_dots.append(d)
+		var rim := MeshInstance3D.new()
+		rim.mesh = dot_mesh
+		rim.material_override = rim_mat
+		rim.scale = Vector3.ONE * 1.6
+		rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		d.add_child(rim)
 	var tm := TorusMesh.new()
 	tm.inner_radius = 0.42
 	tm.outer_radius = 0.55
@@ -855,6 +864,17 @@ func _build_jump_guide() -> void:
 	landing_ring.scale = Vector3(1.0, 0.3, 1.0)
 	landing_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	guide.add_child(landing_ring)
+	var backing := TorusMesh.new()
+	backing.inner_radius = 0.36
+	backing.outer_radius = 0.61
+	backing.rings = 32
+	backing.ring_segments = 6
+	var back := MeshInstance3D.new()
+	back.mesh = backing
+	back.material_override = rim_mat
+	back.position.y = -0.01
+	back.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	landing_ring.add_child(back)
 	guide.visible = false
 
 

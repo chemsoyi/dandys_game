@@ -298,9 +298,6 @@ func _set_touch_mode(on: bool) -> void:
 	if on == touch_mode:
 		return
 	touch_mode = on
-	# Fingers do not hover: a card under a scrolling thumb must not look picked.
-	theme_res.set_stylebox("hover", "Button", theme_res.get_stylebox("normal" if on else "mouse_hover", "Button"))
-	theme_res.set_stylebox("focus", "Button", StyleBoxEmpty.new() if on else theme_res.get_stylebox("key_focus", "Button"))
 	_layout_hud()
 	_set_hints()
 	if menu_mode == "select":
@@ -419,6 +416,9 @@ func _focus_cards(cards: Array[Button], current: int) -> void:
 
 
 func _set_hints() -> void:
+	# Fingers do not hover: a card under a scrolling thumb must not look picked.
+	theme_res.set_stylebox("hover", "Button", theme_res.get_stylebox("normal" if touch_mode else "mouse_hover", "Button"))
+	theme_res.set_stylebox("focus", "Button", StyleBoxEmpty.new() if touch_mode else theme_res.get_stylebox("key_focus", "Button"))
 	if hint_labels.is_empty() or not is_instance_valid(hint_labels[0]):
 		return
 	for i in 2:

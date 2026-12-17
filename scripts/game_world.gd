@@ -1063,8 +1063,11 @@ func warn_lane(from: Vector3, dir: Vector3, length: float, width: float, duratio
 	lane.rotation.y = atan2(dir.x, dir.z)
 	dangers.append([lane.global_position, Vector2(width * 0.5, length * 0.5), lane.rotation.y, time_alive + duration + 0.9])
 	var fill := _flat_mat(Color(1.0, 0.15, 0.1, 0.3))
-	var bright := _flat_mat(Color(1.0, 0.96, 0.62))
-	var dark := _flat_mat(Color(0.28, 0.02, 0.02))
+	# Borders and arrows draw over other ground effects, so overlapping warnings stay readable.
+	var bright := CharacterModel.overlay_mat(Color(1.0, 0.96, 0.62), 1.0)
+	bright.render_priority = 12
+	var dark := CharacterModel.overlay_mat(Color(0.28, 0.02, 0.02), 1.0)
+	dark.render_priority = 11
 	_lane_part(lane, Vector3(width, 0.04, length), Vector3.ZERO, 0.0, fill)
 	for side: float in [-1.0, 1.0]:
 		_lane_part(lane, Vector3(0.18, 0.06, length), Vector3(side * width * 0.5, 0.01, 0.0), 0.0, bright)
@@ -1074,9 +1077,24 @@ func warn_lane(from: Vector3, dir: Vector3, length: float, width: float, duratio
 			var arm := Vector3(side * width * 0.2, 0.0, -width * 0.2)
 			_lane_part(lane, Vector3(0.16, 0.07, arm.length()), tip + arm * 0.5 + Vector3(0, 0.02, 0),
 				atan2(arm.x, arm.z), bright)
-	var tw := lane.create_tween()
+	# A countdown: bright bars run along both borders and reach the end as the charge starts.
+	var timer := CharacterModel.overlay_mat(Color(1.0, 0.35, 0.1), 1.0)
+	timer.render_priority = 13
+	var tw := lane.create_tween().set_parallel(true)
+	for side: float in [-1.0, 1.0]:
+		var bar := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.3, 0.08, length)
+		bar.mesh = bm
+		bar.material_override = timer
+		bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		lane.add_child(bar)
+		bar.position = Vector3(side * width * 0.5, 0.02, -length * 0.5)
+		bar.scale = Vector3(1.0, 1.0, 0.0)
+		tw.tween_property(bar, "scale:z", 1.0, duration)
+		tw.tween_property(bar, "position:z", 0.0, duration)
 	tw.tween_property(fill, "albedo_color:a", 0.6, duration)
-	tw.tween_callback(lane.queue_free)
+	tw.chain().tween_callback(lane.queue_free)
 
 
 ## Tips of the chevrons along a lane, every 3 m, all pointing forward (+Z).
