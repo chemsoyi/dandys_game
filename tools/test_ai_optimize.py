@@ -2,6 +2,7 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -153,6 +154,52 @@ class ReviewTests(unittest.TestCase):
         report = (run / "00-baseline/report.md").read_text(encoding="utf8")
         self.assertEqual(report.count("**Improvement suggestion** Mark the landing"), 4)
         self.assertEqual(report.count("**Verification** Jump at dusk"), 4)
+
+    @patch("ai_optimize.judge", side_effect=[response(3), response(4)])
+    def test_unchanged_game_is_not_reviewed_again(self, send):
+        repo = self.root / "repo"
+        repo.mkdir()
+
+        def commit(name):
+            file = repo / name
+            file.parent.mkdir(exist_ok=True)
+            file.write_text("x")
+            for args in (["add", "."], ["-c", "user.name=t", "-c", "user.email=t@example.com",
+                                        "-c", "core.hooksPath=none", "commit", "-qm", name]):
+                subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+
+        # Git hooks set GIT_* variables that would point these commands at the real repository.
+        clean = patch.dict(os.environ)
+        clean.start()
+        self.addCleanup(clean.stop)
+        for name in [n for n in os.environ if n.startswith("GIT_")]:
+            del os.environ[name]
+        subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+        commit("scripts/a.gd")
+        run = self.root / "run"
+        run.mkdir()
+        with patch.object(ai, "ROOT", repo):
+            ai.step(run, self.cfg, self.root, False)
+            ai.step(run, self.cfg, None, True)
+            for change in (None, "docs/notes.md"):
+                if change:
+                    commit(change)
+                with self.subTest(change=change), self.assertRaisesRegex(ValueError, "has not changed"):
+                    ai.step(run, self.cfg, self.root, False)
+            send.assert_called_once()
+            commit("scripts/b.gd")
+            ai.step(run, self.cfg, self.root, False)
+        self.assertEqual(send.call_count, 2)
+        self.assertEqual(json.loads((run / "state.json").read_text())["next"], "edit")
+
+    def test_game_paths_exist(self):
+        for path in ai.GAME_PATHS:
+            self.assertTrue((ai.ROOT / path).exists(), path)
+
+    def test_prompt_defines_levels_without_the_target(self):
+        for level in ("3", "3.5", "4", "4.5", "5"):
+            self.assertIn(f"\n- {level}: ", ai.PROMPT)
+        self.assertNotIn("target", ai.PROMPT.lower())
 
     @patch("ai_optimize.subprocess.check_output", return_value="abc")
     @patch("ai_optimize.judge", return_value=b"{}")

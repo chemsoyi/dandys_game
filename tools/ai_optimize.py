@@ -28,6 +28,8 @@ CLIPS = ("garden", "phone", "map2", "map3", "map4", "map5")
 SHOTS = ("garden/2_select", "garden/2b_maps", "garden/3_gameplay",
          "garden/4_levelup", "phone/13_touch_pause", "phone/15_touch_play",
          "garden/7_jump_guide", "map4/3_gameplay")
+# A new review needs a change in at least one of these since the last one.
+GAME_PATHS = ("audio", "scenes", "scripts", "project.godot", "export_presets.cfg")
 FIELDS = ("evidence", "strengths", "issue", "fix", "suggestion", "verification", "confidence")
 PROMPT = """Review Garden Guard independently. Help the developer decide what to improve next
 and how to tell whether players benefit. Score only the build shown.
@@ -48,9 +50,16 @@ Evaluate each category independently.
 - usability covers touch and desktop interaction, HUD legibility, visual cues and sound.
 - scenes covers 3D depth, navigation, camera framing, occlusion and biome identity.
 
-Use half-point steps from 1 to 5. A 1 means severe barriers, 2 recurring friction, 3 functional
-play with meaningful flaws, 4 polished play with minor issues and 5 exceptional play across
-scenarios. Score the observed experience before considering any proposed changes.
+Use half-point steps from 1 to 5. Give the highest level whose description fully fits.
+- 1: Severe barriers stop the player from understanding or enjoying the game.
+- 2: Friction recurs in most clips.
+- 3: Functional, with at least one meaningful flaw that affects play in several moments.
+- 3.5: Mostly solid, with one meaningful flaw limited to particular moments or maps.
+- 4: Polished. The remaining issues are minor, but a player would notice several of them.
+- 4.5: Polished in every clip, with distinctive strengths. Only isolated minor issues remain.
+- 5: Exceptional in every clip, with no issue that a player would notice.
+Use 1.5 and 2.5 for play between two levels. Base the score on observed events, so that the issue
+you report explains why it is not higher. Score before considering any proposed changes.
 
 For every category write concise, specific feedback in the required fields.
 - evidence: Cite a filename and timestamp or screenshot and describe the observable event.
@@ -282,6 +291,9 @@ def step(run, cfg, source, begin):
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     if action == "confirm" and state["commit"] != commit:
         raise ValueError("Confirmation requires the same commit")
+    if action == "review" and not subprocess.check_output(
+            ["git", "diff", "--name-only", state["commit"], commit, "--", *GAME_PATHS], cwd=ROOT, text=True).strip():
+        raise ValueError("The game has not changed since the last review. Commit an improvement first")
     label = "confirmation" if action == "confirm" else action
     folder = run / f"{state['cycle']:02d}-{label}"
     with tempfile.TemporaryDirectory(dir=run) as scratch:

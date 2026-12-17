@@ -105,7 +105,9 @@ python tools/ai_optimize.py --resume $run --begin-edit
 python tools/ai_optimize.py --resume $run --evidence .\candidate\evidence
 ```
 
-Use `--begin-edit` only when the command prints `edit`. The edit window includes validation and recording. When it prints `confirm`, submit fresh evidence from the same commit without starting another edit. Stop on a terminal status. Each run keeps its own settings snapshot. Resuming uses that snapshot and rejects overrides. A failed or pending request cannot be replayed automatically.
+The command never edits the game. Someone, or a coding agent, reads `report.md`, makes the changes and commits them.
+
+Use `--begin-edit` only when the command prints `edit`. The edit window includes validation and recording. After an edit, the command refuses to pay for another review until a commit changes the game itself (`GAME_PATHS`). Changes to documents, tests or tools do not count. It compares commits, not clips, so record new clips each time. When it prints `confirm`, submit fresh evidence from the same commit without starting another edit. Stop on a terminal status. Each run keeps its own settings snapshot. Resuming uses that snapshot and rejects overrides. A failed or pending request cannot be replayed automatically.
 
 ### Design targets for unattended operation
 
@@ -133,7 +135,21 @@ Use the same judge model, rubric revision, capture settings and scenario list th
 
 Reuse Godot's `--autotest`, `--boss`, `--touch`, `--phone`, `--crowd`, `--level` and `--shots` options and the existing Playwright tests. Add rendered video with game audio. Record real-time frame measurements separately from fixed-FPS simulations. Label simulated devices and distinguish accelerated scenarios from ordinary play.
 
-Score each category from 1 to 5. **1** means a major obstacle to play, **2** repeated friction, **3** functional with meaningful flaws, **4** polished with minor issues, and **5** consistently excellent across tested scenarios. A finding must cite a clip timestamp, screenshot or metric. Missing evidence is marked **insufficient** and prevents a pass. Recorded play can reveal repetition or confusing feedback, but cannot establish long-term player enjoyment.
+Score each category from 1 to 5 in half points. The judge gives the highest level that fully fits. The exact wording is in `PROMPT` in the [command](../tools/ai_optimize.py).
+
+| Score | Meaning |
+| --- | --- |
+| 1 | Severe barriers |
+| 2 | Friction in most clips |
+| 3 | Functional, with a meaningful flaw in several moments |
+| 3.5 | Mostly solid, with a meaningful flaw in particular moments or maps |
+| 4 | Polished, with several minor issues a player would notice |
+| 4.5 | Polished in every clip, with distinctive strengths and only isolated minor issues |
+| 5 | Exceptional in every clip, with no noticeable issue |
+
+For each category the judge also returns evidence, strengths, the main issue, a fix, one further improvement suggestion, a playtest to verify both, and its confidence. Scores from different versions of the prompt are not comparable.
+
+A finding must cite a clip timestamp, screenshot or metric. Missing evidence is marked **insufficient** and prevents a pass. Recorded play can reveal repetition or confusing feedback, but cannot establish long-term player enjoyment.
 
 Use the lowest category score first and the four-category mean second to rank eligible builds. For confirmed or contested builds, use the lower score in each category across both reviews. Keep the earlier build on ties. Reject critical defects, failing tests and performance regressions beyond the agreed tolerance. Record trade-offs when one category improves while another falls.
 
