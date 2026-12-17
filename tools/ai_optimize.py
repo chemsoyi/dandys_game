@@ -149,6 +149,17 @@ def collect(source, dest):
     return files
 
 
+def move(source, target, tries=5):
+    """Rename, retrying while Windows briefly locks a new folder (indexing, antivirus, editors)."""
+    for attempt in range(tries):
+        try:
+            return source.rename(target)
+        except PermissionError:
+            if attempt == tries - 1:
+                raise
+            time.sleep(0.5 * (attempt + 1))
+
+
 def api_key():
     """The key from the environment, or from a private file outside the repository."""
     key = os.getenv("OPENAI_API_KEY", "")
@@ -306,7 +317,11 @@ def step(run, cfg, source, begin):
         evidence = Path(scratch) / "evidence"
         files = collect(source, evidence)
         folder.mkdir()
-        evidence.rename(folder / "evidence")
+        try:
+            move(evidence, folder / "evidence")
+        except OSError:
+            folder.rmdir()
+            raise
     remaining = deadline - time.time()
     if remaining <= 0:
         raise ValueError("Run time exhausted")

@@ -62,6 +62,26 @@ class ReviewTests(unittest.TestCase):
         # Godot must not import the screenshots or put them in the exported game.
         self.assertTrue((ai.REVIEWS.parent / ".gdignore").is_file())
 
+    @patch("ai_optimize.time.sleep")
+    def test_move_retries_a_locked_folder(self, sleep):
+        source, target = self.root / "a", self.root / "b"
+        source.mkdir()
+        real = Path.rename
+        failures = iter([PermissionError("locked")])
+
+        def rename(path, to):
+            for error in failures:
+                raise error
+            return real(path, to)
+
+        with patch.object(Path, "rename", rename):
+            ai.move(source, target)
+        self.assertTrue(target.is_dir())
+        sleep.assert_called_once()
+        with patch.object(Path, "rename", side_effect=PermissionError("locked")), self.assertRaises(PermissionError):
+            ai.move(target, source)
+        self.assertEqual(sleep.call_count, 5)
+
     def test_load_and_override(self):
         self.path.write_text(ai.snapshot(dict(self.cfg, model="gpt-test", max_cycles=2)))
         self.assertEqual(ai.settings(self.path)["max_cycles"], 2)
