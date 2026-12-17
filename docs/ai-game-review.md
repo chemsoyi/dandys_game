@@ -77,15 +77,15 @@ model = "gpt-6.3-astra"
 max_cycles = 10
 target_score = 4.5
 max_stalled_cycles = 5
-max_run_minutes = 120
-max_edit_minutes = 10
-max_judge_cost_usd = 10.00
+max_run_minutes = 300
+max_edit_minutes = 60
+max_judge_cost_usd = 20.00
 estimated_call_usd = 2.00
 ```
 
 Run `python tools/ai_optimize.py --show-config` to inspect effective settings offline. New runs accept `--max-cycles 3` and `--model gpt-6.3-astra` overrides. Zero cycles means baseline only. The model must support the `video_read` tool and structured output. In December 2026, GPT-6.3 Astra is the only OpenAI model that does.
 
-Each request first reserves `estimated_call_usd`. The response's token usage then replaces the reservation, using the `PRICES` table in the command. For a model missing from that table, the estimate is kept. A request starts only if the amount spent plus one estimate fits within `max_judge_cost_usd`, so $10 allows about five reviews at the default estimate. The estimate has not been measured on full game footage yet. Correct it after the first baseline. Actual charges can differ, and one request can exceed its estimate.
+Each request first reserves `estimated_call_usd`. The response's token usage then replaces the reservation, using the `PRICES` table in the command. For a model missing from that table, the estimate is kept. A request starts only if the amount spent plus one estimate fits within `max_judge_cost_usd`, so $20 allows about ten reviews at the default estimate. The estimate has not been measured on full game footage yet. Correct it after the first baseline. Actual charges can differ, and one request can exceed its estimate.
 
 ### How Astra reads the evidence
 
