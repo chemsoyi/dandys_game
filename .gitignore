@@ -224,6 +224,8 @@ __marimo__/
 
 # Godot 4
 .godot/
+# Written by tools/record_review.py during the phone recording
+override.cfg
 /android/
 *.translation
 

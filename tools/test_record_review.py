@@ -1,5 +1,7 @@
 from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
 
 import ai_optimize as ai
 import record_review as rec
@@ -20,11 +22,23 @@ class RecordTests(unittest.TestCase):
             self.assertIn(option, game)
         self.assertEqual(compress[-1], str(out / "map4-review.mp4"))
         phone, _ = rec.commands("phone", out / "phone.avi", out / "phone")
-        self.assertLess(phone.index("844x390"), phone.index("--"))
         self.assertIn("--touch", phone)
         self.assertFalse(any(arg.startswith("--seconds") for arg in phone))
         # The prompt tells the judge the recording rate.
         self.assertIn(f"{rec.FPS} fps", ai.PROMPT)
+
+    def test_phone_window_override_is_temporary(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(rec, "OVERRIDE", Path(temp) / "override.cfg"):
+            with rec.window("garden"):
+                self.assertFalse(rec.OVERRIDE.exists())
+            with self.assertRaises(ValueError), rec.window("phone"):
+                self.assertIn("window_width_override=844", rec.OVERRIDE.read_text())
+                raise ValueError("recording failed")
+            self.assertFalse(rec.OVERRIDE.exists())
+            rec.OVERRIDE.write_text("mine")
+            with self.assertRaises(RuntimeError), rec.window("phone"):
+                pass
+            self.assertEqual(rec.OVERRIDE.read_text(), "mine")
 
     def test_each_guardian_and_map_differs(self):
         picks = [(g, m) for g, m, *_ in rec.SCENARIOS.values()]

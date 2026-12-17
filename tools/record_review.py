@@ -4,6 +4,7 @@ Usage: python tools/record_review.py OUTPUT_DIR
 Needs a desktop session (Godot opens a window), Godot 4.8 and ffmpeg. Takes about five minutes.
 """
 import os
+from contextlib import contextmanager
 from pathlib import Path
 import shutil
 import subprocess
@@ -15,12 +16,32 @@ FPS = 15
 # name: (guardian index, map index, seconds of play, Godot options, game options)
 SCENARIOS = {
     "garden": (0, 0, 60, [], ["--boss"]),
-    "phone": (1, 0, 0, ["--resolution", "844x390"], ["--touch", "--phone"]),
+    "phone": (1, 0, 0, [], ["--touch", "--phone"]),
     "map2": (3, 1, 40, [], ["--boss"]),
     "map3": (5, 2, 40, [], ["--boss"]),
     "map4": (9, 3, 40, [], ["--boss"]),
     "map5": (12, 4, 40, [], ["--boss"]),
 }
+# The movie writer records at the project's window size, ignoring --resolution, so a phone-shaped
+# recording needs a window override. Godot reads override.cfg from the project folder.
+WINDOWS = {"phone": (844, 390)}
+OVERRIDE = ROOT / "override.cfg"
+
+
+@contextmanager
+def window(name):
+    size = WINDOWS.get(name)
+    if size is None:
+        yield
+        return
+    if OVERRIDE.exists():
+        raise RuntimeError(f"Remove {OVERRIDE} first; the phone recording needs its own")
+    OVERRIDE.write_text("[display]\n\nwindow/size/window_width_override=%d\nwindow/size/window_height_override=%d\n"
+                        % size, encoding="utf8")
+    try:
+        yield
+    finally:
+        OVERRIDE.unlink()
 
 
 def godot():
@@ -56,7 +77,7 @@ def main():
             record, compress = commands(name, movie, out / name, engine)
             print(f"Recording {name}", flush=True)
             log = Path(scratch) / f"{name}.log"
-            with log.open("w", encoding="utf8") as file:
+            with log.open("w", encoding="utf8") as file, window(name):
                 subprocess.run(record, stdout=file, stderr=subprocess.STDOUT, check=True, timeout=600)
             text = log.read_text(encoding="utf8", errors="replace")
             if "AUTOTEST_DONE" not in text or "AUTOTEST FAIL" in text or "SCRIPT ERROR" in text:
