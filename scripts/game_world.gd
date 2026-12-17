@@ -359,7 +359,10 @@ static func boss_framing(toward: Vector3) -> Vector3:
 
 ## Pull the camera back a little while a boss is a few steps away (none without a boss).
 static func boss_pullback(distance: float) -> float:
-	return 0.0 if distance < 0.0 else 0.22 * smoothstep(5.0, 16.0, distance)
+	if distance < 0.0:
+		return 0.0
+	# Far away: show the way to it. Very close: show more ground around the guardian.
+	return 0.22 * smoothstep(5.0, 16.0, distance) + 0.14 * (1.0 - smoothstep(2.0, 6.0, distance))
 
 
 static func encounter_fov(distance: float) -> float:
@@ -398,7 +401,25 @@ func _process(delta: float) -> void:
 
 
 ## Pillars and mushrooms between the camera and the guardian turn see-through.
+## Danger markers on the ground, so raised scenery covering one can fade: [centre, half size, yaw, until].
+var dangers: Array = []
+
+
+## Raised scenery that hides part of an active danger marker.
+func _covers_danger(o: Dictionary) -> bool:
+	var op: Vector3 = o["pos"]
+	for d: Array in dangers:
+		if time_alive > float(d[3]):
+			continue
+		var local := (op - (d[0] as Vector3)).rotated(Vector3.UP, -float(d[2]))
+		var half: Vector2 = d[1]
+		if absf(local.x) < half.x + float(o["r"]) and absf(local.z) < half.y + float(o["r"]):
+			return true
+	return false
+
+
 func _fade_occluders(delta: float) -> void:
+	dangers = dangers.filter(func(d: Array) -> bool: return time_alive <= float(d[3]))
 	var cam := Vector2(camera.global_position.x, camera.global_position.z)
 	var ppos: Vector3 = player.global_position
 	var pl := Vector2(ppos.x, ppos.z)
@@ -410,6 +431,7 @@ func _fade_occluders(delta: float) -> void:
 		var t := clampf((c - cam).dot(seg) / seg_len_sq, 0.0, 1.0)
 		var closest := cam + seg * t
 		var blocking := t < 0.97 and c.distance_to(closest) < float(o["r"]) + 0.8
+		blocking = blocking or (float(o.get("h", 0.0)) > 0.6 and _covers_danger(o))
 		var target := 0.7 if blocking else 0.0
 		var fade: float = o["fade"]
 		if absf(fade - target) < 0.01:
@@ -427,7 +449,7 @@ func _fade_boss(delta: float, cam: Vector2, pl: Vector2) -> void:
 	if b == null or b.model == null:
 		return
 	var center := Vector2(b.global_position.x, b.global_position.z)
-	var target := 0.55 if blocks_view(cam, pl, center, b.radius + 1.0) else 0.0
+	var target := 0.55 if _blocks_view(cam, pl, center, b.radius + 1.0) else 0.0
 	var fade: float = b.get_meta("fade", 0.0)
 	if absf(fade - target) < 0.01:
 		return
@@ -438,7 +460,7 @@ func _fade_boss(delta: float, cam: Vector2, pl: Vector2) -> void:
 
 
 ## Whether a round body at `center` sits between the camera and the guardian, seen from above.
-static func blocks_view(cam: Vector2, guardian: Vector2, center: Vector2, body_radius: float) -> bool:
+static func _blocks_view(cam: Vector2, guardian: Vector2, center: Vector2, body_radius: float) -> bool:
 	var seg := guardian - cam
 	var t := clampf((center - cam).dot(seg) / maxf(seg.length_squared(), 0.001), 0.0, 1.0)
 	return t < 0.9 and center.distance_to(cam + seg * t) < body_radius
@@ -560,11 +582,6 @@ const BLESSINGS := {
 	"jump": "Spring Step", "pound": "Meteor Pound", "dash": "Quick Step", "heal": "Dewdrop",
 }
 
-const RETURNING_HINTS := {
-	"boss": "Its slam now sends a second, wider shockwave - jump twice!",
-	"beetle": "It now charges twice in a row - watch for the second lane!",
-}
-
 const BOSS_HINTS := {
 	"boss": "Jump to dodge its slam!",
 	"golem": "Dodge the ice boulders - and jump its slam!",
@@ -583,8 +600,8 @@ func _spawn_boss(entry: Dictionary) -> void:
 		boss.max_hp = boss_hp_override
 		boss.hp = boss_hp_override
 	var hint: String = BOSS_HINTS[kind]
-	if float(entry["power"]) >= GameData.RETURNING_POWER and RETURNING_HINTS.has(kind):
-		hint = RETURNING_HINTS[kind]
+	if float(entry["power"]) >= GameData.RETURNING_POWER and GameData.RETURNING_MOVES.has(kind):
+		hint = GameData.RETURNING_MOVES[kind]
 	message.emit("The %s has awoken!\n%s" % [GameData.BOSS_NAMES[kind], hint])
 	Sfx.play("roar", 0.0, 0.0)
 	Sfx.music("boss")
@@ -847,15 +864,27 @@ func _make_options() -> Array:
 	if player.hp < player.max_hp * 0.8:
 		pool.append({"id": "heal", "title": BLESSINGS["heal"], "desc": "Restore 50% HP."})
 	pool.shuffle()
-	var result := fresh_first(pool, last_offer).slice(0, 3)
+	var result := _suited_first(_fresh_first(pool, last_offer), char_data.get("suits", [])).slice(0, 3)
+	for o: Dictionary in result:
+		if char_data.get("suits", []).has(o["id"]):
+			o["desc"] += "\nSuits %s!" % char_data["name"]
 	if not weapon_opt.is_empty():
 		result[0] = weapon_opt
 	last_offer = result.map(func(o: Dictionary) -> String: return String(o["id"]))
 	return result
 
 
+## One blessing that suits the guardian goes second (after the weapon), if one is available.
+static func _suited_first(pool: Array, suits: Array) -> Array:
+	var fit := pool.filter(func(o: Dictionary) -> bool: return suits.has(o["id"]))
+	if fit.is_empty():
+		return pool
+	var rest := pool.filter(func(o: Dictionary) -> bool: return o != fit[0])
+	return [rest[0], fit[0]] + rest.slice(1) if not rest.is_empty() else [fit[0]]
+
+
 ## Blessings that were not on the last level-up screen come first, so offers repeat less.
-static func fresh_first(pool: Array, last: Array) -> Array:
+static func _fresh_first(pool: Array, last: Array) -> Array:
 	var fresh := pool.filter(func(o: Dictionary) -> bool: return not last.has(o["id"]))
 	return fresh + pool.filter(func(o: Dictionary) -> bool: return last.has(o["id"]))
 
@@ -1032,6 +1061,7 @@ func warn_lane(from: Vector3, dir: Vector3, length: float, width: float, duratio
 	add_child(lane)
 	lane.global_position = Vector3(from.x, 0.06, from.z) + dir * length * 0.5
 	lane.rotation.y = atan2(dir.x, dir.z)
+	dangers.append([lane.global_position, Vector2(width * 0.5, length * 0.5), lane.rotation.y, time_alive + duration + 0.9])
 	var fill := _flat_mat(Color(1.0, 0.15, 0.1, 0.3))
 	var bright := _flat_mat(Color(1.0, 0.96, 0.62))
 	var dark := _flat_mat(Color(0.28, 0.02, 0.02))
@@ -1039,7 +1069,7 @@ func warn_lane(from: Vector3, dir: Vector3, length: float, width: float, duratio
 	for side: float in [-1.0, 1.0]:
 		_lane_part(lane, Vector3(0.18, 0.06, length), Vector3(side * width * 0.5, 0.01, 0.0), 0.0, bright)
 		_lane_part(lane, Vector3(0.1, 0.06, length), Vector3(side * (width * 0.5 - 0.24), 0.01, 0.0), 0.0, dark)
-	for tip: Vector3 in lane_chevrons(length, width):
+	for tip: Vector3 in _lane_chevrons(length, width):
 		for side: float in [-1.0, 1.0]:
 			var arm := Vector3(side * width * 0.2, 0.0, -width * 0.2)
 			_lane_part(lane, Vector3(0.16, 0.07, arm.length()), tip + arm * 0.5 + Vector3(0, 0.02, 0),
@@ -1050,7 +1080,7 @@ func warn_lane(from: Vector3, dir: Vector3, length: float, width: float, duratio
 
 
 ## Tips of the chevrons along a lane, every 3 m, all pointing forward (+Z).
-static func lane_chevrons(length: float, width: float) -> Array[Vector3]:
+static func _lane_chevrons(length: float, width: float) -> Array[Vector3]:
 	var tips: Array[Vector3] = []
 	var z := -length * 0.5 + width * 0.2 + 1.0
 	while z < length * 0.5 - 0.5:
@@ -1186,7 +1216,7 @@ func impact_burst(pos: Vector3, radius: float, duration: float) -> void:
 	var dash := BoxMesh.new()
 	dash.size = Vector3(0.12, 0.05, clampf(radius * 0.3, 0.35, 1.4))
 	var tw := root.create_tween().set_parallel(true)
-	for dir: Vector3 in burst_directions(10):
+	for dir: Vector3 in _burst_directions(10):
 		var mi := MeshInstance3D.new()
 		mi.mesh = dash
 		mi.material_override = m
@@ -1200,7 +1230,7 @@ func impact_burst(pos: Vector3, radius: float, duration: float) -> void:
 
 
 ## Evenly spaced flat directions with a gap between each, so a burst never forms a full ring.
-static func burst_directions(count: int) -> Array[Vector3]:
+static func _burst_directions(count: int) -> Array[Vector3]:
 	var dirs: Array[Vector3] = []
 	for i in count:
 		dirs.append(Vector3.FORWARD.rotated(Vector3.UP, TAU * (i + 0.5) / count))
@@ -1222,6 +1252,7 @@ func warn_area(owner_node: Node3D, radius: float, duration: float) -> void:
 	mi.position = Vector3(0.0, 0.06, 0.0)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	owner_node.add_child(mi)
+	dangers.append([owner_node.global_position, Vector2(radius, radius), 0.0, time_alive + duration])
 	# Keep the danger boundary visible from frame one. The inner ring
 	# reaches it as the attack lands, even on bright ground.
 	var edge := TorusMesh.new()

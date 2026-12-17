@@ -195,9 +195,11 @@ func _build_theme() -> void:
 	focus.set_border_width_all(5)
 	theme_res.set_stylebox("normal", "Button", normal)
 	theme_res.set_stylebox("hover", "Button", hover)
+	theme_res.set_stylebox("mouse_hover", "Button", hover)
 	theme_res.set_stylebox("pressed", "Button", pressed)
 	theme_res.set_stylebox("hover_pressed", "Button", pressed)
 	theme_res.set_stylebox("focus", "Button", focus)
+	theme_res.set_stylebox("key_focus", "Button", focus)
 	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		theme_res.set_color(c, "Button", Color(0.32, 0.18, 0.08))
 	theme_res.set_font_size("font_size", "Button", 24)
@@ -296,6 +298,9 @@ func _set_touch_mode(on: bool) -> void:
 	if on == touch_mode:
 		return
 	touch_mode = on
+	# Fingers do not hover: a card under a scrolling thumb must not look picked.
+	theme_res.set_stylebox("hover", "Button", theme_res.get_stylebox("normal" if on else "mouse_hover", "Button"))
+	theme_res.set_stylebox("focus", "Button", StyleBoxEmpty.new() if on else theme_res.get_stylebox("key_focus", "Button"))
 	_layout_hud()
 	_set_hints()
 	if menu_mode == "select":
@@ -416,12 +421,8 @@ func _focus_cards(cards: Array[Button], current: int) -> void:
 func _set_hints() -> void:
 	if hint_labels.is_empty() or not is_instance_valid(hint_labels[0]):
 		return
-	if touch_mode:
-		hint_labels[0].text = "Left thumb: move     DASH: dodge     Swipe the right side: turn the camera"
-		hint_labels[1].text = "JUMP onto enemies to stomp     Tap JUMP again in mid-air to pound     Glim, Buzzby & Plume: hold JUMP to fly"
-	else:
-		hint_labels[0].text = "Move: WASD     Jump: Space / Enter (land on enemies to stomp!)     Ground pound: tap Jump in mid-air     Dash: Shift"
-		hint_labels[1].text = "Glim, Buzzby & Plume: hold Jump in mid-air to fly     Rotate camera: Q / E     Pause: Esc     Music: M"
+	for i in 2:
+		hint_labels[i].text = TouchControls.hints(touch_mode)[i]
 
 
 ## A strip of cards that scrolls sideways by dragging, for the compact menus.
@@ -933,7 +934,7 @@ func _select_level(i: int) -> void:
 	for e in lv["enemies"]:
 		kinds.append(String(GameData.ENEMY_NAMES[e[0]]))
 	if map_desc_label:
-		map_desc_label.text = "%s\nHazard: %s     Enemies: %s" % [lv["desc"], GameData.HAZARD_NAMES[lv["hazard"]], ", ".join(kinds)]
+		map_desc_label.text = "%s\nHazard: %s     Enemies: %s" % [lv["desc"], GameData.HAZARD_NAMES[lv["hazard"]], ", ".join(kinds)] + GameData.returning_note(lv)
 
 
 func _start_game(idx: int) -> void:

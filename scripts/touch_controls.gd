@@ -1,5 +1,10 @@
 ## Loaded with preload() as TouchControls by main.gd.
 extends Control
+
+const TOUCH_HINTS := ["Left thumb: move     DASH: dodge     Swipe the right side: turn the camera",
+	"JUMP onto enemies to stomp     Tap JUMP again in mid-air to pound     Glim, Buzzby & Plume: hold JUMP to fly"]
+const KEY_HINTS := ["Move: WASD     Jump: Space / Enter (land on enemies to stomp!)     Ground pound: tap Jump in mid-air     Dash: Shift",
+	"Glim, Buzzby & Plume: hold Jump in mid-air to fly     Rotate camera: Q / E     Pause: Esc     Music: M"]
 ## On-screen controls for phones and tablets: a floating joystick on the left, JUMP and DASH
 ## on the right, a pause button in the top corner, and swiping the empty right side turns the
 ## camera. Every finger is tracked on its own, so moving and jumping work at the same time.
@@ -25,6 +30,11 @@ var button_opacity := 0.35
 var fingers := {}
 var stick_origin := Vector2.ZERO
 var stick := Vector2.ZERO
+
+
+## The two lines of control hints on the title screen.
+static func hints(touch: bool) -> Array:
+	return TOUCH_HINTS if touch else KEY_HINTS
 
 
 func _ready() -> void:

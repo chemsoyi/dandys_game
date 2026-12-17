@@ -355,6 +355,8 @@ func _beetle_charge(delta: float, p) -> void:
 				charge_state = "charge"
 				charge_timer = charge_len / CHARGE_SPEED
 				blocked_t = 0.0
+				# Plough through the Blight; only scenery can stop a charge.
+				collision_mask = 8
 				fire_timer = 0.0
 				world.shake(0.3)
 		"charge":
@@ -365,10 +367,24 @@ func _beetle_charge(delta: float, p) -> void:
 				world.add_child(z)
 				z.global_position = Vector3(global_position.x, 0.0, global_position.z)
 				z.setup(world, "fire", 1.1, 16.0, 2.5)
+			_shove_aside()
 			if charge_timer <= 0.0:
 				charge_state = ""
+				collision_mask = 2 | 8
 				follow_up = power >= GameData.RETURNING_POWER and not follow_up
 				charge_timer = 0.35 if follow_up else 8.0 / (1.0 + (power - 1.0) * 0.5)
+
+
+## Knock smaller Blight out of the charging beetle's path.
+func _shove_aside() -> void:
+	for e in world.enemies_cache:
+		if e == self or not is_instance_valid(e) or e.is_boss:
+			continue
+		var off: Vector3 = e.global_position - global_position
+		off.y = 0.0
+		if off.length() < radius + 1.0:
+			var side := charge_dir.cross(Vector3.UP) * (1.0 if off.dot(charge_dir.cross(Vector3.UP)) >= 0.0 else -1.0)
+			e.knock = side * 9.0 + charge_dir * 4.0
 
 
 ## Something unexpected (a crowd, a moving lift) stopped the charge: crash, bounce back and recover.
@@ -377,6 +393,7 @@ func _check_charge_blocked(delta: float, moved: float, spd: float) -> void:
 	if blocked_t < 0.08:
 		return
 	charge_state = ""
+	collision_mask = 2 | 8
 	follow_up = false
 	charge_timer = 2.0 + 6.0 / (1.0 + (power - 1.0) * 0.5)
 	knock = -charge_dir * 9.0
