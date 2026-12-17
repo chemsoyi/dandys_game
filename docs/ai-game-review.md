@@ -95,6 +95,8 @@ Each request first reserves `estimated_call_usd`. The response's token usage the
 
 ### Local review steps
 
+Record the evidence with `python tools/record_review.py <folder>` from the commit to be reviewed. It needs a desktop session, Godot 4.8 and ffmpeg, opens a game window and takes about two minutes. Keep the folder outside the repository, for example `%LOCALAPPDATA%\GardenGuard\evidence\<commit>`.
+
 Start from the commit used to record the evidence. Each submission sends six clips named `garden-review.mp4`, `phone-review.mp4`, and `map2-review.mp4` through `map5-review.mp4`, plus any matching screenshots listed in `SHOTS`. Use only the intended game captures. The command records the current Git HEAD and cannot verify the origin of the clips.
 
 ```powershell

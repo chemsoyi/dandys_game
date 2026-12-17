@@ -37,8 +37,8 @@ and how to tell whether players benefit. Score only the build shown.
 
 Inspect every named clip from start to finish, including audio, and examine the screenshots.
 Sample combat, jumps and boss attacks at least four times per second. Revisit unclear moments.
-These are scripted 15 fps recordings. The garden run accelerates boss arrival, automates movement
-and upgrades, grants invulnerability and forces a loss at the time limit. Touch is emulated and
+These are scripted 15 fps recordings. Every gameplay run accelerates boss arrival, automates
+movement and upgrades, grants invulnerability and forces a loss at the time limit. Touch is emulated and
 the test profile bypasses locks. Other clips sample different guardians across maps 2 to 5.
 Account for those conditions. Avoid claims about real device performance, retention or unseen play.
 The design includes 13 guardians, 6 stages, 3 difficulties, evolving weapons, hazards, upgrades,
