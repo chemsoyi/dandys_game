@@ -1238,7 +1238,7 @@ func _on_level_up(options: Array) -> void:
 	first.grab_focus()
 	_guard_taps(s)
 	if autotest and not auto_touch:
-		auto_choice = String(options[0]["id"])
+		auto_choice = String(options[auto_levelups % options.size()]["id"])
 		auto_choice_timer = 0.3
 
 
@@ -1341,6 +1341,10 @@ func _on_game_over(victory: bool) -> void:
 		v.add_child(_label("%s - %s" % [map_name, diff_name], 24))
 	var t: float = world.time_alive
 	v.add_child(_label("Survived %02d:%02d     Level %d     Blight cleared: %d" % [int(t) / 60, int(t) % 60, world.level, world.kills], 26))
+	var build := _label("%s build:   %s" % [world.char_data["name"], world.build_summary(world.weapon.display_name(), world.weapon.level, world.chosen)], 18 if compact else 20)
+	build.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	build.custom_minimum_size.x = 700 if compact else 900
+	v.add_child(build)
 	var r := _row(v, 16)
 	var first: Button
 	if victory and selected_level < GameData.LEVELS.size() - 1:

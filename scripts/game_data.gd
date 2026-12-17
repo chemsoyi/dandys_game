@@ -133,6 +133,9 @@ const DIFFICULTIES := {
 		"color": Color(1.0, 0.4, 0.4)},
 }
 
+## Bosses at least this strong are on a later map and use one extra move.
+const RETURNING_POWER := 1.3
+
 const BOSS_NAMES := {"boss": "ROT KING", "golem": "FROST GOLEM", "beetle": "MAGMA BEETLE"}
 
 const ENEMY_NAMES := {

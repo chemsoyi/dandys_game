@@ -56,6 +56,8 @@ var pending_levels := 0
 var awaiting_choice := false
 ## Blessing ids on the last level-up screen.
 var last_offer: Array = []
+## How many times each blessing was picked this run.
+var chosen := {}
 var spawn_timer := 1.0
 var shake_amt := 0.0
 var hit_groups: Array[Dictionary] = []
@@ -397,6 +399,30 @@ func _fade_occluders(delta: float) -> void:
 		o["fade"] = fade
 		for mi in (o["body"] as Node).find_children("*", "MeshInstance3D", true, false):
 			(mi as GeometryInstance3D).transparency = fade
+	_fade_boss(delta, cam, pl)
+
+
+## A big boss between the camera and the guardian turns partly see-through, keeping its outline.
+func _fade_boss(delta: float, cam: Vector2, pl: Vector2) -> void:
+	var b = _alive_boss() if boss_spawned else null
+	if b == null or b.model == null:
+		return
+	var center := Vector2(b.global_position.x, b.global_position.z)
+	var target := 0.55 if blocks_view(cam, pl, center, b.radius + 1.0) else 0.0
+	var fade: float = b.get_meta("fade", 0.0)
+	if absf(fade - target) < 0.01:
+		return
+	fade = move_toward(fade, target, delta * 4.0)
+	b.set_meta("fade", fade)
+	for mi in (b.model as Node).find_children("*", "GeometryInstance3D", true, false):
+		(mi as GeometryInstance3D).transparency = fade
+
+
+## Whether a round body at `center` sits between the camera and the guardian, seen from above.
+static func blocks_view(cam: Vector2, guardian: Vector2, center: Vector2, body_radius: float) -> bool:
+	var seg := guardian - cam
+	var t := clampf((center - cam).dot(seg) / maxf(seg.length_squared(), 0.001), 0.0, 1.0)
+	return t < 0.9 and center.distance_to(cam + seg * t) < body_radius
 
 
 # ---------------------------------------------------------------- spawning
@@ -510,6 +536,16 @@ func spawn_enemy(kind: String, pos: Vector3, quick: bool = false, boss_power: fl
 	return e
 
 
+const BLESSINGS := {
+	"max_hp": "Tough Roots", "speed": "Swift Breeze", "stomp": "Heavy Landing", "magnet": "Pollen Pull",
+	"jump": "Spring Step", "pound": "Meteor Pound", "dash": "Quick Step", "heal": "Dewdrop",
+}
+
+const RETURNING_HINTS := {
+	"boss": "Its slam now sends a second, wider shockwave - jump twice!",
+	"beetle": "It now charges twice in a row - watch for the second lane!",
+}
+
 const BOSS_HINTS := {
 	"boss": "Jump to dodge its slam!",
 	"golem": "Dodge the ice boulders - and jump its slam!",
@@ -527,10 +563,13 @@ func _spawn_boss(entry: Dictionary) -> void:
 	if boss_hp_override > 0.0:
 		boss.max_hp = boss_hp_override
 		boss.hp = boss_hp_override
-	message.emit("The %s has awoken!\n%s" % [GameData.BOSS_NAMES[kind], BOSS_HINTS[kind]])
-	Sfx.duck(3.0)
+	var hint: String = BOSS_HINTS[kind]
+	if float(entry["power"]) >= GameData.RETURNING_POWER and RETURNING_HINTS.has(kind):
+		hint = RETURNING_HINTS[kind]
+	message.emit("The %s has awoken!\n%s" % [GameData.BOSS_NAMES[kind], hint])
 	Sfx.play("roar", 0.0, 0.0)
 	Sfx.music("boss")
+	Sfx.duck(3.0)
 	shake(0.6)
 
 
@@ -779,15 +818,15 @@ func _make_options() -> Array:
 			weapon_opt = {"id": "weapon", "title": "EVOLVE!\n%s" % evolved_name, "desc": "Your weapon transforms into its ultimate form."}
 		else:
 			weapon_opt = {"id": "weapon", "title": "%s Lv %d" % [weapon.display_name(), weapon.level + 1], "desc": weapon.next_desc()}
-	pool.append({"id": "max_hp", "title": "Tough Roots", "desc": "+25 max HP and heal 25."})
-	pool.append({"id": "speed", "title": "Swift Breeze", "desc": "+10% move speed."})
-	pool.append({"id": "stomp", "title": "Heavy Landing", "desc": "+50% stomp damage."})
-	pool.append({"id": "magnet", "title": "Pollen Pull", "desc": "+60% pickup range."})
-	pool.append({"id": "jump", "title": "Spring Step", "desc": "+12% jump height."})
-	pool.append({"id": "pound", "title": "Meteor Pound", "desc": "+35% ground-pound size and damage."})
-	pool.append({"id": "dash", "title": "Quick Step", "desc": "Dash recharges 25% faster."})
+	pool.append({"id": "max_hp", "title": BLESSINGS["max_hp"], "desc": "+25 max HP and heal 25."})
+	pool.append({"id": "speed", "title": BLESSINGS["speed"], "desc": "+10% move speed."})
+	pool.append({"id": "stomp", "title": BLESSINGS["stomp"], "desc": "+50% stomp damage."})
+	pool.append({"id": "magnet", "title": BLESSINGS["magnet"], "desc": "+60% pickup range."})
+	pool.append({"id": "jump", "title": BLESSINGS["jump"], "desc": "+12% jump height."})
+	pool.append({"id": "pound", "title": BLESSINGS["pound"], "desc": "+35% ground-pound size and damage."})
+	pool.append({"id": "dash", "title": BLESSINGS["dash"], "desc": "Dash recharges 25% faster."})
 	if player.hp < player.max_hp * 0.8:
-		pool.append({"id": "heal", "title": "Dewdrop", "desc": "Restore 50% HP."})
+		pool.append({"id": "heal", "title": BLESSINGS["heal"], "desc": "Restore 50% HP."})
 	pool.shuffle()
 	var result := fresh_first(pool, last_offer).slice(0, 3)
 	if not weapon_opt.is_empty():
@@ -826,11 +865,23 @@ func apply_upgrade(id: String) -> void:
 			player.dash_cooldown_max *= 0.75
 		"heal":
 			player.heal(player.max_hp * 0.5)
+	if BLESSINGS.has(id):
+		chosen[id] = int(chosen.get(id, 0)) + 1
 	awaiting_choice = false
 	pending_levels -= 1
 	hud_changed.emit()
 	if pending_levels > 0:
 		call_deferred("_offer_level_up")
+
+
+## One line for the results screen: weapon and blessings, most picked first.
+static func build_summary(weapon_name: String, weapon_level: int, picks: Dictionary) -> String:
+	var ids := picks.keys()
+	ids.sort_custom(func(a: String, b: String) -> bool: return picks[a] > picks[b] or (picks[a] == picks[b] and a < b))
+	var parts := ["%s Lv %d" % [weapon_name, weapon_level]]
+	for id: String in ids:
+		parts.append(BLESSINGS[id] + ("" if picks[id] == 1 else " x%d" % picks[id]))
+	return "   ·   ".join(parts)
 
 
 func _on_player_died() -> void:
@@ -842,8 +893,7 @@ func _on_player_died() -> void:
 
 func on_stomp(pos: Vector3, count: int) -> void:
 	shake(minf(0.08 + 0.02 * count, 0.16))
-	ring_effect(pos, 0.85, Color(1.0, 0.48, 0.08), 0.13)
-	ring_effect(pos, 1.6, Color(1.0, 1.0, 0.7), 0.25)
+	impact_burst(pos, 1.6, 0.18)
 	burst(pos, Color(1.0, 0.95, 0.6), 6, 3.0)
 	if count >= 2:
 		combo.emit(count)
@@ -878,9 +928,8 @@ func on_bounce_pad(pad: Node, super_bounce: bool) -> void:
 
 
 func pound_shockwave(pos: Vector3, radius: float, dmg: float, big: bool = true) -> void:
-	ring_effect(pos, radius, Color(1.0, 0.9, 0.5), 0.4)
+	impact_burst(pos, radius, 0.26)
 	if big:
-		ring_effect(pos, radius * 0.6, Color(1, 1, 1), 0.25)
 		burst(pos + Vector3.UP * 0.15, Color("ffce42"), 12, 9.0)
 		burst(pos, Color(0.75, 0.65, 0.45), 20, 6.0)
 		shake(0.3 + radius * 0.03)
@@ -1107,6 +1156,36 @@ func ring_effect(pos: Vector3, radius: float, color: Color, duration: float) -> 
 	tw.tween_property(mi, "scale", Vector3(radius, 1.0, radius), duration).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	tw.tween_property(m, "albedo_color:a", 0.0, duration)
 	tw.chain().tween_callback(mi.queue_free)
+
+
+## The guardian's own hits: short white dashes flying out. Expanding rings mean danger instead.
+func impact_burst(pos: Vector3, radius: float, duration: float) -> void:
+	var root := Node3D.new()
+	add_child(root)
+	root.position = Vector3(pos.x, pos.y + 0.15, pos.z)
+	var m := _flat_mat(Color(1, 1, 1, 0.95))
+	var dash := BoxMesh.new()
+	dash.size = Vector3(0.12, 0.05, clampf(radius * 0.3, 0.35, 1.4))
+	var tw := root.create_tween().set_parallel(true)
+	for dir: Vector3 in burst_directions(10):
+		var mi := MeshInstance3D.new()
+		mi.mesh = dash
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+		mi.position = dir * radius * 0.25
+		mi.rotation.y = atan2(dir.x, dir.z)
+		tw.tween_property(mi, "position", dir * radius, duration).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tw.tween_property(m, "albedo_color:a", 0.0, duration)
+	tw.chain().tween_callback(root.queue_free)
+
+
+## Evenly spaced flat directions with a gap between each, so a burst never forms a full ring.
+static func burst_directions(count: int) -> Array[Vector3]:
+	var dirs: Array[Vector3] = []
+	for i in count:
+		dirs.append(Vector3.FORWARD.rotated(Vector3.UP, TAU * (i + 0.5) / count))
+	return dirs
 
 
 ## A red disc on the ground that warns of an incoming attack. Follows `owner_node`.

@@ -13,6 +13,7 @@ const POOL_SIZE := 16
 ## Routine action sounds that get quieter while a warning plays, so the warning stands out.
 const DUCKED := ["jump", "stomp", "hit", "pop", "gem", "zap", "whoosh", "dash", "boing", "splat", "spit"]
 const DUCK_DB := -9.0
+const MUSIC_BUS := "Music"
 const MIN_GAP := {"hit": 0.05, "pop": 0.04, "gem": 0.03, "zap": 0.06, "spawn": 0.15, "whoosh": 0.08}
 
 static var inst: Sfx
@@ -28,6 +29,7 @@ var current_track := ""
 var music_enabled := true
 var waiting_for_input := false
 var duck_until := -1.0
+var music_duck: Tween
 ## In headless runs (automated tests) there is no audio device; the dummy driver never
 ## finishes playbacks, which shows up as leaks at exit. So stay silent there.
 var silent := false
@@ -63,8 +65,14 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		pool.append(p)
+	if AudioServer.get_bus_index(MUSIC_BUS) < 0:
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(AudioServer.bus_count - 1, MUSIC_BUS)
+		AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
 	music_a = AudioStreamPlayer.new()
 	music_b = AudioStreamPlayer.new()
+	music_a.bus = MUSIC_BUS
+	music_b.bus = MUSIC_BUS
 	add_child(music_a)
 	add_child(music_b)
 
@@ -95,6 +103,20 @@ static func play(sound: String, volume_db: float = 0.0, pitch_jitter: float = 0.
 static func duck(seconds: float) -> void:
 	if inst:
 		inst.duck_until = Time.get_ticks_msec() / 1000.0 + seconds
+		inst._duck_music(seconds)
+
+
+## Music dips too, on its own bus so crossfades between tracks are unaffected.
+func _duck_music(seconds: float) -> void:
+	var bus := AudioServer.get_bus_index(MUSIC_BUS)
+	if bus < 0:
+		return
+	if music_duck:
+		music_duck.kill()
+	music_duck = create_tween()
+	music_duck.tween_method(AudioServer.set_bus_volume_db.bind(bus), AudioServer.get_bus_volume_db(bus), DUCK_DB * 0.7, 0.2)
+	music_duck.tween_interval(seconds)
+	music_duck.tween_method(AudioServer.set_bus_volume_db.bind(bus), DUCK_DB * 0.7, 0.0, 0.8)
 
 
 static func ducked_db(sound: String, volume_db: float, now: float, until: float) -> float:

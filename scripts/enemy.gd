@@ -31,6 +31,12 @@ var anim_t := 0.0
 var hit_times := {}
 var slam_timer := 4.0
 var telegraphed := false
+## A returning Rot King's second shockwave: how much wider, and how long after the first.
+const ECHO_SCALE := 1.45
+const ECHO_DELAY := 0.7
+var echo_timer := -1.0
+## A returning Magma Beetle charges a second time right after the first.
+var follow_up := false
 var summon_timer := 7.0
 var shoot_timer := 1.8
 var strafe := 1.0
@@ -270,16 +276,28 @@ func _slam_logic(delta: float, dist: float, slam_radius: float, interval: float)
 		telegraphed = true
 		world.warn_area(self, slam_radius, slam_timer)
 		Sfx.play("warn", -4.0, 0.0)
+	if echo_timer >= 0.0:
+		echo_timer -= delta
+		if echo_timer < 0.0:
+			_slam_hit(dist, slam_radius * ECHO_SCALE)
 	if slam_timer <= 0.0:
 		slam_timer = interval / (1.0 + (power - 1.0) * 0.5)
 		telegraphed = false
-		world.ring_effect(global_position, slam_radius, burst_color, 0.5)
-		world.burst(global_position, Color(0.6, 0.45, 0.3) if kind == "boss" else Color(0.8, 0.95, 1.0), 24, 7.0)
-		world.shake(0.45)
-		Sfx.play("slam", 0.0, 0.03)
-		var p = world.player
-		if dist < slam_radius and p.is_on_floor():
-			p.hurt(damage)
+		if kind == "boss" and power >= GameData.RETURNING_POWER:
+			# A returning Rot King follows up with a wider, delayed shockwave.
+			echo_timer = ECHO_DELAY
+			world.warn_area(self, slam_radius * ECHO_SCALE, ECHO_DELAY)
+		_slam_hit(dist, slam_radius)
+
+
+func _slam_hit(dist: float, slam_radius: float) -> void:
+	world.ring_effect(global_position, slam_radius, burst_color, 0.5)
+	world.burst(global_position, Color(0.6, 0.45, 0.3) if kind == "boss" else Color(0.8, 0.95, 1.0), 24, 7.0)
+	world.shake(0.45)
+	Sfx.play("slam", 0.0, 0.03)
+	var p = world.player
+	if dist < slam_radius and p.is_on_floor():
+		p.hurt(damage)
 
 
 func _summon_logic(delta: float, minion: String, count: int, interval: float) -> void:
@@ -339,7 +357,8 @@ func _beetle_charge(delta: float, p) -> void:
 				z.setup(world, "fire", 1.1, 16.0, 2.5)
 			if charge_timer <= 0.0:
 				charge_state = ""
-				charge_timer = 8.0 / (1.0 + (power - 1.0) * 0.5)
+				follow_up = power >= GameData.RETURNING_POWER and not follow_up
+				charge_timer = 0.35 if follow_up else 8.0 / (1.0 + (power - 1.0) * 0.5)
 
 
 # ---------------------------------------------------------------- damage
