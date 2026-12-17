@@ -10,6 +10,9 @@ const TRACKS := ["menu", "battle", "boss"]
 const MUSIC_DB := -9.0
 const POOL_SIZE := 16
 ## Minimum seconds between two plays of the same sound, so crowds don't turn into noise.
+## Routine action sounds that get quieter while a warning plays, so the warning stands out.
+const DUCKED := ["jump", "stomp", "hit", "pop", "gem", "zap", "whoosh", "dash", "boing", "splat", "spit"]
+const DUCK_DB := -9.0
 const MIN_GAP := {"hit": 0.05, "pop": 0.04, "gem": 0.03, "zap": 0.06, "spawn": 0.15, "whoosh": 0.08}
 
 static var inst: Sfx
@@ -24,6 +27,7 @@ var music_b: AudioStreamPlayer
 var current_track := ""
 var music_enabled := true
 var waiting_for_input := false
+var duck_until := -1.0
 ## In headless runs (automated tests) there is no audio device; the dummy driver never
 ## finishes playbacks, which shows up as leaks at exit. So stay silent there.
 var silent := false
@@ -87,6 +91,16 @@ static func play(sound: String, volume_db: float = 0.0, pitch_jitter: float = 0.
 		inst._play(sound, volume_db, pitch_jitter, pitch)
 
 
+## Keep routine sounds quieter for the next few seconds.
+static func duck(seconds: float) -> void:
+	if inst:
+		inst.duck_until = Time.get_ticks_msec() / 1000.0 + seconds
+
+
+static func ducked_db(sound: String, volume_db: float, now: float, until: float) -> float:
+	return volume_db + (DUCK_DB if now < until and DUCKED.has(sound) else 0.0)
+
+
 static func music(track: String) -> void:
 	if inst:
 		inst._music(track)
@@ -121,7 +135,7 @@ func _play(sound: String, volume_db: float, pitch_jitter: float, pitch: float = 
 	var p := pool[next_player]
 	next_player = (next_player + 1) % pool.size()
 	p.stream = stream
-	p.volume_db = volume_db
+	p.volume_db = ducked_db(sound, volume_db, now, duck_until)
 	p.pitch_scale = pitch * (1.0 + randf_range(-pitch_jitter, pitch_jitter))
 	p.play()
 

@@ -54,6 +54,8 @@ var xp := 0
 var xp_next := 6
 var pending_levels := 0
 var awaiting_choice := false
+## Blessing ids on the last level-up screen.
+var last_offer: Array = []
 var spawn_timer := 1.0
 var shake_amt := 0.0
 var hit_groups: Array[Dictionary] = []
@@ -329,6 +331,16 @@ func _physics_process(delta: float) -> void:
 	hud_changed.emit()
 
 
+## Shift the camera toward a boss so it stays in view, without losing the guardian.
+static func boss_framing(toward: Vector3) -> Vector3:
+	return toward.limit_length(16.0) * 0.32
+
+
+## Pull the camera back a little while a boss is a few steps away (none without a boss).
+static func boss_pullback(distance: float) -> float:
+	return 0.0 if distance < 0.0 else 0.22 * smoothstep(5.0, 16.0, distance)
+
+
 static func encounter_fov(distance: float) -> float:
 	return 50.0 if distance < 0.0 else 56.0 + 9.0 * smoothstep(3.0, 12.0, distance)
 
@@ -352,10 +364,10 @@ func _process(delta: float) -> void:
 			var toward: Vector3 = active.global_position - ppos
 			toward.y = 0.0
 			distance = toward.length()
-			target += toward.limit_length(12.0) * 0.22
+			target += boss_framing(toward)
 	camera.fov = lerpf(camera.fov, encounter_fov(distance), 1.0 - exp(-3.0 * delta))
 	cam_focus = cam_focus.lerp(target, minf(1.0, 5.0 * delta))
-	var zoom := 1.0 + clampf((ppos.y - ground_height_at(ppos)) * 0.06, 0.0, 0.45)
+	var zoom := 1.0 + clampf((ppos.y - ground_height_at(ppos)) * 0.06, 0.0, 0.45) + boss_pullback(distance)
 	shake_amt = maxf(shake_amt - delta * 1.5, 0.0)
 	var jitter := Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * shake_amt * 0.4
 	camera.global_position = cam_focus + CAM_OFFSET.rotated(Vector3.UP, cam_yaw) * zoom + jitter
@@ -438,6 +450,7 @@ func _swarms() -> void:
 		swarm_angle = rng.randf() * TAU
 		next_swarm += 1
 		message.emit("A swarm is coming from the %s!" % _direction_name(swarm_angle))
+		Sfx.duck(2.5)
 		Sfx.play("horn", -2.0, 0.0)
 		for i in 5:
 			ring_effect(_swarm_point(i, 5), 2.0, Color(0.55, 0.25, 0.7), SWARM_WARNING)
@@ -515,6 +528,7 @@ func _spawn_boss(entry: Dictionary) -> void:
 		boss.max_hp = boss_hp_override
 		boss.hp = boss_hp_override
 	message.emit("The %s has awoken!\n%s" % [GameData.BOSS_NAMES[kind], BOSS_HINTS[kind]])
+	Sfx.duck(3.0)
 	Sfx.play("roar", 0.0, 0.0)
 	Sfx.music("boss")
 	shake(0.6)
@@ -775,10 +789,17 @@ func _make_options() -> Array:
 	if player.hp < player.max_hp * 0.8:
 		pool.append({"id": "heal", "title": "Dewdrop", "desc": "Restore 50% HP."})
 	pool.shuffle()
-	var result := pool.slice(0, 3)
+	var result := fresh_first(pool, last_offer).slice(0, 3)
 	if not weapon_opt.is_empty():
 		result[0] = weapon_opt
+	last_offer = result.map(func(o: Dictionary) -> String: return String(o["id"]))
 	return result
+
+
+## Blessings that were not on the last level-up screen come first, so offers repeat less.
+static func fresh_first(pool: Array, last: Array) -> Array:
+	var fresh := pool.filter(func(o: Dictionary) -> bool: return not last.has(o["id"]))
+	return fresh + pool.filter(func(o: Dictionary) -> bool: return last.has(o["id"]))
 
 
 func apply_upgrade(id: String) -> void:
@@ -936,21 +957,59 @@ func _launch_meteor(target: Vector3) -> void:
 
 
 ## A red lane on the ground showing where a charge will go.
+## A charge lane: red fill, a bright edge with a dark inner line on each side, so it reads on
+## sand as well as lava, and chevrons that point the way the boss will run.
 func warn_lane(from: Vector3, dir: Vector3, length: float, width: float, duration: float) -> void:
+	var lane := Node3D.new()
+	add_child(lane)
+	lane.global_position = Vector3(from.x, 0.06, from.z) + dir * length * 0.5
+	lane.rotation.y = atan2(dir.x, dir.z)
+	var fill := _flat_mat(Color(1.0, 0.15, 0.1, 0.3))
+	var bright := _flat_mat(Color(1.0, 0.96, 0.62))
+	var dark := _flat_mat(Color(0.28, 0.02, 0.02))
+	_lane_part(lane, Vector3(width, 0.04, length), Vector3.ZERO, 0.0, fill)
+	for side: float in [-1.0, 1.0]:
+		_lane_part(lane, Vector3(0.18, 0.06, length), Vector3(side * width * 0.5, 0.01, 0.0), 0.0, bright)
+		_lane_part(lane, Vector3(0.1, 0.06, length), Vector3(side * (width * 0.5 - 0.24), 0.01, 0.0), 0.0, dark)
+	for tip: Vector3 in lane_chevrons(length, width):
+		for side: float in [-1.0, 1.0]:
+			var arm := Vector3(side * width * 0.2, 0.0, -width * 0.2)
+			_lane_part(lane, Vector3(0.16, 0.07, arm.length()), tip + arm * 0.5 + Vector3(0, 0.02, 0),
+				atan2(arm.x, arm.z), bright)
+	var tw := lane.create_tween()
+	tw.tween_property(fill, "albedo_color:a", 0.6, duration)
+	tw.tween_callback(lane.queue_free)
+
+
+## Tips of the chevrons along a lane, every 3 m, all pointing forward (+Z).
+static func lane_chevrons(length: float, width: float) -> Array[Vector3]:
+	var tips: Array[Vector3] = []
+	var z := -length * 0.5 + width * 0.2 + 1.0
+	while z < length * 0.5 - 0.5:
+		tips.append(Vector3(0.0, 0.0, z))
+		z += 3.0
+	return tips
+
+
+func _lane_part(parent: Node3D, size: Vector3, pos: Vector3, yaw: float, m: Material) -> void:
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
-	bm.size = Vector3(width, 0.04, length)
+	bm.size = size
 	mi.mesh = bm
-	var m := CharacterModel.mat(Color(1.0, 0.15, 0.1), 0.0, 0.0)
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
-	mi.global_position = Vector3(from.x, 0.06, from.z) + dir * length * 0.5
-	mi.rotation.y = atan2(dir.x, dir.z)
-	var tw := mi.create_tween()
-	tw.tween_property(m, "albedo_color:a", 0.55, duration)
-	tw.tween_callback(mi.queue_free)
+	parent.add_child(mi)
+	mi.position = pos
+	mi.rotation.y = yaw
+
+
+func _flat_mat(color: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	if color.a < 1.0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return m
 
 
 ## A split-second freeze on big hits, which makes impacts feel heavy.

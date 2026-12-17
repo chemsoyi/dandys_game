@@ -1094,13 +1094,21 @@ func _build_hud() -> void:
 	boss_box.add_child(boss_bar)
 	boss_box.visible = false
 
-	msg_label = _label("", 30, GOLD, 8)
+	# Announcements sit in a strip under the clock, keeping the middle of the screen clear.
+	msg_label = _label("", 20 if compact else 24, GOLD, 6)
 	hud.add_child(msg_label)
-	msg_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	msg_label.offset_bottom = -140 if compact else -260
+	msg_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	msg_label.offset_left = -300 if compact else -360
+	msg_label.offset_right = -msg_label.offset_left
 	msg_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	msg_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var strip := _box(Color("1a1208d9"), GOLD)
+	strip.set_border_width_all(2)
+	strip.content_margin_top = 4
+	strip.content_margin_bottom = 4
+	msg_label.add_theme_stylebox_override("normal", strip)
 	msg_label.modulate.a = 0.0
+	_place_messages()
 
 
 ## Moves the corners of the HUD out from under the thumbs while the touch controls show.
@@ -1114,6 +1122,15 @@ func _layout_hud() -> void:
 	boss_box.offset_right = -boss_box.offset_left
 	boss_box.offset_top = 66.0 if touch_mode else -80.0
 	boss_box.offset_bottom = 122.0 if touch_mode else -24.0
+	_place_messages()
+
+
+## Under the clock, or under the boss bar when touch controls move it to the top.
+func _place_messages() -> void:
+	if msg_label == null or not is_instance_valid(msg_label):
+		return
+	msg_label.offset_top = 128.0 if touch_mode else 70.0
+	msg_label.offset_bottom = msg_label.offset_top + (60.0 if compact else 70.0)
 
 
 func _update_hud() -> void:
