@@ -55,7 +55,8 @@ Sample combat, jumps and boss attacks at least four times per second. Revisit un
 These are 30 fps recordings from Godot's movie mode on Medium difficulty. In every gameplay
 clip a bot plays: it moves, picks up crystals, stomps enemies that come close, keeps away from
 crowds, fights bosses from just outside their reach and steps out of marked danger. It takes real damage and can fall. Bosses arrive
-early, from 0:20 and then every 20 seconds, and level-up picks rotate through the offered cards.
+early, from 0:20 and then every 20 seconds, about nine times earlier than in real play, so their
+health is cut to about a third to match the weaker guardian. Level-up picks rotate through cards.
 The garden clip starts from a fresh save, showing the first-visit guardian choice and locks, and
 its weapon starts one level below evolving. Other clips use a save with every guardian unlocked
 and sample different guardians on maps 2 to 6. The map6 clip weakens its bosses to show a victory.
