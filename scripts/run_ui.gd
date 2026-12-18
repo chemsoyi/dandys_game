@@ -109,7 +109,6 @@ static func blessing(ui, option: Dictionary, index: int) -> Button:
 	return b
 
 
-
 static func results(ui, v: VBoxContainer, fresh: Array, goals: Array) -> void:
 	if not fresh.is_empty():
 		var notice := "Unlocked!   " + "  ·  ".join(fresh)
@@ -123,6 +122,7 @@ static func results(ui, v: VBoxContainer, fresh: Array, goals: Array) -> void:
 		var column := VBoxContainer.new()
 		row.add_child(column)
 		column.add_child(ui._label("%s    %s" % [item.name, item.progress], 19))
+		column.add_child(ui._label(item.label, 17, Color("c7f8de")))
 		var bar: ProgressBar = ui._bar(Color("83e5ae"))
 		bar.custom_minimum_size = Vector2(260, 10)
 		bar.max_value = 1.0

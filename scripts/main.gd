@@ -764,11 +764,23 @@ func _show_select() -> void:
 		var c: Dictionary = GameData.CHARACTERS[i]
 		var b := Button.new()
 		var open := _can_pick(i)
-		b.text = "%s\n%s" % [c["name"], c["role"] if open else "Locked " + str(Progress.goal(c).progress)]
+		b.text = "%s\n%s" % [c["name"], c["role"] if open else "Locked"]
 		b.custom_minimum_size = Vector2(160, 64)
 		b.mouse_filter = Control.MOUSE_FILTER_PASS  # lets a drag that starts on a card scroll the strip
 		if not open:
-			b.modulate = Color(0.7, 0.7, 0.75)
+			var goal := Progress.goal(c)
+			b.text += " " + str(goal.progress)
+			b.accessibility_name = "%s. %s. %s" % [c.name, goal.label, goal.progress]
+			b.modulate = Color(0.8, 0.8, 0.85)
+			var meter := _bar(Color("55e5b6"))
+			b.add_child(meter)
+			meter.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+			meter.offset_left = 16
+			meter.offset_right = -16
+			meter.offset_top = -10
+			meter.offset_bottom = -4
+			meter.max_value = 1.0
+			meter.value = goal.fraction
 		b.add_theme_font_size_override("font_size", 19)
 		b.toggle_mode = true
 		b.button_group = group
