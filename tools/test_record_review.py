@@ -18,7 +18,8 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(record[record.index("--write-movie") + 1], str(out / "map4.avi"))
         self.assertEqual(record[record.index("--fixed-fps") + 1], str(rec.FPS))
         game = record[record.index("--") + 1:]
-        for option in ("--autotest=9", "--level=3", "--ui", "--boss", "--seconds=40", f"--shots={out / 'map4'}"):
+        for option in ("--autotest=9", "--level=3", "--ui", "--boss", "--review", "--fullsave", "--seconds=50",
+                       f"--shots={out / 'map4'}"):
             self.assertIn(option, game)
         self.assertEqual(compress[-1], str(out / "map4-review.mp4"))
         phone, _ = rec.commands("phone", out / "phone.avi", out / "phone")
@@ -46,6 +47,12 @@ class RecordTests(unittest.TestCase):
         self.assertFalse(rec.clean("AUTOTEST FAIL x\nAUTOTEST_DONE"))
         self.assertFalse(rec.clean("ERROR: Index p_bus = -5 is out of bounds\nAUTOTEST_DONE"))
         self.assertFalse(rec.clean("SCRIPT ERROR: boom\nAUTOTEST_DONE"))
+
+    def test_every_map_and_no_real_save(self):
+        self.assertEqual(sorted(m for _, m, *_ in rec.SCENARIOS.values() if m), [1, 2, 3, 4, 5])
+        for name, (_, _, _, _, game) in rec.SCENARIOS.items():
+            with self.subTest(name=name):
+                self.assertTrue({"--lockview", "--fullsave"} & set(game), "uses a scratch save")
 
     def test_each_guardian_and_map_differs(self):
         picks = [(g, m) for g, m, *_ in rec.SCENARIOS.values()]

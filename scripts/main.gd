@@ -271,6 +271,7 @@ func _parse_args() -> void:
 		elif a == "--frail":
 			auto_mortal = true
 			auto_frail = true
+	Autoplay.apply_args(OS.get_cmdline_user_args())
 
 
 ## Saves a screenshot once per name when running with --shots=<dir> (needs a real window, not --headless).
@@ -969,7 +970,7 @@ func _start_game(idx: int) -> void:
 	if autotest and auto_boss:
 		world.compress_bosses(20.0)
 	if auto_touch or auto_flyhold:
-		_empty_arena()
+		Autoplay.empty_arena(world)
 	if autotest:
 		world.player.use_ai = not auto_keys
 		world.player.god_mode = not auto_mortal
@@ -1525,6 +1526,8 @@ func _physics_process(delta: float) -> void:
 			p.ai_jump = true
 		if fmod(auto_t, 2.6) < delta:
 			p.ai_dash = true
+		if Autoplay.on:
+			Autoplay.drive(world, p, delta)
 	if auto_keys and fmod(auto_t, 2.6) < delta:
 		Input.action_press("dash")
 	elif auto_keys:
@@ -1649,16 +1652,6 @@ func _flyhold_test(p) -> void:
 
 ## The control tests expect exact moves at exact times, so take away everything random that
 ## could get in the way: enemies, pillars and the bounce mushrooms that fling the guardian up.
-func _empty_arena() -> void:
-	world.disable_bosses()
-	world.spawn_timer = INF
-	for e in get_tree().get_nodes_in_group("enemies"):
-		e.queue_free()
-	for o: Dictionary in world.obstacles:
-		(o["body"] as Node).queue_free()
-	world.obstacles.clear()
-
-
 ## --touch: plays with real (simulated) fingers and checks every on-screen control.
 func _touch_test(delta: float) -> void:
 	var p = world.player

@@ -72,6 +72,8 @@ func _initialize() -> void:
 	assert(danger._covers_danger({"pos": Vector3(0, 0, 7), "r": 1.0}), "Scenery on a lane")
 	assert(not danger._covers_danger({"pos": Vector3(5, 0, 0), "r": 1.0}), "Scenery beside a lane")
 	assert(danger.in_danger(Vector3(0.5, 0, 3)) and not danger.in_danger(Vector3(3, 0, 3)), "Landing inside a lane")
+	var out := Autoplay.escape(danger, Vector3(0.5, 0, 3))
+	assert(not danger.in_danger(Vector3(0.5, 0, 3) + out * 2.5), "The review bot steps out of a lane")
 	danger.time_alive = 6.0
 	assert(not danger._covers_danger({"pos": Vector3(0, 0, 7), "r": 1.0}), "Expired marker")
 	danger.free()
@@ -114,5 +116,10 @@ func _initialize() -> void:
 	cfg.set_value("clears", "0_easy_munch", 2)
 	assert(Progress.clears(0, "any", "", cfg) == 5, "Only count this map, without legacy duplicates")
 	assert(Progress.clears(0, "any", "munch", cfg) == 2, "Filter by guardian")
+	Autoplay.apply_args(PackedStringArray(["--fullsave"]))
+	assert(Progress.path == Autoplay.REVIEW_SAVE and Progress.unlocked_count() == GameData.CHARACTERS.size(),
+		"Review recordings use a scratch save with every guardian")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Progress.path))
+	Progress.path = Progress.DEFAULT_PATH
 	print("UNIT_TESTS_PASSED")
 	quit()

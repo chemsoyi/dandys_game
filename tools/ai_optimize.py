@@ -25,7 +25,7 @@ MAX_OUTPUT_TOKENS = 16_000  # includes the model's reasoning
 PRICES = {"gpt-6.3-astra": ((8.0, 0.4, 10.0, 40.0), (16.0, 0.8, 20.0, 60.0))}
 LONG_CONTEXT = 272_000
 CATEGORIES = ("gameplay", "content", "usability", "scenes")
-CLIPS = ("garden", "phone", "map2", "map3", "map4", "map5")
+CLIPS = ("garden", "phone", "map2", "map3", "map4", "map5", "map6")
 SHOTS = ("garden/2_select", "garden/2b_maps", "garden/3_gameplay",
          "garden/4_levelup", "phone/13_touch_pause", "phone/15_touch_play",
          "garden/7_jump_guide", "map4/3_gameplay")
@@ -48,10 +48,15 @@ and how to tell whether players benefit. Score only the build shown.
 
 Inspect every named clip from start to finish, including audio, and examine the screenshots.
 Sample combat, jumps and boss attacks at least four times per second. Revisit unclear moments.
-These are scripted 15 fps recordings. Every gameplay run accelerates boss arrival, automates
-movement and upgrades, grants invulnerability and forces a loss at the time limit. Touch is emulated and
-the test profile bypasses locks. Other clips sample different guardians across maps 2 to 5.
-Account for those conditions. Avoid claims about real device performance, retention or unseen play.
+These are 30 fps recordings from Godot's movie mode on Medium difficulty. In every gameplay
+clip a bot plays: it moves, picks up crystals, stomps enemies that come close, keeps away from
+crowds and bosses and steps out of marked danger. It takes real damage and can fall. Bosses arrive
+early, from 0:20 and then every 20 seconds, and level-up picks rotate through the offered cards.
+The garden clip starts from a fresh save, showing the first-visit guardian choice and locks, and
+its weapon starts one level below evolving. Other clips use a save with every guardian unlocked
+and sample different guardians on maps 2 to 6. The map6 clip weakens its bosses to show a victory.
+A run ends with a results screen at its time limit, at victory or when the guardian falls. Touch
+is emulated in the phone clip, which runs the touch control checks. Account for those conditions. Avoid claims about real device performance, retention or unseen play.
 The design includes 13 guardians, 6 stages, 3 difficulties, evolving weapons, hazards, upgrades,
 chests, dashes and stomps. Use this context to interpret the footage. Verify features before
 recommending them and distinguish an unseen feature from a missing one.
@@ -450,7 +455,7 @@ def main():
     parser.add_argument("--max-cycles", type=int)
     parser.add_argument("--resume", type=Path, help="Existing run directory")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--evidence", type=Path, help="Submit six prepared review clips and optional screenshots")
+    mode.add_argument("--evidence", type=Path, help="Submit the prepared review clips and optional screenshots")
     mode.add_argument("--begin-edit", action="store_true", help="Reserve the next cycle before editing")
     mode.add_argument("--show-config", action="store_true", help="Print effective settings offline (default)")
     args = parser.parse_args()

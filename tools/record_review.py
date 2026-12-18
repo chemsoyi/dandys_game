@@ -12,15 +12,21 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-FPS = 15
+FPS = 30
+# The bot plays like a person (--review): it can be hurt, collects crystals, stomps close enemies
+# and steps out of danger. Bosses still arrive early (--boss). Saves are scratch copies.
+PLAY = ["--review", "--boss"]
 # name: (guardian index, map index, seconds of play, Godot options, game options)
 SCENARIOS = {
-    "garden": (0, 0, 60, [], ["--boss"]),
-    "phone": (1, 0, 0, [], ["--touch", "--phone"]),
-    "map2": (3, 1, 40, [], ["--boss"]),
-    "map3": (5, 2, 40, [], ["--boss"]),
-    "map4": (9, 3, 40, [], ["--boss"]),
-    "map5": (12, 4, 40, [], ["--boss"]),
+    # A new player's first visit: starter choice, locked guardians, and a weapon about to evolve.
+    "garden": (0, 0, 75, [], [*PLAY, "--lockview", "--evolve"]),
+    "phone": (1, 0, 0, [], ["--touch", "--phone", "--fullsave"]),
+    "map2": (3, 1, 50, [], [*PLAY, "--fullsave"]),
+    "map3": (5, 2, 50, [], [*PLAY, "--fullsave"]),
+    "map4": (9, 3, 50, [], [*PLAY, "--fullsave"]),
+    "map5": (12, 4, 50, [], [*PLAY, "--fullsave"]),
+    # All three bosses in turn, weakened so the run ends in a victory.
+    "map6": (10, 5, 75, [], [*PLAY, "--fullsave", "--weakboss"]),
 }
 # The movie writer records at the project's window size, ignoring --resolution, so a phone-shaped
 # recording needs a window override. Godot reads override.cfg from the project folder.

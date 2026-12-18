@@ -1,0 +1,101 @@
+class_name Autoplay
+extends RefCounted
+## Test-mode helpers kept out of main.gd.
+## --review: the bot plays more like a person for the review recordings. It can be hurt, picks up
+##   crystals, stomps an enemy that comes close, keeps away from crowds and bosses, and steps out of
+##   marked danger.
+## --fullsave: a scratch save with every guardian unlocked, so the player's own save is untouched.
+## --evolve: the weapon starts one level below its evolution.
+
+const Progress := preload("res://scripts/progress.gd")
+const REVIEW_SAVE := "user://progress_review.cfg"
+
+static var on := false
+static var evolve := false
+static var started := false
+static var wander := Vector3.ZERO
+static var wander_t := 0.0
+
+
+static func apply_args(args: PackedStringArray) -> void:
+	on = args.has("--review")
+	evolve = args.has("--evolve")
+	if args.has("--fullsave"):
+		Progress.path = REVIEW_SAVE
+		var cfg := ConfigFile.new()
+		cfg.set_value("meta", "starter", "wriggle")
+		for c: Dictionary in GameData.CHARACTERS:
+			cfg.set_value("unlocked", String(c["id"]), true)
+		cfg.save(Progress.path)
+
+
+## Removes enemies, bosses and scenery, for tests that need open ground.
+static func empty_arena(world) -> void:
+	world.disable_bosses()
+	world.spawn_timer = INF
+	for e in world.get_tree().get_nodes_in_group("enemies"):
+		e.queue_free()
+	for o: Dictionary in world.obstacles:
+		(o["body"] as Node).queue_free()
+	world.obstacles.clear()
+
+
+## Sets the bot's inputs for this physics tick (after the default test inputs).
+static func drive(world, p, delta: float) -> void:
+	if not started:
+		started = true
+		p.god_mode = false
+		if evolve:
+			world.weapon.level = GameData.MAX_WEAPON_LEVEL - 1
+	var pos: Vector3 = p.global_position
+	p.ai_jump = false
+	p.ai_dash = false
+	var move := _goal(world, pos, delta) - pos
+	move.y = 0.0
+	move = move.normalized() if move.length() > 0.5 else Vector3.ZERO
+	for e in world.enemies_cache:
+		if not is_instance_valid(e) or e.dead:
+			continue
+		var off: Vector3 = e.global_position - pos
+		off.y = 0.0
+		var d := off.length()
+		var keep: float = 8.0 if e.is_boss else 3.5
+		if d < 2.0 and not e.is_boss and p.is_on_floor():
+			# Hop onto a small enemy that got close: a stomp.
+			p.ai_jump = true
+			move = off.normalized()
+		elif d < keep:
+			move -= off.normalized() * (keep - d) / keep * 1.5
+	if world.in_danger(pos):
+		move = escape(world, pos) * 2.0
+		p.ai_dash = p.dash_cd <= 0.0
+	p.ai_input = Vector2(move.x, move.z).normalized() if move.length() > 0.05 else Vector2.ZERO
+
+
+## The nearest crystal within reach, or a wandering point that changes every few seconds.
+static func _goal(world, pos: Vector3, delta: float) -> Vector3:
+	var best: Node3D = null
+	var best_d := 9.0
+	for g in world.get_tree().get_nodes_in_group("gems"):
+		var d: float = (g as Node3D).global_position.distance_to(pos)
+		if d < best_d:
+			best = g
+			best_d = d
+	if best != null:
+		return best.global_position
+	wander_t -= delta
+	if wander_t <= 0.0 or pos.distance_to(wander) < 1.5:
+		wander_t = 4.0
+		wander = Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU) * randf_range(4.0, 14.0)
+	return wander
+
+
+## A flat direction that leads out of marked danger, or straight away from the centre.
+static func escape(world, pos: Vector3) -> Vector3:
+	for step: float in [2.5, 4.5]:
+		for i in 12:
+			var dir := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 12.0)
+			if not world.in_danger(pos + dir * step):
+				return dir
+	var away := Vector3(pos.x, 0.0, pos.z)
+	return away.normalized() if away.length() > 0.1 else Vector3.FORWARD
