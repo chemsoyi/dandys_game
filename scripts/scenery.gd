@@ -140,7 +140,7 @@ static func _ground_material(th: Dictionary) -> StandardMaterial3D:
 	return m
 
 
-static func add_island(parent: Node3D, radius: float, rng: RandomNumberGenerator, theme_id: String = "garden") -> void:
+static func add_island(parent: Node3D, radius: float, rng: RandomNumberGenerator, theme_id: String = "garden") -> StandardMaterial3D:
 	var th := theme(theme_id)
 	var top_r := radius + 3.0
 
@@ -229,10 +229,81 @@ static func add_island(parent: Node3D, radius: float, rng: RandomNumberGenerator
 			CharacterModel.sphere(deco, rng.randf_range(0.5, 0.9), stone_base, pos + Vector3(0, 0.2, 0), Vector3(1.3, 0.7, 1.0))
 			continue
 		_tree(deco, String(th["trees"]), pos, rng)
+	return top_mi.material_override as StandardMaterial3D
 
 
 ## A continuous faceted skyline outside the camera's orbit. One mesh for both
 ## ridges, with a private seed so decoration never changes gameplay placement.
+const PETALS := ["ff7899", "81dfff", "ffb849", "bd96ff", "ff7951", "6ce7bf"]
+const FLOWER_PARTS := 9
+const MAX_FLOWERS := 64
+
+
+static func ground_tint(cleared: int) -> Color:
+	return Color("c4abc9").lerp(Color.WHITE, clampf(cleared / 60.0, 0.0, 1.0))
+
+
+## One draw call for the entire trail, with a fixed memory cost even in long runs.
+static func flower_bed(parent: Node3D) -> MultiMesh:
+	var node := MultiMeshInstance3D.new()
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mesh := SphereMesh.new()
+	mesh.radial_segments = 7
+	mesh.rings = 3
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mesh.material = mat
+	var bed := MultiMesh.new()
+	bed.transform_format = MultiMesh.TRANSFORM_3D
+	bed.use_colors = true
+	bed.mesh = mesh
+	bed.instance_count = MAX_FLOWERS * FLOWER_PARTS
+	bed.visible_instance_count = 0
+	node.multimesh = bed
+	parent.add_child(node)
+	return bed
+
+
+static func plant(bed: MultiMesh, slot: int, pos: Vector3, level: int, size: float) -> void:
+	var first := slot % MAX_FLOWERS * FLOWER_PARTS
+	var petal := Color(PETALS[level])
+	for i in FLOWER_PARTS:
+		var a := i * TAU / 6.0
+		var basis := Basis(Vector3.UP, a)
+		var offset := Vector3.UP * 0.24 + basis.x * 0.14
+		var scale := Vector3(0.29, 0.1, 0.16)
+		var color := petal
+		if i == 6:
+			scale = Vector3(0.19, 0.14, 0.19)
+			offset = Vector3.UP * 0.29
+			color = Color("ffe282")
+		elif i == 7:
+			scale = Vector3(0.06, 0.26, 0.06)
+			offset = Vector3.UP * 0.12
+			color = Color("46995a")
+		elif i == 8:
+			scale = Vector3(0.54, 0.08, 0.2)
+			offset = Vector3.UP * 0.08
+			color = Color("74cd61")
+		bed.set_instance_transform(first + i, Transform3D(basis.scaled_local(scale * size), pos + offset * size))
+		bed.set_instance_color(first + i, color)
+	bed.visible_instance_count = maxi(bed.visible_instance_count, first + FLOWER_PARTS)
+
+
+static func home_garden(parent: Node3D, plots: Array[int]) -> void:
+	var bed := flower_bed(parent)
+	var slot := 0
+	for i in plots.size():
+		var x := (i - 2.5) * 1.36
+		var pos := Vector3(x, 0.0, 2.65 + 0.25 * cos(x))
+		CharacterModel.cylinder(parent, 0.51, 0.14, Color("905b45"), pos + Vector3.UP * 0.07)
+		CharacterModel.cylinder(parent, 0.46, 0.05, Color("573d37"), pos + Vector3.UP * 0.15)
+		for j in plots[i]:
+			var shift := Vector3([0.0, -0.32, 0.32][j], 0.17, 0.16 if j else -0.12)
+			plant(bed, slot, pos + shift, i, 1.55 if j == 0 else 0.95)
+			slot += 1
+
+
 static func _windmill(parent: Node3D, angle: float, distance: float, th: Dictionary) -> void:
 	var mill := Node3D.new()
 	parent.add_child(mill)

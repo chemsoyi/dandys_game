@@ -18,7 +18,17 @@ func _initialize() -> void:
 		assert(Arena.pair_hint(pair[1], picks).contains(pair[2]), "Offer previews the pair")
 		picks[pair[1]] = 1
 		assert(Arena.pair_hint(pair[0], picks) == "", "Cannot activate a pair twice")
+	var plots := ConfigFile.new()
+	plots.set_value("cleared", "0_easy", true)
+	plots.set_value("clears", "0_hard", 10)
+	plots.set_value("clears", "2_medium", 1)
+	assert(Progress.garden(plots) == [2, 0, 1, 0, 0, 0], "One bloom per difficulty including legacy saves")
+	assert(Scenery.ground_tint(0) != Color.WHITE and Scenery.ground_tint(100) == Color.WHITE, "Blight fades")
 	var arena := Arena.new()
+	var flowers := Scenery.flower_bed(arena)
+	for i in 80:
+		Scenery.plant(flowers, i, Vector3.ZERO, i % 6, 1.0)
+	assert(flowers.visible_instance_count == flowers.instance_count, "Long runs reuse the same flower bed")
 	for back in [Vector3.BACK, Vector3.LEFT, Vector3.BACK.rotated(Vector3.UP, PI / 4)]:
 		var focus := Arena.safe_focus(-back * 10, Vector3.ZERO, back, 1.0)
 		assert(is_equal_approx(focus.dot(back), -2.1), "Keep the guardian clear of the lower HUD")

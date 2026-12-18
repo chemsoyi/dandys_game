@@ -41,6 +41,20 @@ static func record_clear(level: int, diff: String, char_id: String) -> void:
 	cfg.save(path)
 
 
+## Each difficulty cleared earns a bloom. Existing saves grow their garden immediately.
+static func garden(cfg: ConfigFile = null) -> Array[int]:
+	if cfg == null:
+		cfg = _load()
+	var plots: Array[int] = []
+	for i in GameData.LEVELS.size():
+		var count := 0
+		for difficulty: String in GameData.DIFFICULTY_ORDER:
+			if clears(i, difficulty, "", cfg) > 0:
+				count += 1
+		plots.append(count)
+	return plots
+
+
 static func starter(cfg: ConfigFile = null) -> String:
 	if cfg == null:
 		cfg = _load()

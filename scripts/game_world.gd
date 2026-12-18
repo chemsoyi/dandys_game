@@ -98,6 +98,9 @@ const PROP_RADIUS := 3.5
 var crowd_grid := {}
 var close_count := 0
 var pollen: GPUParticles3D
+var flowers: MultiMesh
+var soil: StandardMaterial3D
+const BLOOM_STEP := 15
 var _burst_mats := {}
 var _burst_meshes := {}
 
@@ -123,7 +126,9 @@ func start(data: Dictionary, level_idx: int = 0, difficulty: String = "medium") 
 		boss_schedule.append(entry)
 	rng.randomize()
 	Scenery.add_sky_and_sun(self, theme_id)
-	Scenery.add_island(self, ARENA_RADIUS, rng, theme_id)
+	soil = Scenery.add_island(self, ARENA_RADIUS, rng, theme_id)
+	soil.albedo_color = Scenery.ground_tint(0)
+	flowers = Scenery.flower_bed(self)
 	ArenaLayout.add_landmark(self, theme_id, Scenery.theme(theme_id))
 	_build_arena()
 
@@ -811,9 +816,24 @@ func enemies_near(pos: Vector3, max_dist: float) -> Array:
 
 # ---------------------------------------------------------------- rewards
 
+func _restore(pos: Vector3) -> void:
+	soil.albedo_color = Scenery.ground_tint(kills)
+	var at := _push_out_of_obstacles(Vector3(pos.x, 0, pos.z), 0.32)
+	Scenery.plant(flowers, kills - 1, at, map_index, 0.85 + 0.15 * (kills % 3))
+	if kills % BLOOM_STEP == 0 and not player.is_dead:
+		player.heal(5.0)
+		var center: Vector3 = player.global_position
+		burst(center, Color("89ffaf"), 18, 4.0)
+		Sfx.play("heart", -6.0)
+		for foe in enemies_cache:
+			if is_instance_valid(foe) and not foe.dead and not foe.is_boss and center.distance_to(foe.global_position) < 8:
+				foe.slow_t = maxf(foe.slow_t, 2.0)
+
+
 func on_enemy_killed(e) -> void:
 	kills += 1
 	var pos: Vector3 = e.global_position
+	_restore(pos)
 	burst(pos + Vector3(0, e.center_y, 0), e.burst_color, 14 if e.kind != "brute" else 24, 5.0)
 	if e.is_boss:
 		bosses_defeated += 1
@@ -835,6 +855,7 @@ func on_enemy_killed(e) -> void:
 			_spawn_chest(pos)
 			return
 		finished = true
+		soil.albedo_color = Color.WHITE
 		message.emit("The %s is defeated!" % GameData.BOSS_NAMES[e.kind])
 		for other in enemies_cache:
 			if is_instance_valid(other) and other != e:

@@ -601,6 +601,7 @@ func _ensure_menu_world() -> void:
 	# A large island keeps the ring of trees behind the camera, so nothing blocks the lineup.
 	Scenery.add_island(menu_world, 13.0, rng)
 	menu_backdrop = Scenery.add_menu_backdrop(menu_world, rng)
+	Scenery.home_garden(menu_backdrop, Progress.garden())
 	menu_heroes.clear()
 	var n := GameData.CHARACTERS.size()
 	for i in n:
@@ -700,7 +701,9 @@ func _show_title() -> void:
 	var s := _new_screen()
 	var v := _margin_column(s)
 	v.add_child(_label(GameData.GAME_TITLE, 72 if compact else 96, GOLD, 18))
-	v.add_child(_label("Defend the garden from the Blight!", 30))
+	var blooms := int(Progress.garden().reduce(func(total, n): return total + n, 0))
+	var goal := "Clear a map to grow your first flower!" if blooms == 0 else "Home garden   %d / 18 blooms" % blooms
+	v.add_child(_label(goal, 26, Color("caffb8")))
 	var version := str(ProjectSettings.get_setting("application/config/version", ""))
 	if not version.is_empty():
 		v.add_child(_label("v" + version, 18))
@@ -1174,6 +1177,7 @@ func _update_hud() -> void:
 		line += "     %s ARRIVES IN %d:%02d" % [nb["name"], int(left) / 60, int(left) % 60]
 	time_label.text = line
 	info_label.text = "Lv %d   ·   %d cleared" % [world.level, world.kills]
+	info_label.text += "\nBloom  %d/%d" % [world.kills % WorldScript.BLOOM_STEP, WorldScript.BLOOM_STEP]
 	fly_row.visible = p.can_fly
 	fly_bar.value = p.fly_meter / p.fly_max
 	special_row.visible = p.special != ""
@@ -1309,7 +1313,8 @@ func _toggle_pause() -> void:
 	var s := _new_screen(0.74)
 	paused_overlay = true
 	var v := _center_column(s)
-	v.add_child(_label("PAUSED", 56 if compact else 72, GOLD, 14))
+	v.add_child(_label("PAUSED", 48 if compact else 62, GOLD, 14))
+	v.add_child(_label("Every 15 clears heals 5 HP and slows nearby Blight.", 18))
 	var grid := GridContainer.new()
 	grid.columns = 2 if compact else 1
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
