@@ -15,6 +15,7 @@ var tick := 0.0
 var t := 0.0
 var model: Node3D
 var fading := false
+const DECAY_TIME := 1.0
 
 
 func setup(w, k: String, r: float, damage_per_second: float, lifetime: float, velocity: Vector3 = Vector3.ZERO) -> void:
@@ -43,6 +44,9 @@ func setup(w, k: String, r: float, damage_per_second: float, lifetime: float, ve
 				var ring := CharacterModel.torus(model, r * s, Color(0.85, 0.95, 1.0), Vector3(0, 0.3 + i * 0.45, 0), 0.6, 0.55)
 				ring.name = "Ring%d" % i
 		"fire":
+			# Lingering ground fire: a charred crust edge and flickering tongues, unlike the
+			# flat red discs that warn of an attack about to land.
+			CharacterModel.torus(model, r, Color(0.16, 0.06, 0.03), Vector3(0, 0.03, 0), 0.0, 0.9)
 			CharacterModel.sphere(model, r, Color(1.0, 0.45, 0.1), Vector3(0, 0.02, 0), Vector3(1.0, 0.05, 1.0), 2.5, 0.8)
 			for i in 3:
 				CharacterModel.cone(model, r * 0.3, r * 0.8, Color(1.0, 0.7, 0.2), Vector3(randf_range(-0.4, 0.4) * r, r * 0.3, randf_range(-0.4, 0.4) * r), Vector3.ZERO, 3.0)
@@ -98,9 +102,14 @@ func _animate(delta: float) -> void:
 					ring.rotate_y(delta * (6.0 + i))
 					ring.position.x = sin(t * 5.0 + i) * 0.12 * i
 		"fire":
-			model.scale = Vector3.ONE * (1.0 + sin(t * 12.0) * 0.08)
+			model.scale = Vector3.ONE * (1.0 + sin(t * 12.0) * 0.08) * decay_scale(life)
 		"quicksand":
 			model.rotate_y(delta * 0.6)
+
+
+## Fire visibly dies down over its last second, so it is clear when the ground is safe again.
+static func decay_scale(left: float) -> float:
+	return clampf(0.35 + 0.65 * left / DECAY_TIME, 0.35, 1.0)
 
 
 func _hurt_enemies(_delta: float) -> void:
@@ -126,7 +135,9 @@ func _player_inside() -> bool:
 	if p == null or p.is_dead:
 		return false
 	var pp: Vector3 = p.global_position
-	if Vector2(pp.x - global_position.x, pp.z - global_position.z).length() > radius:
+	# Dying fire burns only as far as it is still drawn.
+	var reach := radius * (decay_scale(life) if kind == "fire" and not infinite else 1.0)
+	if Vector2(pp.x - global_position.x, pp.z - global_position.z).length() > reach:
 		return false
 	return pp.y < global_position.y + 0.4
 

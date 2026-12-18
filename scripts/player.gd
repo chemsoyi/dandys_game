@@ -14,6 +14,8 @@ const DASH_SPEED := 22.0
 const POUND_SPEED := 30.0
 const BOUNCE_PAD_VELOCITY := 21.0
 const GUIDE_DOTS := 12
+const FOOT_SAFE := Color(1.0, 0.85, 0.2)
+const FOOT_DANGER := Color(1.0, 0.12, 0.15)
 
 var data: Dictionary
 var world
@@ -120,10 +122,11 @@ var bounces := 0
 var max_combo := 0
 
 var marker_ring: MeshInstance3D
+var marker_mat: StandardMaterial3D
 var marker_arrow: MeshInstance3D
 var guide: Node3D
 var guide_dots: Array[MeshInstance3D] = []
-var landing_ring: MeshInstance3D
+var landing_ring: Node3D
 var landing_mat: StandardMaterial3D
 
 
@@ -830,11 +833,29 @@ func _build_marker() -> void:
 	tm.ring_segments = 6
 	marker_ring = MeshInstance3D.new()
 	marker_ring.mesh = tm
-	marker_ring.material_override = CharacterModel.overlay_mat(Color(1.0, 0.85, 0.2), 0.9)
+	marker_mat = CharacterModel.overlay_mat(FOOT_SAFE, 0.9)
+	marker_ring.material_override = marker_mat
 	marker_ring.scale = Vector3(1.0, 0.3, 1.0)
 	marker_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	marker_ring.top_level = true
 	add_child(marker_ring)
+	# Attacks test the guardian's centre, so the ring points at it: four ticks and a dot.
+	var tick := BoxMesh.new()
+	tick.size = Vector3(0.3, 0.05, 0.09)
+	var dot := CylinderMesh.new()
+	dot.top_radius = 0.13
+	dot.bottom_radius = 0.13
+	dot.height = 0.05
+	dot.radial_segments = 12
+	for i in 5:
+		var mi := MeshInstance3D.new()
+		mi.mesh = dot if i == 4 else tick
+		mi.material_override = marker_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if i < 4:
+			mi.rotation.y = TAU * i / 4.0
+			mi.position = Vector3.RIGHT.rotated(Vector3.UP, mi.rotation.y) * 0.5
+		marker_ring.add_child(mi)
 
 	var cm := CylinderMesh.new()
 	cm.top_radius = 0.22
@@ -875,29 +896,21 @@ func _build_jump_guide() -> void:
 		rim.scale = Vector3.ONE * 1.6
 		rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		d.add_child(rim)
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.42
-	tm.outer_radius = 0.55
-	tm.rings = 32
-	tm.ring_segments = 6
-	landing_ring = MeshInstance3D.new()
-	landing_ring.mesh = tm
+	# The landing spot is a cross, not a ring: rings and discs on the ground always mean danger.
+	landing_ring = Node3D.new()
 	landing_mat = CharacterModel.overlay_mat(Color(1, 1, 1), 0.85)
-	landing_ring.material_override = landing_mat
-	landing_ring.scale = Vector3(1.0, 0.3, 1.0)
-	landing_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	guide.add_child(landing_ring)
-	var backing := TorusMesh.new()
-	backing.inner_radius = 0.36
-	backing.outer_radius = 0.61
-	backing.rings = 32
-	backing.ring_segments = 6
-	var back := MeshInstance3D.new()
-	back.mesh = backing
-	back.material_override = rim_mat
-	back.position.y = -0.01
-	back.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	landing_ring.add_child(back)
+	for arm in 2:
+		for layer in 2:
+			var bar := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(1.0, 0.04, 0.16) + (Vector3(0.14, 0.0, 0.12) if layer == 0 else Vector3.ZERO)
+			bar.mesh = bm
+			bar.material_override = rim_mat if layer == 0 else landing_mat
+			bar.position.y = -0.01 if layer == 0 else 0.0
+			bar.rotation.y = PI * 0.25 + arm * PI * 0.5
+			bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			landing_ring.add_child(bar)
 	guide.visible = false
 
 
@@ -905,6 +918,9 @@ func _update_aids(delta: float) -> void:
 	var ground_y: float = world.ground_height_at(global_position)
 	marker_ring.global_position = Vector3(global_position.x, ground_y + 0.04, global_position.z)
 	marker_ring.rotate_y(delta * 1.5)
+	var threatened: bool = world.in_danger(global_position)
+	marker_mat.albedo_color = footprint_color(threatened, world.time_alive)
+	marker_ring.scale = Vector3(1.0, 0.3, 1.0) * (1.15 if threatened else 1.0)
 	marker_arrow.position = Vector3(0.0, 2.25 + sin(anim_t * 0.6) * 0.12, 0.0)
 	marker_arrow.rotation.y += delta * 2.0
 
@@ -955,7 +971,14 @@ func _update_aids(delta: float) -> void:
 	var s := 1.4 if gold else 1.0
 	if pounding:
 		s = 2.0
-	landing_ring.scale = Vector3(s, 0.3, s)
+	landing_ring.scale = Vector3(s, 1.0, s)
+
+
+## Gold normally; flashing red while the guardian's centre is inside a warned attack.
+static func footprint_color(threatened: bool, t: float) -> Color:
+	if not threatened:
+		return Color(FOOT_SAFE, 0.9)
+	return Color(FOOT_DANGER, 0.75 + 0.25 * absf(sin(t * 12.0)))
 
 
 static func _time_to_height(y0: float, vy: float, h: float, grav: float) -> float:

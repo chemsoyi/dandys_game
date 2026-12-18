@@ -483,7 +483,12 @@ func _covers_danger(o: Dictionary) -> bool:
 	for d: Array in dangers:
 		if time_alive > float(d[3]):
 			continue
-		var local := (op - (d[0] as Vector3)).rotated(Vector3.UP, -float(d[2]))
+		var centre: Vector3 = d[0]
+		# A warning that follows its owner (a boss winding up) is tested where the owner is now.
+		if d.size() > 5 and is_instance_valid(d[5]):
+			var owner_node: Node3D = d[5]
+			centre = owner_node.global_position if owner_node.is_inside_tree() else owner_node.position
+		var local := (op - centre).rotated(Vector3.UP, -float(d[2]))
 		if d.size() > 4:
 			if Vector2(local.x, local.z).length() < float(d[4]) + float(o["r"]):
 				return true
@@ -1508,7 +1513,7 @@ func warn_area(owner_node: Node3D, radius: float, duration: float) -> void:
 	mi.position = Vector3(0.0, 0.06, 0.0)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	owner_node.add_child(mi)
-	dangers.append([owner_node.global_position, Vector2(radius, radius), 0.0, time_alive + duration, radius])
+	dangers.append([owner_node.global_position, Vector2(radius, radius), 0.0, time_alive + duration, radius, owner_node])
 	# Keep the danger boundary visible from frame one. The inner ring
 	# reaches it as the attack lands, even on bright ground.
 	var edge := TorusMesh.new()

@@ -49,6 +49,9 @@ var charge_len := 14.0
 var blocked_t := 0.0
 var summon_timer := 7.0
 var shoot_timer := 1.8
+## Seconds a Spore Spitter visibly winds up before each shot.
+const SPIT_WINDUP := 0.55
+var winding := false
 var strafe := 1.0
 var emerge := 0.0
 var emerge_total := 0.7
@@ -305,8 +308,21 @@ func _wisp_hover(delta: float, p) -> void:
 
 func _spitter_logic(delta: float, dist: float, p) -> void:
 	shoot_timer -= delta
-	if shoot_timer > 0.0 or dist > 15.0:
+	if dist > 15.0:
+		shoot_timer = maxf(shoot_timer, SPIT_WINDUP + 0.1)
 		return
+	if shoot_timer <= SPIT_WINDUP and not winding:
+		# A visible wind-up: the spitter swells and a "!" pops up before every shot.
+		winding = true
+		var cue = world.show_damage(global_position + Vector3(0.0, radius * 2.6, 0.0), 0.0, false, "!")
+		if cue != null:
+			cue.modulate = Color(0.8, 1.0, 0.3)
+		Sfx.play("spit", -12.0, 0.05, 0.6)
+	if winding:
+		pop = maxf(pop, 1.0 - shoot_timer / SPIT_WINDUP)
+	if shoot_timer > 0.0:
+		return
+	winding = false
 	shoot_timer = randf_range(2.6, 3.4)
 	var target: Vector3 = p.global_position + Vector3(p.velocity.x, 0.0, p.velocity.z) * 0.6
 	target.y = world.ground_height_at(target)
@@ -425,6 +441,7 @@ func _golem_volley(delta: float, p) -> void:
 		var target := center_t + off
 		target.y = world.ground_height_at(target)
 		var shot := ShotScript.new()
+		shot.source = "an ice boulder"
 		world.add_child(shot)
 		shot.launch(world, global_position + Vector3(0.0, radius * 2.2, 0.0), target, 1.3 + i * 0.15,
 			damage * 0.8, 1.9, Color(0.6, 0.9, 1.0))

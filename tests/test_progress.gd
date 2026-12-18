@@ -180,6 +180,26 @@ func _initialize() -> void:
 	soon.free()
 	assert(Guardian.short_cause("Rot King's slam") == "slam" and Guardian.short_cause("Blightling") == "Blightling", "Short hit causes")
 	assert(Guardian.short_cause("") == "", "No cause, no word")
+	assert(Guardian.footprint_color(false, 0.0).is_equal_approx(Color(Guardian.FOOT_SAFE, 0.9)), "Gold footprint when safe")
+	for t: float in [0.0, 0.3, 1.1]:
+		var warned := Guardian.footprint_color(true, t)
+		assert(warned.r > 0.9 and warned.g < 0.2 and warned.a >= 0.75, "Red footprint inside a warned attack")
+	var Shot := load("res://scripts/enemy_shot.gd")
+	assert(is_equal_approx(Shot.reticle_scale(0.0, 1.2), 1.0), "The reticle meets the landing ring on impact")
+	assert(Shot.reticle_scale(1.2, 1.2) > Shot.reticle_scale(0.6, 1.2) and Shot.reticle_scale(9.0, 1.2) <= 2.2, "The reticle closes in")
+	var Zone := load("res://scripts/zone.gd")
+	assert(Zone.decay_scale(2.0) == 1.0 and Zone.decay_scale(0.5) < 1.0 and Zone.decay_scale(-1.0) >= 0.35, "Fire dies down")
+	var warned_world := Arena.new()
+	var mover := Node3D.new()
+	warned_world.dangers.append([Vector3.ZERO, Vector2(2, 2), 0.0, 5.0, 2.0, mover])
+	assert(warned_world.in_danger(Vector3(1.5, 0, 0)), "Inside a slam warning")
+	mover.position = Vector3(10, 0, 0)
+	assert(not warned_world.in_danger(Vector3(1.5, 0, 0)) and warned_world.in_danger(Vector3(9, 0, 0)),
+		"A warning that follows its owner is tested where the owner is now")
+	warned_world.time_alive = 6.0
+	assert(not warned_world.in_danger(Vector3(9, 0, 0)), "Expired warnings are safe")
+	mover.free()
+	warned_world.free()
 	var Layout := load("res://scripts/arena_layout.gd")
 	assert(Layout.plan("garden").is_empty(), "Sunny Garden keeps its random scatter")
 	for theme: String in ["frost", "desert", "night", "volcano", "core"]:
