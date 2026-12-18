@@ -275,7 +275,7 @@ func _physics_process(delta: float) -> void:
 	var player_y: float = p.global_position.y
 	var above := player_y >= global_position.y + top_height - 0.25
 	var below := kind == "wisp" and player_y + 1.3 < center_y - radius
-	if dist < radius + 0.4 and not above and not below and not p.giant and burrow_state != "under":
+	if dist < radius + 0.4 and not above and not below and not p.giant and can_touch(burrow_state):
 		var dmg := damage * (1.6 if charge_state == "charge" else 1.0)
 		p.hurt(dmg, _name() + ("'s charge" if charge_state == "charge" else ""), charge_state == "charge")
 		if p.thorns and can_hit("thorns", 0.5):
@@ -354,6 +354,12 @@ func _spitter_logic(delta: float, dist: float, p) -> void:
 	shot.launch(world, global_position + Vector3(0.0, radius * 1.2, 0.0), target, 1.15, damage * 1.5)
 	pop = 1.0
 	Sfx.play("spit", -6.0, 0.1)
+
+
+## Whether touching hurts in this burrow state: a Burrower only does once fully out, so the
+## warned eruption is its one attack while rising ("" = not a Burrower).
+static func can_touch(state: String) -> bool:
+	return state == "" or state == "up"
 
 
 ## Tunnels to the guardian as a mound, then erupts out of a warned circle and stays out,

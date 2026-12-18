@@ -218,6 +218,9 @@ func _initialize() -> void:
 		var lip: Color = Ground.lip_color(level["theme"], th["pillar_top"])
 		var floor_tone := (th["ground_light"] as Color).lerp(th["ground_dark"], 0.5)
 		assert(absf(lip.get_luminance() - floor_tone.get_luminance()) > 0.2, "%s platform lips stand out from the ground" % level["theme"])
+	assert(Arena.EnemyScript.can_touch("") and Arena.EnemyScript.can_touch("up"), "Surfaced Blight hurts on touch")
+	assert(not Arena.EnemyScript.can_touch("under") and not Arena.EnemyScript.can_touch("rise"),
+		"A Burrower underground or rising only hurts through its warned eruption")
 	var Events := load("res://scripts/map_events.gd")
 	var openings := {}
 	for level: Dictionary in GameData.LEVELS:
