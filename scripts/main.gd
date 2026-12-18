@@ -1468,6 +1468,12 @@ func _exit_tree() -> void:
 	# Release the shared mesh/material caches so nothing leaks at shutdown.
 	CharacterModel._mat_cache.clear()
 	CharacterModel._mesh_cache.clear()
+	CharacterModel._shared_mats.clear()
+	CharacterModel._merged_cache.clear()
+	CharacterModel._vertex_color_mat = null
+	WorldScript._afterimage_mesh = null
+	WorldScript._ring_mesh = null
+	WorldScript.EnemyScript.ShotScript._puff_mesh = null
 	Sfx.inst = null
 
 

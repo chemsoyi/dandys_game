@@ -419,7 +419,7 @@ func _test_merged_enemy_parts() -> void:
 		var opaque_loose := 0
 		for c in body.get_children():
 			if c is MeshInstance3D and String(c.name).begins_with("@"):
-				if CharacterModel._opaque((c as MeshInstance3D).material_override):
+				if CharacterModel._mergeable((c as MeshInstance3D).material_override):
 					opaque_loose += 1
 				else:
 					see_through += 1
@@ -475,3 +475,38 @@ func _test_merged_enemy_parts() -> void:
 				inward += 1
 	assert(inward == 0 and outward > 0, "Merged triangles, mirrored ones too, keep facing outward")
 	b.free()
+	# Map scenery: static parts merge; fading props (in a group) and meshes without normals stay.
+	var deco := Node3D.new()
+	for i in 5:
+		CharacterModel.cone(deco, 0.05, 0.3, Color.GREEN, Vector3(i, 0, 0))
+	var mill := Node3D.new()
+	mill.add_to_group("tall_props")
+	deco.add_child(mill)
+	CharacterModel.cylinder(mill, 0.5, 3.0, Color.GRAY, Vector3.ZERO)
+	var flat := ArrayMesh.new()
+	var flat_arrays := []
+	flat_arrays.resize(Mesh.ARRAY_MAX)
+	flat_arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3.ZERO, Vector3.RIGHT, Vector3.FORWARD])
+	flat.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, flat_arrays)
+	var skyline := MeshInstance3D.new()
+	skyline.mesh = flat
+	skyline.material_override = CharacterModel.shared_mat(Color.BLUE, 0.0, 1.0)
+	deco.add_child(skyline)
+	var custom := CharacterModel.cone(deco, 0.05, 0.3, Color.GREEN, Vector3(1, 0, 1))
+	var unshaded := CharacterModel.mat(Color.GREEN)
+	unshaded.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	custom.material_override = unshaded
+	CharacterModel.cone(deco, 0.05, 0.3, Color.GREEN, Vector3(40, 0, 0))
+	CharacterModel.cone(deco, 0.05, 0.3, Color.GREEN, Vector3(41, 0, 0))
+	var cached := CharacterModel._merged_cache.size()
+	CharacterModel.merge_scenery(deco)
+	assert(mill.get_parent() == deco and mill.get_child_count() == 1, "Fading props keep their own parts")
+	assert(skyline.get_parent() == deco, "Meshes without normals are left alone")
+	assert(custom.get_parent() == deco, "Parts with their own material settings are left alone")
+	var merged_meshes := 0
+	for c in deco.get_children():
+		if String(c.name).begins_with("MergedDetails"):
+			merged_meshes += 1
+	assert(deco.get_child_count() == 5 and merged_meshes == 2, "Tufts merge per map square, so far squares can be skipped off screen")
+	assert(CharacterModel._merged_cache.size() == cached, "One-off scenery is not cached")
+	deco.free()
