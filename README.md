@@ -2,6 +2,9 @@
 
 A 3D survivor-like made in **Godot 4.8** (GDScript). Start with one of two starter guardians, unlock eleven more and hold off waves of the Blight until the map boss appears, then defeat it.
 
+Most of the game code was written with [Claude Code](https://claude.com/claude-code), working within the
+rules in [AGENTS.md](AGENTS.md): tests, verification, a review gate and a commit for every change.
+
 ## Growing your garden
 
 On the map screen, press **Mode** to cycle through three ways to play.
