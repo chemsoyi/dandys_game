@@ -366,6 +366,8 @@ func _physics_process(delta: float) -> void:
 	gem_chain_time -= delta
 	if gem_chain_time <= 0.0:
 		gem_chain = 0
+	if pending_levels > 0 and not awaiting_choice:
+		_offer_level_up()
 	hud_changed.emit()
 
 
@@ -1018,8 +1020,20 @@ func add_xp(v: int) -> void:
 		_offer_level_up()
 
 
+## Keep each wind-up, impact and follow-up uninterrupted. Earned levels stay queued.
+func _boss_attacking() -> bool:
+	if not boss_spawned:
+		return false
+	for e in enemies_cache:
+		if not is_instance_valid(e) or not e.is_boss or e.dead:
+			continue
+		if e.telegraphed or e.charge_state != "" or e.follow_up or e.echo_timer >= 0.0 or e.dazed > 0.0:
+			return true
+	return false
+
+
 func _offer_level_up() -> void:
-	if pending_levels <= 0 or finished or awaiting_choice:
+	if pending_levels <= 0 or finished or awaiting_choice or _boss_attacking():
 		return
 	awaiting_choice = true
 	Sfx.play("levelup", -2.0, 0.0)

@@ -2,6 +2,30 @@
 
 A 3D survivor-like made in **Godot 4.8** (GDScript). Start with one of two starter guardians, unlock eleven more and hold off waves of the Blight until the Rot King appears, then defeat it.
 
+## Growing your garden
+
+On the map screen, press **Mode** to cycle through three ways to play.
+
+| Mode | Goal | Progress |
+| --- | --- | --- |
+| Survival | Defeat the map's bosses | Unlock guardians and plant one flower for each distinct map and difficulty cleared, up to 18 |
+| Boss Rush | Defeat the Rot King, Frost Golem and Magma Beetle in sequence | Fastest clear per map and difficulty. Between fights you heal up to 15 HP and earn a blessing |
+| Endless | Survive waves and recurring bosses | Longest survival per map and difficulty |
+
+Every defeated enemy leaves a flower. Each **Bloom** at 15 more defeats heals up to 5 HP and slows nearby ordinary enemies for two seconds. The home garden on the title screen reflects Survival victories, including earlier saves.
+
+Bosses change phase at 70% and 35% health. Watch the boss bar for the damage multiplier and seconds left to attack. Blessings earned during a slam or charge wait until after the opening.
+
+Pair blessings in either order to unlock an extra effect for that run.
+
+| Pair | Effect |
+| --- | --- |
+| Stomp damage and max health | Root Mend heals 5 HP on every third consecutive stomp |
+| Jump height and ground pound | Cold Snap slows ordinary enemies caught in a pound for two seconds |
+| Move speed and dash | Slipstream extends pickup reach to at least nine metres while dashing |
+
+Pause and tap **Music** or **SFX** to cycle that volume in 25% steps. The game remembers both settings.
+
 ## Local pre-commit checks
 
 The hook checks a temporary copy of the staged files. It runs GDScript lint,
@@ -236,7 +260,8 @@ Extra test flags (after `--`):
 |---|---|
 | `--mortal` | Bot can die (default is invincible) |
 | `--frail` | Bot has 1 HP – exercises the death / game-over path |
-| `--weakboss` | Boss has 150 HP – exercises the victory path |
+| `--weakboss` | Boss has 80 HP for victory testing |
+| `--rush` or `--endless` | Run the selected alternative mode with `--autotest` |
 | `--hearts` | Drops a heart next to the hurt bot and checks it heals |
 | `--keys` | Drives movement/jump through real input actions; presses Esc to pause/unpause; picks level-ups with the `1` key and a mouse click |
 | `--touch` | Plays with simulated fingers: joystick, JUMP, DASH, camera swipe, pause button, level-up cards, losing focus, switching to a key and back |

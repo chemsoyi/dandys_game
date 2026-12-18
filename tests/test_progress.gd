@@ -37,6 +37,22 @@ func _initialize() -> void:
 	assert(is_zero_approx(Sfx.level_db(100)), "Full volume keeps the original mix")
 	assert(is_equal_approx(db_to_linear(Sfx.level_db(50)), 0.5), "Half volume halves amplitude")
 	var arena := Arena.new()
+	var charging := Arena.EnemyScript.new()
+	charging.is_boss = true
+	charging.charge_state = "aim"
+	arena.boss_spawned = true
+	arena.enemies_cache = [charging]
+	arena.add_xp(arena.xp_next)
+	assert(arena.pending_levels == 1 and not arena.awaiting_choice, "Never interrupt a charge warning")
+	charging.charge_state = ""
+	charging.dazed = 1.0
+	assert(arena._boss_attacking(), "Preserve the damage window")
+	charging.dazed = 0.0
+	assert(not arena._boss_attacking(), "Release the queued level after recovery")
+	charging.free()
+	arena.enemies_cache.clear()
+	arena.pending_levels = 0
+	arena.boss_spawned = false
 	var flowers := Scenery.flower_bed(arena)
 	for i in 80:
 		Scenery.plant(flowers, i, Vector3.ZERO, i % 6, 1.0)

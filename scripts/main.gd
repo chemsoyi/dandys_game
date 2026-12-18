@@ -1201,6 +1201,8 @@ func _update_hud() -> void:
 	time_label.text = line
 	info_label.text = "Lv %d   ·   %d cleared" % [world.level, world.kills]
 	info_label.text += "\nBloom  %d/%d" % [world.kills % WorldScript.BLOOM_STEP, WorldScript.BLOOM_STEP]
+	if world.pending_levels > 0 and not world.awaiting_choice:
+		info_label.text += "\nBlessing ready"
 	fly_row.visible = p.can_fly
 	fly_bar.value = p.fly_meter / p.fly_max
 	special_row.visible = p.special != ""
