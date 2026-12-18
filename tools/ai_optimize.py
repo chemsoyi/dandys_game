@@ -54,13 +54,15 @@ Inspect every named clip from start to finish, including audio, and examine the 
 Sample combat, jumps and boss attacks at least four times per second. Revisit unclear moments.
 These are 30 fps recordings from Godot's movie mode on Medium difficulty. In every gameplay
 clip a bot plays: it moves, picks up crystals, stomps enemies that come close, keeps away from
-crowds and bosses and steps out of marked danger. It takes real damage and can fall. Bosses arrive
+crowds, fights bosses from just outside their reach and steps out of marked danger. It takes real damage and can fall. Bosses arrive
 early, from 0:20 and then every 20 seconds, and level-up picks rotate through the offered cards.
 The garden clip starts from a fresh save, showing the first-visit guardian choice and locks, and
 its weapon starts one level below evolving. Other clips use a save with every guardian unlocked
 and sample different guardians on maps 2 to 6. The map6 clip weakens its bosses to show a victory.
-A run ends with a results screen at its time limit, at victory or when the guardian falls. Touch
-is emulated in the phone clip, which runs the touch control checks. Account for those conditions. Avoid claims about real device performance, retention or unseen play.
+A clip that reaches its time limit simply stops during play; the results screen appears only at
+a victory or when the guardian falls. Touch is emulated in the phone clip, which runs the touch
+control checks. Account for those conditions. Avoid claims about real device performance,
+retention or unseen play.
 The design includes 13 guardians, 6 stages, 3 difficulties, evolving weapons, hazards, upgrades,
 chests, dashes and stomps. Use this context to interpret the footage. Verify features before
 recommending them and distinguish an unseen feature from a missing one.

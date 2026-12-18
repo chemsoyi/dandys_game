@@ -975,7 +975,7 @@ func _start_game(idx: int) -> void:
 		world.player.use_ai = not auto_keys
 		world.player.god_mode = not auto_mortal
 		if auto_weakboss:
-			world.boss_hp_override = 150.0
+			world.boss_hp_override = 80.0
 		if auto_frail:
 			world.player.max_hp = 1.0
 			world.player.hp = 1.0
@@ -1557,7 +1557,8 @@ func _physics_process(delta: float) -> void:
 		_print_report("AUTOTEST t=%.0f" % auto_t)
 	if auto_t >= auto_seconds:
 		_print_report("AUTOTEST_RESULT timeout")
-		if auto_ui:
+		# Review clips just stop: a timeout is not a defeat, so it must not show the defeat screen.
+		if auto_ui and not Autoplay.on:
 			_toggle_pause()
 			_toggle_pause()
 			world.finished = true

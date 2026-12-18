@@ -74,6 +74,11 @@ func _initialize() -> void:
 	assert(danger.in_danger(Vector3(0.5, 0, 3)) and not danger.in_danger(Vector3(3, 0, 3)), "Landing inside a lane")
 	var out := Autoplay.escape(danger, Vector3(0.5, 0, 3))
 	assert(not danger.in_danger(Vector3(0.5, 0, 3) + out * 2.5), "The review bot steps out of a lane")
+	var ring := Autoplay.ring_point(Vector3(20, 3, 0), Vector3(2, 0, 0))
+	assert(ring.is_equal_approx(Vector3(2 + Autoplay.BOSS_RING, 0, 0)), "The review bot closes in on a boss from its side")
+	assert(Autoplay.BOSS_RING > Autoplay.BOSS_KEEP, "The fighting ring is outside the distance it keeps")
+	assert(Autoplay.ring_point(Vector3(2, 0, 0), Vector3(2, 0, 0)).distance_to(Vector3(2, 0, 0)) == Autoplay.BOSS_RING,
+		"Standing on the boss still gives a ring point")
 	danger.time_alive = 6.0
 	assert(not danger._covers_danger({"pos": Vector3(0, 0, 7), "r": 1.0}), "Expired marker")
 	danger.free()

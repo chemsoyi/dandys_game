@@ -40,6 +40,11 @@ static func empty_arena(world) -> void:
 	world.obstacles.clear()
 
 
+## How close the bot lets a boss come, and the ring it circles while fighting one.
+const BOSS_KEEP := 5.0
+const BOSS_RING := 6.0
+
+
 ## Sets the bot's inputs for this physics tick (after the default test inputs).
 static func drive(world, p, delta: float) -> void:
 	if not started:
@@ -59,7 +64,7 @@ static func drive(world, p, delta: float) -> void:
 		var off: Vector3 = e.global_position - pos
 		off.y = 0.0
 		var d := off.length()
-		var keep: float = 8.0 if e.is_boss else 3.5
+		var keep: float = BOSS_KEEP if e.is_boss else 3.5
 		if d < 2.0 and not e.is_boss and p.is_on_floor():
 			# Hop onto a small enemy that got close: a stomp.
 			p.ai_jump = true
@@ -83,11 +88,22 @@ static func _goal(world, pos: Vector3, delta: float) -> Vector3:
 			best_d = d
 	if best != null:
 		return best.global_position
+	# No crystal close by: fight the boss from just outside its reach, as a player would.
+	for e in world.enemies_cache:
+		if is_instance_valid(e) and not e.dead and e.is_boss:
+			return ring_point(pos, e.global_position)
 	wander_t -= delta
 	if wander_t <= 0.0 or pos.distance_to(wander) < 1.5:
 		wander_t = 4.0
 		wander = Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU) * randf_range(4.0, 14.0)
 	return wander
+
+
+## The point on the fighting ring around a boss that is nearest to the bot.
+static func ring_point(pos: Vector3, boss: Vector3) -> Vector3:
+	var from := pos - boss
+	from.y = 0.0
+	return boss + (from.normalized() if from.length() > 0.1 else Vector3.BACK) * BOSS_RING
 
 
 ## A flat direction that leads out of marked danger, or straight away from the centre.

@@ -19,14 +19,14 @@ PLAY = ["--review", "--boss"]
 # name: (guardian index, map index, seconds of play, Godot options, game options)
 SCENARIOS = {
     # A new player's first visit: starter choice, locked guardians, and a weapon about to evolve.
-    "garden": (0, 0, 75, [], [*PLAY, "--lockview", "--evolve"]),
+    "garden": (0, 0, 60, [], [*PLAY, "--lockview", "--evolve"]),
     "phone": (1, 0, 0, [], ["--touch", "--phone", "--fullsave"]),
-    "map2": (3, 1, 42, [], [*PLAY, "--fullsave"]),
-    "map3": (5, 2, 42, [], [*PLAY, "--fullsave"]),
-    "map4": (9, 3, 42, [], [*PLAY, "--fullsave"]),
-    "map5": (12, 4, 42, [], [*PLAY, "--fullsave"]),
+    "map2": (3, 1, 38, [], [*PLAY, "--fullsave"]),
+    "map3": (5, 2, 38, [], [*PLAY, "--fullsave"]),
+    "map4": (9, 3, 38, [], [*PLAY, "--fullsave"]),
+    "map5": (12, 4, 38, [], [*PLAY, "--fullsave"]),
     # All three bosses in turn, weakened so the run ends in a victory.
-    "map6": (10, 5, 75, [], [*PLAY, "--fullsave", "--weakboss"]),
+    "map6": (10, 5, 80, [], [*PLAY, "--fullsave", "--weakboss"]),
 }
 # The movie writer records at the project's window size, ignoring --resolution, so a phone-shaped
 # recording needs a window override. Godot reads override.cfg from the project folder.
