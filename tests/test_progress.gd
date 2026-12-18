@@ -63,6 +63,13 @@ func _initialize() -> void:
 	assert(evolve.begins_with("Damage") and evolve.contains("→") and evolve.count("\n") == 1, "The evolution card lists two changes, so it fits its card")
 	assert(mud.level == GameData.MAX_WEAPON_LEVEL - 1, "Describing the evolution leaves the weapon as it was")
 	mud.free()
+	var soon := Arena.new()
+	soon.boss_schedule = [{"kind": "boss", "time": 180.0}, {"kind": "golem", "time": 30.0}]
+	soon.compress_bosses(20.0)
+	assert(is_equal_approx(float(soon.boss_schedule[0]["hp_scale"]), 1.0 / 3.0) and soon.boss_schedule[0]["time"] == 20.0,
+		"A boss nine times early has a third of its health")
+	assert(soon.boss_schedule[1]["hp_scale"] == 1.0, "A boss that comes later than planned is not made stronger")
+	soon.free()
 	var Layout := load("res://scripts/arena_layout.gd")
 	assert(Layout.plan("garden").is_empty(), "Sunny Garden keeps its random scatter")
 	for theme: String in ["frost", "desert", "night", "volcano", "core"]:

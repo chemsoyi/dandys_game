@@ -441,7 +441,7 @@ func _tornado(delta: float, s: Dictionary) -> void:
 	if not _ready_to_fire(delta, s):
 		return
 	var n: int = s["count"]
-	var base: Vector3 = player.facing
+	var base := _aim(13.0)
 	for i in n:
 		var dir := base.rotated(Vector3.UP, TAU * float(i) / float(n)) if n > 2 \
 			else base.rotated(Vector3.UP, (float(i) - (n - 1) * 0.5) * 0.6)
@@ -560,7 +560,7 @@ func _disc(delta: float, s: Dictionary) -> void:
 	cooldown = float(s["cooldown"]) * (0.4 if frenzy else 1.0)
 	var n: int = s["count"]
 	var ev := is_evolved()
-	var base: Vector3 = player.facing
+	var base := _aim(13.0)
 	Sfx.play("whoosh", -12.0, 0.1)
 	for i in n:
 		var dir: Vector3
@@ -578,3 +578,15 @@ func _disc(delta: float, s: Dictionary) -> void:
 func _target(reach: float):
 	volleys += 1
 	return world.nearest_enemy(player.global_position, reach, volleys % 2 == 0)
+
+
+## Weapons thrown where the guardian faces: every other volley turns toward a boss in range.
+func _aim(reach: float) -> Vector3:
+	volleys += 1
+	var boss = world.nearest_enemy(player.global_position, reach, true) if volleys % 2 == 0 else null
+	if boss != null and boss.is_boss:
+		var off: Vector3 = boss.global_position - player.global_position
+		off.y = 0.0
+		if off.length() > 0.1:
+			return off.normalized()
+	return player.facing

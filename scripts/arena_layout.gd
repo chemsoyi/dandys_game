@@ -117,6 +117,5 @@ static func add_landmark(parent: Node3D, theme: String, th: Dictionary) -> Node3
 			CharacterModel.box(crystal, Vector3(2.2, 4.4, 2.2), Color(1.0, 0.35, 0.75), Vector3.ZERO, Vector3(PI / 4.0, 0.0, PI / 4.0), 1.6)
 			CharacterModel.sphere(crystal, 1.0, Color(1.0, 0.85, 0.95), Vector3.ZERO, Vector3.ONE, 3.0)
 			crystal.create_tween().set_loops().tween_property(crystal, "rotation:y", TAU, 10.0).as_relative()
-	if theme != "core":
-		mark.add_to_group("tall_props")
+	mark.add_to_group("tall_props")
 	return mark

@@ -660,6 +660,8 @@ func _spawn_boss(entry: Dictionary) -> void:
 	var a := rng.randf() * TAU
 	var ppos: Vector3 = player.global_position
 	boss = spawn_enemy(kind, ppos + Vector3(cos(a), 0.0, sin(a)) * 12.0, false, float(entry["power"]))
+	boss.max_hp *= float(entry.get("hp_scale", 1.0))
+	boss.hp = boss.max_hp
 	if boss_hp_override > 0.0:
 		boss.max_hp = boss_hp_override
 		boss.hp = boss_hp_override
@@ -690,9 +692,13 @@ func next_boss_info() -> Dictionary:
 
 
 ## Test helpers.
+## Test mode: bosses arrive early, against a guardian far weaker than at the real arrival time,
+## so their health shrinks by the square root of how much earlier they come.
 func compress_bosses(first: float) -> void:
 	for i in boss_schedule.size():
-		boss_schedule[i]["time"] = first + i * 20.0
+		var early := first + i * 20.0
+		boss_schedule[i]["hp_scale"] = clampf(sqrt(early / float(boss_schedule[i]["time"])), 0.25, 1.0)
+		boss_schedule[i]["time"] = early
 
 
 func disable_bosses() -> void:
