@@ -49,6 +49,12 @@ If a finding is intended, add `verify: allow <reason>` in a comment on that line
 untyped calls, run `python tools/verify_code.py --update-baseline` to lower the allowed counts.
 Run `python tools/verify_code.py --strict` to check without committing.
 
+Commits made from Claude Code (where `CLAUDECODE=1`) also pass a review gate
+([`tools/review_gate.py`](tools/review_gate.py)). The hook blocks code that has not been reviewed
+with `/code-review` and `/security-review` and then approved with
+`python tools/review_gate.py approve`. Changing the staged code needs a new review. Your own
+commits outside Claude Code are not affected.
+
 For a fresh Windows clone with Python and Godot 4.8 installed, run in PowerShell
 from the repository root. Set `GODOT_BIN` to the full console executable path
 if Godot is outside Program Files and unavailable as `godot` on PATH.
