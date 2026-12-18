@@ -1,5 +1,6 @@
 extends Node
 
+const RunUI := preload("res://scripts/run_ui.gd")
 const HeroAnim := preload("res://scripts/hero_anim.gd")
 const Progress := preload("res://scripts/progress.gd")
 ## Entry point: title screen, guardian select, HUD, level-up / pause / game-over screens.
@@ -1268,33 +1269,20 @@ func _on_level_up(options: Array) -> void:
 	get_tree().paused = true
 	var s := _new_screen(0.78)
 	var v := _center_column(s)
-	v.add_child(_label("LEVEL UP!", 64, GOLD, 14))
+	v.add_child(_label("LEVEL UP!", 46, GOLD, 10))
 	v.add_child(_label("Tap a blessing" if touch_mode else "Choose a blessing  (1 / 2 / 3)", 24))
 	var r := _row(v, 20)
 	var first: Button = null
 	for i in options.size():
-		var o: Dictionary = options[i]
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(290, 210)
-		b.accessibility_name = "%s. %s" % [o["title"], o["desc"]]
-		var accent: Color = [Color("195743"), Color("633b7c"), Color("7c381d")][i]
-		b.add_theme_stylebox_override("normal", _box(accent.lerp(Color.WHITE, 0.9), accent))
-		var desc_size := 18 if String(o["desc"]).length() > 48 else 21
-		var stack := VBoxContainer.new()
-		stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		stack.alignment = BoxContainer.ALIGNMENT_CENTER
-		b.add_child(stack)
-		stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 12)
-		for line in [_label("—  %d  —" % (i + 1), 18, accent, 0),
-				_label(o["title"], 26, accent, 0), _label(o["desc"], desc_size, INK, 0)]:
-			line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			stack.add_child(line)
-		b.pressed.connect(_click)
-		b.pressed.connect(_choose.bind(String(o["id"])))
+		var b := RunUI.blessing(self, options[i], i)
 		r.add_child(b)
 		if first == null:
 			first = b
 	first.grab_focus()
+	if not world.reroll_used:
+		var redraw := _button("REROLL  ·  1 LEFT", world._reroll, Vector2(240, 48))
+		redraw.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		v.add_child(redraw)
 	_guard_taps(s)
 	if autotest and not auto_touch:
 		auto_choice = String(options[auto_levelups % options.size()]["id"])
@@ -1459,7 +1447,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif world.awaiting_choice and event is InputEventKey and event.pressed and screen:
 		var idx: int = event.keycode - KEY_1
 		var buttons := screen.find_children("*", "Button", true, false)
-		if idx >= 0 and idx < buttons.size():
+		if not event.echo and idx >= 0 and idx < mini(3, buttons.size()):
 			(buttons[idx] as Button).pressed.emit()
 
 

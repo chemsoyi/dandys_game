@@ -58,6 +58,7 @@ var pending_levels := 0
 var awaiting_choice := false
 ## Blessing ids on the last level-up screen.
 var last_offer: Array = []
+var reroll_used := false
 ## How many times each blessing was picked this run.
 var chosen := {}
 var spawn_timer := 1.0
@@ -1060,7 +1061,14 @@ static func pair_hint(id: String, picks: Dictionary) -> String:
 	return ""
 
 
-func _make_options() -> Array:
+func _reroll() -> void:
+	if not awaiting_choice or finished or reroll_used:
+		return
+	reroll_used = true
+	level_up.emit(_make_options(true))
+
+
+func _make_options(reroll := false) -> Array:
 	var pool: Array = []
 	var weapon_opt := {}
 	if weapon.level < GameData.MAX_WEAPON_LEVEL:
@@ -1079,6 +1087,10 @@ func _make_options() -> Array:
 	if player.hp < player.max_hp * 0.8:
 		pool.append({"id": "heal", "title": BLESSINGS["heal"], "desc": "Restore 50% HP."})
 	pool.shuffle()
+	if reroll:
+		pool = pool.filter(func(o: Dictionary) -> bool: return not last_offer.has(o["id"]))
+		if last_offer.has("weapon"):
+			weapon_opt.clear()
 	var result := _suited_first(_fresh_first(pool, last_offer), char_data.get("suits", [])).slice(0, 3)
 	for o: Dictionary in result:
 		var hint := pair_hint(o["id"], chosen)

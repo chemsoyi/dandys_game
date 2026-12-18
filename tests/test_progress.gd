@@ -44,6 +44,29 @@ func _initialize() -> void:
 	assert(power.perfect() and not power.perfect() and power.charge == 25.0, "Only one perfect per dash")
 	power.gain(95)
 	assert(power.charge == 100.0 and power.perfects == 1)
+	var chooser := Arena.new()
+	chooser.weapon = Arena.WeaponScript.new()
+	chooser.weapon.kind = "mud"
+	chooser.player = Guardian.new()
+	chooser.char_data = GameData.CHARACTERS[0]
+	chooser._reroll()
+	assert(not chooser.reroll_used)
+	chooser.awaiting_choice = true
+	chooser.pending_levels = 1
+	chooser._make_options()
+	var previous_cards: Array = chooser.last_offer.duplicate()
+	chooser._reroll()
+	var replacements: Array = chooser.last_offer.duplicate()
+	assert(replacements.size() == 3 and chooser.reroll_used)
+	for id in replacements:
+		assert(not previous_cards.has(id))
+	for id in Arena.BLESSINGS:
+		assert(preload("res://scripts/run_ui.gd").TONES.has(id))
+	chooser._reroll()
+	assert(chooser.last_offer == replacements and chooser.pending_levels == 1)
+	chooser.weapon.free()
+	chooser.player.free()
+	chooser.free()
 	var arena := Arena.new()
 	var dummy := {"is_dead": false, "world": arena, "global_position": Vector3.ZERO, "data": {"id": "wriggle"}}
 	assert(not power.activate(dummy) and power.charge == 100.0 and power.uses == 0, "No target costs nothing")
