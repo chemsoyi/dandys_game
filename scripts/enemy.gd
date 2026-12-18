@@ -34,7 +34,10 @@ var telegraphed := false
 ## A returning Rot King's second shockwave: how much wider, and how long after the first.
 const ECHO_SCALE := 1.45
 const ECHO_DELAY := 0.7
+const STRIKE_RADIUS := 1.8
+const STRIKE_DELAY := 1.0
 var echo_timer := -1.0
+var slams := 0
 ## A returning Magma Beetle charges a second time right after the first.
 var follow_up := false
 const CHARGE_SPEED := 17.0
@@ -291,10 +294,41 @@ func _slam_logic(delta: float, dist: float, slam_radius: float, interval: float)
 		slam_timer = interval / (1.0 + (power - 1.0) * 0.5)
 		telegraphed = false
 		if kind == "boss" and power >= GameData.RETURNING_POWER:
-			# A returning Rot King follows up with a wider, delayed shockwave.
-			echo_timer = ECHO_DELAY
-			world.warn_area(self, slam_radius * ECHO_SCALE, ECHO_DELAY)
+			# A returning Rot King alternates: a wider, delayed shockwave, then a scatter of small strikes.
+			slams += 1
+			if slams % 2 == 1:
+				echo_timer = ECHO_DELAY
+				world.warn_area(self, slam_radius * ECHO_SCALE, ECHO_DELAY)
+			else:
+				_scatter_strikes()
 		_slam_hit(dist, slam_radius)
+
+
+## Small warned impacts around the guardian, which it escapes by stepping between them.
+func _scatter_strikes() -> void:
+	var p = world.player
+	for i in 4:
+		var at: Vector3 = p.global_position + Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 4.0 + randf() * 0.6) * randf_range(1.0, 3.5)
+		if i == 0:
+			at = p.global_position
+		at.y = 0.0
+		var spot := Node3D.new()
+		world.add_child(spot)
+		spot.global_position = at
+		world.warn_area(spot, STRIKE_RADIUS, STRIKE_DELAY)
+		get_tree().create_timer(STRIKE_DELAY, false).timeout.connect(_strike.bind(spot))
+
+
+func _strike(spot: Node3D) -> void:
+	if not is_instance_valid(spot):
+		return
+	world.ring_effect(spot.global_position, STRIKE_RADIUS, burst_color, 0.35)
+	world.burst(spot.global_position, Color(0.6, 0.45, 0.3), 10, 5.0)
+	var p = world.player
+	var off: Vector3 = p.global_position - spot.global_position
+	if not dead and Vector2(off.x, off.z).length() < STRIKE_RADIUS and p.is_on_floor():
+		p.hurt(damage * 0.6)
+	spot.queue_free()
 
 
 func _slam_hit(dist: float, slam_radius: float) -> void:

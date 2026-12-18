@@ -405,6 +405,11 @@ func _process(delta: float) -> void:
 var dangers: Array = []
 
 
+## Whether a point on the ground is inside an active danger marker (for the landing ring).
+func in_danger(at: Vector3) -> bool:
+	return _covers_danger({"pos": at, "r": 0.0})
+
+
 ## Raised scenery that hides part of an active danger marker.
 func _covers_danger(o: Dictionary) -> bool:
 	var op: Vector3 = o["pos"]
@@ -449,14 +454,16 @@ func _fade_boss(delta: float, cam: Vector2, pl: Vector2) -> void:
 	if b == null or b.model == null:
 		return
 	var center := Vector2(b.global_position.x, b.global_position.z)
-	var target := 0.55 if _blocks_view(cam, pl, center, b.radius + 1.0) else 0.0
+	# The pale Frost Golem fades less, so it still stands out against ice.
+	var target := (0.35 if b.kind == "golem" else 0.55) if _blocks_view(cam, pl, center, b.radius + 1.0) else 0.0
 	var fade: float = b.get_meta("fade", 0.0)
 	if absf(fade - target) < 0.01:
 		return
 	fade = move_toward(fade, target, delta * 4.0)
 	b.set_meta("fade", fade)
 	for mi in (b.model as Node).find_children("*", "GeometryInstance3D", true, false):
-		(mi as GeometryInstance3D).transparency = fade
+		if not mi is Label3D:
+			(mi as GeometryInstance3D).transparency = fade
 
 
 ## Whether a round body at `center` sits between the camera and the guardian, seen from above.
@@ -1270,7 +1277,7 @@ func warn_area(owner_node: Node3D, radius: float, duration: float) -> void:
 	mi.position = Vector3(0.0, 0.06, 0.0)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	owner_node.add_child(mi)
-	dangers.append([owner_node.global_position, Vector2(radius, radius), 0.0, time_alive + duration])
+	dangers.append([owner_node.global_position, Vector2(radius, radius) * 0.75, 0.0, time_alive + duration])
 	# Keep the danger boundary visible from frame one. The inner ring
 	# reaches it as the attack lands, even on bright ground.
 	var edge := TorusMesh.new()

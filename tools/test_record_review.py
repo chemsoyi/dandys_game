@@ -40,6 +40,13 @@ class RecordTests(unittest.TestCase):
                 pass
             self.assertEqual(rec.OVERRIDE.read_text(), "mine")
 
+    def test_clean_run(self):
+        self.assertTrue(rec.clean("AUTOTEST PASS x\nAUTOTEST_DONE\nERROR: 1 resources still in use at exit"))
+        self.assertFalse(rec.clean("AUTOTEST PASS x"))
+        self.assertFalse(rec.clean("AUTOTEST FAIL x\nAUTOTEST_DONE"))
+        self.assertFalse(rec.clean("ERROR: Index p_bus = -5 is out of bounds\nAUTOTEST_DONE"))
+        self.assertFalse(rec.clean("SCRIPT ERROR: boom\nAUTOTEST_DONE"))
+
     def test_each_guardian_and_map_differs(self):
         picks = [(g, m) for g, m, *_ in rec.SCENARIOS.values()]
         self.assertEqual(len({g for g, _ in picks}), len(picks))

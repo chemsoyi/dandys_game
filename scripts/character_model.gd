@@ -389,7 +389,8 @@ static func _boss_tag(root: Node3D, r: float, kind: String, color: Color) -> voi
 	# Constant on-screen size, so the tag never fills the screen when the boss is close.
 	tag.fixed_size = true
 	tag.font_size = 40
-	tag.outline_size = 10
+	tag.outline_size = 14
+	tag.outline_modulate = Color(0.04, 0.05, 0.12)
 	tag.pixel_size = 0.0012
 	tag.modulate = color
 	tag.position = Vector3(0, r * 2.7, 0)

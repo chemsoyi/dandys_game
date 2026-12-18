@@ -65,6 +65,14 @@ def commands(name, movie, shots, engine="godot"):
     return record, compress
 
 
+def clean(log):
+    """The run finished, every check passed and Godot logged no error while it played.
+
+    Godot reports leaked resources at exit, after AUTOTEST_DONE, so only the run itself counts."""
+    run, done, _ = log.partition("AUTOTEST_DONE")
+    return bool(done) and "AUTOTEST FAIL" not in run and "ERROR" not in run
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -80,7 +88,7 @@ def main():
             with log.open("w", encoding="utf8") as file, window(name):
                 subprocess.run(record, stdout=file, stderr=subprocess.STDOUT, check=True, timeout=600)
             text = log.read_text(encoding="utf8", errors="replace")
-            if "AUTOTEST_DONE" not in text or "AUTOTEST FAIL" in text or "SCRIPT ERROR" in text:
+            if not clean(text):
                 print(text, file=sys.stderr)
                 raise RuntimeError(f"The {name} run did not finish cleanly")
             subprocess.run(compress, check=True, timeout=600)

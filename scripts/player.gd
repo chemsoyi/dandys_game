@@ -926,6 +926,9 @@ func _update_aids(delta: float) -> void:
 	landing_ring.global_position = Vector3(land.x, land_h + 0.05, land.z)
 	var gold := has_target or pounding
 	landing_mat.albedo_color = Color(1.0, 0.8, 0.15, 0.95) if gold else Color(1, 1, 1, 0.85)
+	# Red when the guardian would land inside an incoming attack.
+	if world.in_danger(land):
+		landing_mat.albedo_color = Color(1.0, 0.15, 0.2, 1.0)
 	var s := 1.4 if gold else 1.0
 	if pounding:
 		s = 2.0

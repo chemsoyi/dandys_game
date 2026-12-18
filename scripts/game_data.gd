@@ -138,7 +138,7 @@ const RETURNING_POWER := 1.3
 
 ## The extra move of a returning boss, for the map screen and its arrival message.
 const RETURNING_MOVES := {
-	"boss": "Its slam now sends a second, wider shockwave - jump twice!",
+	"boss": "Its slams now send a second, wider shockwave or rain small strikes - keep moving!",
 	"beetle": "It now charges twice in a row - watch for the second lane!",
 }
 

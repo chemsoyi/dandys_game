@@ -114,9 +114,13 @@ func _duck_music(seconds: float) -> void:
 	if music_duck:
 		music_duck.kill()
 	music_duck = create_tween()
-	music_duck.tween_method(AudioServer.set_bus_volume_db.bind(bus), AudioServer.get_bus_volume_db(bus), DUCK_DB * 0.7, 0.2)
+	music_duck.tween_method(_set_music_db, AudioServer.get_bus_volume_db(bus), DUCK_DB * 0.7, 0.2)
 	music_duck.tween_interval(seconds)
-	music_duck.tween_method(AudioServer.set_bus_volume_db.bind(bus), DUCK_DB * 0.7, 0.0, 0.8)
+	music_duck.tween_method(_set_music_db, DUCK_DB * 0.7, 0.0, 0.8)
+
+
+func _set_music_db(db: float) -> void:
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(MUSIC_BUS), db)
 
 
 static func ducked_db(sound: String, volume_db: float, now: float, until: float) -> float:

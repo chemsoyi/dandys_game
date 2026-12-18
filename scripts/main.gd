@@ -431,6 +431,7 @@ func _card_strip(parent: Control) -> HBoxContainer:
 	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.follow_focus = true
 	sc.scroll_deadzone = 12
+	TouchControls.show_scroll(sc)
 	parent.add_child(sc)
 	var strip := _row(sc, 10)
 	strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -490,8 +491,7 @@ func _info_label(size: int) -> Label:
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var panel := _box(Color("10202cc8"), Color("76c8bc80"))
 	panel.set_border_width_all(2)
-	panel.content_margin_top = 4
-	panel.content_margin_bottom = 4
+	panel.set_content_margin_all(5)
 	l.add_theme_stylebox_override("normal", panel)
 	return l
 

@@ -37,6 +37,22 @@ static func hints(touch: bool) -> Array:
 	return TOUCH_HINTS if touch else KEY_HINTS
 
 
+## A clear scrollbar under a card strip, showing that more cards lie to the side and which part is in view.
+static func show_scroll(sc: ScrollContainer) -> void:
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
+	var bar := sc.get_h_scroll_bar()
+	bar.custom_minimum_size.y = 10
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(0.06, 0.12, 0.17, 0.6)
+	track.set_corner_radius_all(5)
+	var grab := StyleBoxFlat.new()
+	grab.bg_color = Color(1.0, 0.86, 0.35)
+	grab.set_corner_radius_all(5)
+	bar.add_theme_stylebox_override("scroll", track)
+	for state in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		bar.add_theme_stylebox_override(state, grab)
+
+
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	process_mode = Node.PROCESS_MODE_PAUSABLE
