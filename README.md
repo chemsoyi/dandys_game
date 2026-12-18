@@ -233,18 +233,26 @@ python tools/gen_audio.py
 
 ## Project layout
 
+See [docs/architecture.md](docs/architecture.md) for how the pieces fit together and the
+development workflow.
+
 - `scenes/main.tscn` – entry scene
 - `scripts/main.gd` – menus, HUD, overlays, automated test mode
-- `scripts/game_world.gd` – a run: spawning, XP, upgrades, boss, effects
-- `scripts/player.gd`, `enemy.gd`, `weapon.gd`, `projectile.gd`, `gem.gd` – gameplay
+- `scripts/game_world.gd` – a run: spawning, crowds, XP, upgrades, bosses, effects, camera
+- `scripts/player.gd`, `weapon.gd`, `guardian_power.gd` – the guardian, its weapon and its CAST ability
+- `scripts/enemy.gd`, `enemy_shot.gd`, `crowd_nav.gd` – Blight and bosses, thrown shots, steering round platforms
+- `scripts/map_events.gd` – each map's opening wave and its own problem (gusts, moonbeam, vents, pylons)
+- `scripts/zone.gd`, `projectile.gd`, `gem.gd`, `chest.gd` – lingering areas, weapon shots, pickups, chests
 - `scripts/character_model.gd` – all character/enemy models, built from primitive meshes
-- `scripts/touch_controls.gd` – on-screen joystick and buttons for touch screens
-- `scripts/scenery.gd` – sky, lighting, fog, island and decoration
-- `scripts/audio.gd` – sound effects and music (`Sfx.play(...)`, `Sfx.music(...)`)
-- `audio/` – generated music loops and sound effects
-- `scripts/game_data.gd` – title, guardian stats and unlock rules, weapon names
-- `scripts/progress.gd` – saved clears, starter choice and guardian unlocks
 - `scripts/hero_anim.gd` – per-guardian walk / idle / flight animation
+- `scripts/scenery.gd`, `ground_detail.gd`, `arena_layout.gd` – sky, island and themes; floor detail and platform edges; per-map platform plans and landmarks
+- `scripts/touch_controls.gd`, `run_ui.gd`, `boss_marker.gd`, `message_queue.gd` – touch controls, blessing art and coach, off-screen boss arrow, centre messages
+- `scripts/audio.gd` – sound effects and music (`Sfx.play(...)`, `Sfx.music(...)`)
+- `scripts/game_data.gd` – guardians, unlock rules, weapons, difficulties and maps
+- `scripts/progress.gd` – saved clears, unlocks and mastery
+- `scripts/autoplay.gd` – the review bot and test-mode options
+- `audio/` – generated music loops and sound effects (`tools/gen_audio.py`)
+- `tests/` – Godot unit tests; `tools/` – build, release, review and pre-commit tooling with their tests
 
 ## Automated test mode
 
