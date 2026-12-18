@@ -365,6 +365,12 @@ static func build_enemy(kind: String, r: float) -> Node3D:
 			_gloomwisp(b, r)
 		"splitter":
 			_gloop(b, r)
+		"burrower":
+			_sand_burrower(b, r)
+			_burrow_mound(root, r)
+		"pylon":
+			_blight_pylon(b, r)
+			torus(root, r * 1.6, Color(0.8, 0.35, 1.0), Vector3(0, 0.05, 0), 1.8, 0.7).name = "Aura"
 		"boss":
 			_rot_king(b, r)
 			torus(root, r * 1.8, Color(1.0, 0.2, 0.3), Vector3(0, 0.06, 0), 2.0, 0.8).name = "Aura"
@@ -379,6 +385,47 @@ static func build_enemy(kind: String, r: float) -> Node3D:
 			torus(root, r * 1.8, Color(1.0, 0.55, 0.1), Vector3(0, 0.06, 0), 2.0, 0.8).name = "Aura"
 			_boss_tag(root, r, "beetle", Color(1.0, 0.65, 0.3))
 	return root
+
+
+## Sand Burrower: a squat, sandy mole-beetle with digging claws and a spiked back.
+static func _sand_burrower(b: Node3D, r: float) -> void:
+	var shell := Color(0.78, 0.58, 0.32)
+	sphere(b, r, shell.darkened(0.25), Vector3(0, r * 0.35, 0), Vector3(1.25, 0.45, 1.35))
+	sphere(b, r, shell, Vector3(0, r * 0.75, -r * 0.1), Vector3(1.05, 0.75, 1.15))
+	for i in 3:
+		cone(b, r * 0.16, r * 0.45, Color(0.35, 0.22, 0.12), Vector3(0, r * 1.35, -r * 0.45 + i * r * 0.35), Vector3(-0.3, 0, 0))
+	for side: float in [-1.0, 1.0]:
+		sphere(b, r * 0.3, Color(0.5, 0.34, 0.2), Vector3(side * r * 0.85, r * 0.35, r * 0.6), Vector3(1.0, 0.5, 1.3))
+		for claw in 3:
+			cone(b, r * 0.06, r * 0.3, Color(0.95, 0.9, 0.8), Vector3(side * r * (0.75 + claw * 0.12), r * 0.25, r * 0.95), Vector3(PI * 0.5, 0, 0))
+	face(b, Vector3(0, r * 0.85, r * 0.85), r * 0.3, r * 0.2, true)
+
+
+## The mound a burrowing Sand Burrower pushes along: a dirt hump with rocks and a crack.
+static func _burrow_mound(root: Node3D, r: float) -> void:
+	var mound := Node3D.new()
+	mound.name = "Mound"
+	root.add_child(mound)
+	sphere(mound, r * 1.2, Color(0.62, 0.45, 0.26), Vector3(0, 0, 0), Vector3(1.2, 0.45, 1.2))
+	sphere(mound, r * 0.7, Color(0.72, 0.55, 0.33), Vector3(0, r * 0.15, 0), Vector3(1.2, 0.5, 1.0))
+	for i in 4:
+		var a := TAU * i / 4.0 + 0.4
+		sphere(mound, r * 0.22, Color(0.42, 0.33, 0.25), Vector3(cos(a) * r * 1.0, r * 0.1, sin(a) * r * 1.0), Vector3(1.0, 0.7, 1.0))
+	cylinder(mound, r * 0.08, r * 0.05, Color(0.2, 0.12, 0.08), Vector3(0, r * 0.52, 0), Vector3(0, 0, PI * 0.5))
+
+
+## Blight Pylon: a cracked violet crystal obelisk on a root-wrapped base, glowing at the seams.
+static func _blight_pylon(b: Node3D, r: float) -> void:
+	var stone := Color(0.25, 0.15, 0.3)
+	var glow := Color(0.85, 0.4, 1.0)
+	cylinder(b, r * 1.0, r * 0.5, stone, Vector3(0, r * 0.25, 0))
+	for i in 5:
+		var a := TAU * i / 5.0
+		cylinder(b, r * 0.12, r * 0.9, Color(0.3, 0.2, 0.12), Vector3(cos(a) * r * 0.9, r * 0.35, sin(a) * r * 0.9), Vector3(0, 0, 0.5).rotated(Vector3.UP, a))
+	cone(b, r * 0.6, r * 3.0, stone.lightened(0.1), Vector3(0, r * 1.9, 0))
+	cone(b, r * 0.3, r * 2.2, glow, Vector3(0, r * 2.1, 0), Vector3.ZERO, 2.5)
+	sphere(b, r * 0.35, glow, Vector3(0, r * 3.7, 0), Vector3.ONE, 3.0)
+	torus(b, r * 0.7, glow, Vector3(0, r * 2.4, 0), 2.0, 0.8)
 
 
 static func _boss_tag(root: Node3D, r: float, kind: String, color: Color) -> void:

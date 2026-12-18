@@ -104,6 +104,8 @@ const EAT_RANGE := 1000.0
 # Map effects (set each frame by the world / zones).
 var ice := false
 var slow_factor := 1.0
+## Set each tick by map events (a Frosty Peaks blizzard gust pushes the guardian along).
+var wind := Vector3.ZERO
 var flights := 0
 var air_jumps_used := 0
 
@@ -233,7 +235,7 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3(0.0, -POUND_SPEED, 0.0)
 	else:
 		var move_speed := speed * speed_mult * slow_factor * (1.15 if flying else 1.0)
-		var target := Vector2(dir.x, dir.z) * move_speed
+		var target := Vector2(dir.x, dir.z) * move_speed + Vector2(wind.x, wind.z)
 		if ice and on_floor:
 			# Ice: you keep sliding and turn slowly.
 			var cur := Vector2(velocity.x, velocity.z).lerp(target, minf(1.0, 2.5 * delta))

@@ -158,6 +158,7 @@ const BOSS_NAMES := {"boss": "ROT KING", "golem": "FROST GOLEM", "beetle": "MAGM
 const ENEMY_NAMES := {
 	"slime": "Blightling", "runner": "Thorn Beetle", "spitter": "Spore Spitter", "brute": "Bramble Ogre",
 	"bomber": "Puffbomb", "shielder": "Barkback", "wisp": "Gloomwisp", "splitter": "Gloop",
+	"burrower": "Sand Burrower", "pylon": "Blight Pylon",
 }
 
 ## The next challenger is scheduled only after the previous one falls.
@@ -178,37 +179,37 @@ const LEVELS := [
 	},
 	{
 		"name": "Frosty Peaks", "theme": "frost", "hazard": "ice",
-		"desc": "Slippery ice everywhere - you slide when you change direction.",
+		"desc": "Slippery ice, and blizzard gusts that shove you along - shelter behind a pillar.",
 		"pillars": 6, "mushrooms": 1, "scale": 1.12,
 		"enemies": [["slime", 0, 10.0], ["runner", 15, 4.0], ["wisp", 8, 3.0], ["shielder", 45, 2.0], ["brute", 60, 1.0]],
 		"bosses": [{"kind": "golem", "time": 180.0, "power": 1.0}],
 	},
 	{
 		"name": "Sunset Dunes", "theme": "desert", "hazard": "quicksand",
-		"desc": "Quicksand pits slow you down. Watch out for Puffbombs!",
+		"desc": "Quicksand pits, Puffbombs, and Sand Burrowers that erupt from below.",
 		"pillars": 5, "mushrooms": 2, "scale": 1.24,
-		"enemies": [["slime", 0, 10.0], ["runner", 10, 4.0], ["bomber", 6, 3.0], ["spitter", 35, 2.0], ["splitter", 50, 2.0]],
+		"enemies": [["slime", 0, 10.0], ["burrower", 4, 3.5], ["runner", 10, 4.0], ["bomber", 6, 3.0], ["spitter", 35, 2.0], ["splitter", 50, 2.0]],
 		"bosses": [{"kind": "beetle", "time": 180.0, "power": 1.0}],
 	},
 	{
 		"name": "Moonlit Grove", "theme": "night", "hazard": "",
-		"desc": "A glowing night forest full of bounce mushrooms - and ghosts.",
+		"desc": "A night forest of bounce mushrooms and ghosts. Fight inside the moonbeam for extra damage.",
 		"pillars": 4, "mushrooms": 7, "scale": 1.36,
 		"enemies": [["slime", 0, 10.0], ["wisp", 3, 4.0], ["splitter", 15, 2.0], ["spitter", 40, 2.0], ["shielder", 50, 2.0], ["brute", 70, 1.0]],
 		"bosses": [{"kind": "boss", "time": 180.0, "power": 1.5}],
 	},
 	{
 		"name": "Ember Volcano", "theme": "volcano", "hazard": "volcano",
-		"desc": "Lava pools burn and meteors rain from the sky. Lure enemies under them!",
+		"desc": "Lava pools, meteors, and vents that erupt in turn. Lure enemies onto them!",
 		"pillars": 6, "mushrooms": 2, "scale": 1.5,
 		"enemies": [["slime", 0, 10.0], ["runner", 10, 4.0], ["bomber", 6, 3.0], ["shielder", 35, 2.0], ["brute", 45, 2.0], ["wisp", 55, 2.0]],
 		"bosses": [{"kind": "beetle", "time": 180.0, "power": 1.5}],
 	},
 	{
 		"name": "Blight Core", "theme": "core", "hazard": "meteor",
-		"desc": "The heart of the Blight. Every enemy, falling meteors, and all three bosses.",
+		"desc": "The heart of the Blight. Break the Pylons, dodge meteors, and face all three bosses.",
 		"pillars": 6, "mushrooms": 3, "scale": 1.6,
-		"enemies": [["slime", 0, 10.0], ["runner", 10, 4.0], ["wisp", 20, 3.0], ["bomber", 30, 3.0], ["spitter", 40, 2.0],
+		"enemies": [["slime", 0, 10.0], ["runner", 10, 4.0], ["wisp", 20, 3.0], ["bomber", 30, 3.0], ["burrower", 35, 1.5], ["spitter", 40, 2.0],
 			["splitter", 50, 2.0], ["shielder", 60, 2.0], ["brute", 70, 1.5]],
 		"bosses": [{"kind": "golem", "time": 150.0, "power": 1.3}, {"kind": "beetle", "time": 210.0, "power": 1.3},
 			{"kind": "boss", "time": 270.0, "power": 1.6}],

@@ -13,6 +13,7 @@ const EnemyScript := preload("res://scripts/enemy.gd")
 const WeaponScript := preload("res://scripts/weapon.gd")
 const GemScript := preload("res://scripts/gem.gd")
 const ChestScript := preload("res://scripts/chest.gd")
+const MapEvents := preload("res://scripts/map_events.gd")
 
 const ARENA_RADIUS := 24.0
 const MAX_ENEMIES := 170
@@ -144,6 +145,9 @@ func start(data: Dictionary, level_idx: int = 0, difficulty: String = "medium") 
 	player.position = Vector3(0.0, 0.6, 0.0)
 	add_child(player)
 	_build_hazards()
+	events = MapEvents.new()
+	add_child(events)
+	events.setup(self, theme_id)
 	player.died.connect(_on_player_died)
 	player.hp_changed.connect(func() -> void: hud_changed.emit())
 
@@ -166,9 +170,10 @@ func start(data: Dictionary, level_idx: int = 0, difficulty: String = "medium") 
 	camera.look_at(Vector3(0.0, 0.8, 0.0))
 	_add_pollen()
 	message.emit("%s - %s" % [map_data["name"], GameData.DIFFICULTIES[difficulty_id]["name"]])
-	for i in 5:
-		var a := TAU * i / 5.0 + rng.randf_range(-0.3, 0.3)
-		spawn_enemy("slime", Vector3(cos(a), 0.0, sin(a)) * rng.randf_range(8.0, 11.0))
+	var opening: Array = MapEvents.opening(theme_id)
+	for i in opening.size():
+		var a := TAU * i / opening.size() + rng.randf_range(-0.3, 0.3)
+		spawn_enemy(opening[i], Vector3(cos(a), 0.0, sin(a)) * rng.randf_range(8.0, 11.0))
 
 
 # ---------------------------------------------------------------- arena
@@ -470,6 +475,10 @@ func _process(delta: float) -> void:
 ## Pillars and mushrooms between the camera and the guardian turn see-through.
 ## Danger markers on the ground, so raised scenery covering one can fade: [centre, half size, yaw, until].
 var dangers: Array = []
+## Damage multiplier on the guardian's hits (the Moonlit Grove moonbeam raises it).
+var damage_boost := 1.0
+## This map's own events (gusts, moonbeam, vents, pylons).
+var events: Node
 
 
 ## Whether a point on the ground is inside an active danger marker (for the landing ring).
@@ -882,6 +891,7 @@ func on_enemy_killed(e) -> void:
 		get_tree().create_timer(1.5).timeout.connect(func() -> void: game_over.emit(true))
 		return
 	_drop(pos, e.xp_value, "xp")
+	events.on_kill(e)
 	if e.kind == "brute" or e.kind == "shielder":
 		hitstop(0.05)
 		if rng.randf() < (0.225 if e.kind == "brute" else 0.075):

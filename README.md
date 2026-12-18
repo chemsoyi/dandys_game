@@ -186,15 +186,15 @@ After choosing a guardian you pick a map and a difficulty (**Easy / Medium / Har
 | # | Map | Hazard | Boss(es) |
 |---|---|---|---|
 | 1 | Sunny Garden | – | Rot King |
-| 2 | Frosty Peaks | Slippery ice | Frost Golem (ice boulder volleys + slam) |
-| 3 | Sunset Dunes | Quicksand pits slow you | Magma Beetle (telegraphed charges, fire trail) |
-| 4 | Moonlit Grove | Night; lots of bounce mushrooms | Rot King (empowered) |
-| 5 | Ember Volcano | Lava pools + meteor showers | Magma Beetle (empowered) |
-| 6 | Blight Core | Meteor showers | Frost Golem → Magma Beetle → Rot King |
+| 2 | Frosty Peaks | Slippery ice; blizzard gusts shove you downwind (shelter behind a pillar) | Frost Golem (ice boulder volleys + slam) |
+| 3 | Sunset Dunes | Quicksand pits slow you; Sand Burrowers open the map | Magma Beetle (telegraphed charges, fire trail) |
+| 4 | Moonlit Grove | Night; bounce mushrooms; a wandering moonbeam gives +40% damage inside it | Rot King (empowered) |
+| 5 | Ember Volcano | Lava pools, meteor showers, and three vents that erupt in turn (lure Blight onto them) | Magma Beetle (empowered) |
+| 6 | Blight Core | Meteor showers; three Blight Pylons call in Blight until broken (the last drops a chest) | Frost Golem → Magma Beetle → Rot King |
 
-Weapons evolve when they reach level 5. Swarms are announced (horn + on-screen warning) at 0:40, 1:20, 2:00 and 2:40. Bosses arrive at 3:00 (the Blight Core has three, from 2:30); red circles and lanes on the ground warn of their attacks.
+Weapons evolve when they reach level 5. Swarms are announced (horn + on-screen warning) at 0:40, 1:20, 2:00 and 2:40. Bosses arrive at 3:00 (the Blight Core has three, from 2:30); solid red circles and lanes on the ground warn of their attacks. Thrown shots (spores, ice boulders) are marked by a dashed ring in their own colour, with a reticle that closes in as they fall.
 
-While airborne, a dotted arc shows your jump and a ring marks the landing spot – it turns gold when you're about to stomp an enemy. The gold ring and yellow arrow always mark your guardian.
+While airborne, a dotted arc shows your jump and a cross marks the landing spot – it turns gold when you're about to stomp an enemy, red when you'd land in an attack. The gold ring and yellow arrow always mark your guardian; the ring points at your centre (the point attacks test) and flashes red while you stand inside a warned attack.
 
 ### Moves and tricks
 
@@ -212,12 +212,14 @@ While airborne, a dotted arc shows your jump and a ring marks the landing spot �
 |---|---|
 | Blightling | Basic slime |
 | Thorn Beetle | Fast |
-| Spore Spitter | Keeps its distance and lobs bombs – watch for the red landing circle |
+| Spore Spitter | Keeps its distance, swells with a "!" and lobs bombs – watch for the dashed green landing ring |
 | Bramble Ogre | Elite with a green aura; tough, may drop a chest |
 | Puffbomb | Runs at you, lights its fuse (red circle) and explodes – the blast hurts other Blight too |
 | Barkback | Armoured turtle: weapons do 25% damage, but stomps, pounds and dashes hit fully |
 | Gloomwisp | Flying ghost; floats through pillars and rises to reach you on top of them |
 | Gloop | Big slime that splits into three Blightlings when popped |
+| Sand Burrower | Tunnels toward you as a mound (can't be hit), erupts out of a red circle, then stays out to be hit or stomped |
+| Blight Pylon | Stationary crystal on the Blight Core that calls in more Blight until broken |
 
 Which enemies appear (and when) depends on the map – the map screen lists them.
 

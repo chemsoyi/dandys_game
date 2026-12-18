@@ -194,6 +194,21 @@ func _initialize() -> void:
 	var circling: Vector3 = Nav.detour(Vector3(-3, 0, 0), Vector3(0.5, 1.5, 0), straight, pillar, 0.5, 1.0)
 	assert(absf(circling.x) < 0.6 and absf(circling.z) > 0.7, "Circle a platform the guardian stands on")
 	assert(Nav.detour(Vector3(-3, 0, 0), Vector3(0.5, 1.5, 0), straight, pillar, 0.5, -1.0).z * circling.z < 0.0, "Each Blight circles its own way")
+	var Events := load("res://scripts/map_events.gd")
+	var openings := {}
+	for level: Dictionary in GameData.LEVELS:
+		var wave: Array = Events.opening(level["theme"])
+		assert(wave.size() == 5, "Five Blight open every map")
+		openings[str(wave)] = true
+		for kind: String in wave:
+			assert(GameData.ENEMY_NAMES.has(kind), "Opening Blight have names")
+	assert(openings.size() >= 4, "Maps open with different Blight")
+	assert(Events.opening("desert").has("burrower"), "Sand Burrowers open the dunes")
+	var rock := [{"pos": Vector3(0, 0, -3), "r": 1.2}]
+	assert(Events.sheltered(Vector3.ZERO, Vector3.BACK, rock), "A pillar upwind blocks the gust")
+	assert(not Events.sheltered(Vector3.ZERO, Vector3.FORWARD, rock), "A pillar downwind gives no shelter")
+	assert(not Events.sheltered(Vector3(4, 0, 0), Vector3.BACK, rock), "A pillar off to the side gives no shelter")
+	assert(GameData.ENEMY_NAMES.has("burrower") and GameData.ENEMY_NAMES.has("pylon"), "New Blight have names")
 	var Shot := load("res://scripts/enemy_shot.gd")
 	assert(is_equal_approx(Shot.reticle_scale(0.0, 1.2), 1.0), "The reticle meets the landing ring on impact")
 	assert(Shot.reticle_scale(1.2, 1.2) > Shot.reticle_scale(0.6, 1.2) and Shot.reticle_scale(9.0, 1.2) <= 2.2, "The reticle closes in")

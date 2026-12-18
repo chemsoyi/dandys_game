@@ -1,7 +1,8 @@
 extends CharacterBody3D
 ## A Blight creature. Chases the guardian, hurts on touch, and can be stomped from above.
 ## Special kinds: spitter (lobs bombs), bomber (explodes), shielder (armoured), wisp (flies),
-## splitter (splits on death). Bosses: boss (Rot King), golem (Frost Golem), beetle (Magma Beetle).
+## splitter (splits on death), burrower (travels underground, erupts under the guardian),
+## pylon (stands still and calls in more Blight). Bosses: boss (Rot King), golem (Frost Golem), beetle (Magma Beetle).
 
 const DAZE_TIME := 1.8
 const DAZE_BONUS := 1.5
@@ -72,6 +73,12 @@ var charge_timer := 4.0
 var charge_dir := Vector3.ZERO
 var fire_timer := 0.0
 var volley_timer := 5.0
+# burrower: "under" (a moving mound, cannot be hit), "rise" (warned), "up" (out and vulnerable)
+const BURROW_RADIUS := 1.7
+const RISE_TIME := 0.8
+const UP_TIME := 3.2
+var burrow_state := ""
+var burrow_t := 0.0
 
 
 func setup(k: String, w, difficulty: float, boss_power: float = 1.0) -> void:
@@ -98,6 +105,11 @@ func setup(k: String, w, difficulty: float, boss_power: float = 1.0) -> void:
 			_stats(11.0, 3.4, 7.0, 0.4, 2, Color(0.5, 0.9, 0.95))
 		"splitter":
 			_stats(45.0, 2.0, 10.0, 0.85, 3, Color(0.5, 0.75, 0.3))
+		"burrower":
+			_stats(30.0, 4.4, 9.0, 0.55, 3, Color(0.85, 0.65, 0.35))
+		"pylon":
+			_stats(150.0, 0.0, 6.0, 0.9, 12, Color(0.75, 0.3, 0.9))
+			summon_timer = 4.0
 		"boss":
 			_stats(3500.0, 2.3, 25.0, 1.9, 0, Color(0.9, 0.2, 0.3))
 		"golem":
@@ -137,6 +149,8 @@ func setup(k: String, w, difficulty: float, boss_power: float = 1.0) -> void:
 	emerge_total = 1.6 if is_boss else 0.7
 	emerge = emerge_total
 	model.scale = Vector3.ONE * 0.05
+	if kind == "burrower":
+		_set_burrowed(true)
 
 
 ## An outline shell that lifts the Blight off the ground: light on dark maps, dark ink on pale ones.
@@ -225,6 +239,8 @@ func _physics_process(delta: float) -> void:
 		"bomber":
 			if fuse >= 0.0:
 				spd = 0.0
+		"burrower":
+			spd *= {"under": 1.0, "rise": 0.0}.get(burrow_state, 0.35)
 		"beetle":
 			if charge_state == "aim":
 				spd = 0.0
@@ -259,7 +275,7 @@ func _physics_process(delta: float) -> void:
 	var player_y: float = p.global_position.y
 	var above := player_y >= global_position.y + top_height - 0.25
 	var below := kind == "wisp" and player_y + 1.3 < center_y - radius
-	if dist < radius + 0.4 and not above and not below and not p.giant:
+	if dist < radius + 0.4 and not above and not below and not p.giant and burrow_state != "under":
 		var dmg := damage * (1.6 if charge_state == "charge" else 1.0)
 		p.hurt(dmg, _name() + ("'s charge" if charge_state == "charge" else ""), charge_state == "charge")
 		if p.thorns and can_hit("thorns", 0.5):
@@ -277,6 +293,10 @@ func _physics_process(delta: float) -> void:
 			_spitter_logic(delta, dist, p)
 		"bomber":
 			_bomber_logic(delta, dist)
+		"burrower":
+			_burrower_logic(delta, dist)
+		"pylon":
+			_summon_logic(delta, "slime" if world.time_alive < 60.0 else "runner", 2, 7.0)
 		"boss":
 			_slam_logic(delta, dist, 7.0, 4.5)
 			_summon_logic(delta, "runner" if phase() >= 2 else "slime", 4, 8.0)
@@ -334,6 +354,58 @@ func _spitter_logic(delta: float, dist: float, p) -> void:
 	shot.launch(world, global_position + Vector3(0.0, radius * 1.2, 0.0), target, 1.15, damage * 1.5)
 	pop = 1.0
 	Sfx.play("spit", -6.0, 0.1)
+
+
+## Tunnels to the guardian as a mound, then erupts out of a warned circle and stays out,
+## open to hits and stomps, before digging back in.
+func _burrower_logic(delta: float, dist: float) -> void:
+	if world.finished:
+		queue_free()
+		return
+	burrow_t -= delta
+	match burrow_state:
+		"under":
+			body.position.y = -0.6
+			if dist < 0.8 or burrow_t <= 0.0:
+				burrow_state = "rise"
+				burrow_t = RISE_TIME
+				world.warn_area(self, BURROW_RADIUS, RISE_TIME)
+				Sfx.play("warn", -8.0, 0.1, 1.6)
+		"rise":
+			if burrow_t <= 0.0:
+				_erupt()
+		"up":
+			if burrow_t <= 0.0:
+				_set_burrowed(true)
+
+
+func _erupt() -> void:
+	burrow_state = "up"
+	burrow_t = UP_TIME
+	_set_burrowed(false)
+	world.burst(global_position, Color(0.9, 0.75, 0.45), 16, 5.0)
+	world.ring_effect(global_position, BURROW_RADIUS, burst_color, 0.35)
+	Sfx.play("splat", -4.0, 0.1, 0.8)
+	var p = world.player
+	var off: Vector3 = p.global_position - global_position
+	if Vector2(off.x, off.z).length() < BURROW_RADIUS and p.is_on_floor():
+		p.hurt(damage * 1.5, "a Sand Burrower's ambush", true)
+
+
+## Underground the Burrower is only a moving mound: no hits, no collisions, no targeting.
+func _set_burrowed(under: bool) -> void:
+	var mound := model.get_node_or_null("Mound") as Node3D
+	if mound:
+		mound.visible = under
+	body.visible = not under
+	body.position.y = 0.0
+	collision_layer = 0 if under else 2
+	if under:
+		burrow_state = "under"
+		burrow_t = 5.0
+		remove_from_group("enemies")
+	elif not is_in_group("enemies"):
+		add_to_group("enemies")
 
 
 ## Runs up, lights its fuse (warning circle) and explodes - hurting the guardian and other Blight.
@@ -540,6 +612,7 @@ func take_damage(amount: float, heavy: bool = false) -> void:
 		return
 	if kind == "shielder" and not heavy:
 		amount *= 0.25
+	amount *= world.damage_boost
 	if dazed > 0.0:
 		amount *= DAZE_BONUS
 	var previous := phase() if is_boss else 1
@@ -551,7 +624,7 @@ func take_damage(amount: float, heavy: bool = false) -> void:
 	Sfx.play("hit", -13.0, 0.15)
 	# Hits on a dazed boss show big and gold, so the opening visibly pays off.
 	world.show_damage(global_position + Vector3(0.0, top_height + 0.3, 0.0), amount, heavy or dazed > 0.0)
-	if not is_boss:
+	if not is_boss and kind != "pylon":
 		var away: Vector3 = global_position - world.player.global_position
 		away.y = 0.0
 		if away.length() > 0.01:
