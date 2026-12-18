@@ -129,6 +129,16 @@ func _initialize() -> void:
 		var focus := Arena.safe_focus(-back * 10, Vector3.ZERO, back, 1.0)
 		assert(is_equal_approx(focus.dot(back), -2.1), "Keep the guardian clear of the lower HUD")
 		assert(is_equal_approx(Arena.safe_focus(back, Vector3.ZERO, back, 1.0).dot(back), 1.0), "Leave small shifts alone")
+		# A landing cross far away is followed a little each frame, not all at once.
+		var far := Vector3.UP.cross(back) * 12.0
+		var step := Arena._glide_landing(Vector3.ZERO, far, 1.0 / 60.0)
+		assert(step.length() > 0.0 and step.length() < 2.0, "Glide toward the landing cross")
+		var tracked := Vector3.ZERO
+		for i in 60:
+			tracked = Arena._glide_landing(tracked, far, 1.0 / 60.0)
+		assert(tracked.distance_to(far) < 0.05, "Reach the landing cross within a second")
+		var kept := Arena.safe_focus(Vector3.ZERO, tracked, back, 1.0)
+		assert(Arena.safe_focus(kept, tracked, back, 1.0).is_equal_approx(kept), "Keep the landing cross on screen")
 	var protected := Guardian.new()
 	protected.world = arena
 	arena.finished = true

@@ -70,6 +70,9 @@ var spare_labels: Array[Label3D] = []
 var cam_focus := Vector3.ZERO
 var cam_yaw := 0.0
 var cam_yaw_target := 0.0
+var cam_zoom := 1.0
+var cam_land := Vector3.ZERO
+var cam_land_on := false
 var enemies_cache: Array = []
 var rng := RandomNumberGenerator.new()
 var boss_hp_override := 0.0
@@ -439,6 +442,12 @@ static func safe_focus(focus: Vector3, guardian: Vector3, back: Vector3, zoom: f
 	return Vector3(guardian.x, focus.y, guardian.z) + side * x + back * z
 
 
+## The landing point the camera keeps in view. The landing cross jumps between the floor,
+## pillar tops and enemy heads, so the tracked point glides after it instead of snapping.
+static func _glide_landing(tracked: Vector3, landing: Vector3, delta: float) -> Vector3:
+	return tracked.lerp(landing, 1.0 - exp(-8.0 * delta))
+
+
 func _process(delta: float) -> void:
 	if player == null:
 		return
@@ -464,11 +473,18 @@ func _process(delta: float) -> void:
 			behind = clampf(toward.normalized().dot(back), 0.0, 1.0) if distance > 0.01 else 0.0
 	camera.fov = lerpf(camera.fov, encounter_fov(distance), 1.0 - exp(-3.0 * delta))
 	cam_focus = cam_focus.lerp(target, minf(1.0, 5.0 * delta))
-	var zoom := 1.0 + clampf((ppos.y - ground_height_at(ppos)) * 0.06, 0.0, 0.45) + boss_pullback(distance) + 0.25 * behind
-	cam_focus = safe_focus(cam_focus, ppos, back, zoom)
+	# Height above the ground steps at pillar edges, so zoom eases instead of jumping.
+	var zoom_goal := 1.0 + clampf((ppos.y - ground_height_at(ppos)) * 0.06, 0.0, 0.45) + boss_pullback(distance) + 0.25 * behind
+	cam_zoom = lerpf(cam_zoom, zoom_goal, 1.0 - exp(-4.0 * delta))
+	var zoom := cam_zoom
 	if player.guide.visible:
-		cam_focus = safe_focus(cam_focus, player.landing_ring.global_position, back, zoom)
-		cam_focus = safe_focus(cam_focus, ppos, back, zoom)
+		# The tracked landing point glides out from the guardian, so takeoff has no jolt either.
+		cam_land = _glide_landing(cam_land, player.landing_ring.global_position, delta) if cam_land_on else ppos
+		cam_land_on = true
+		cam_focus = safe_focus(cam_focus, cam_land, back, zoom)
+	else:
+		cam_land_on = false
+	cam_focus = safe_focus(cam_focus, ppos, back, zoom)
 	shake_amt = maxf(shake_amt - delta * 1.5, 0.0)
 	var jitter := Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * shake_amt * 0.4
 	camera.global_position = cam_focus + CAM_OFFSET.rotated(Vector3.UP, cam_yaw) * zoom + jitter
