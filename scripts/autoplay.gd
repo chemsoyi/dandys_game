@@ -40,9 +40,9 @@ static func empty_arena(world) -> void:
 	world.obstacles.clear()
 
 
-## How close the bot lets a boss come, and the ring it circles while fighting one.
-const BOSS_KEEP := 5.0
-const BOSS_RING := 6.0
+## How close the bot lets a boss come, and the ring it fights from: outside the 7 m slam, inside weapon reach.
+const BOSS_KEEP := 7.5
+const BOSS_RING := 8.5
 
 
 ## Sets the bot's inputs for this physics tick (after the default test inputs).
