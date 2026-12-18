@@ -5,7 +5,30 @@ extends RefCounted
 
 const DEFAULT_PATH := "user://progress.cfg"
 
+const MILESTONES := [0, 40, 120, 260, 500]
+const TITLES := ["Seedling", "Sprout", "Bud", "Bloom", "Garden Champion"]
+
 static var path := DEFAULT_PATH
+
+
+static func mastery(id: String, earned := 0) -> Dictionary:
+	var cfg := _load()
+	var points := int(cfg.get_value("mastery", id, 0))
+	var old_rank := MILESTONES.bsearch(points, false) - 1
+	if earned > 0:
+		points += earned
+		cfg.set_value("mastery", id, points)
+		if cfg.save(path) != OK:
+			points -= earned
+	var rank := MILESTONES.bsearch(points, false) - 1
+	var summary := "%s  %d" % [TITLES[rank], points]
+	if rank + 1 < TITLES.size():
+		summary += "/%d to %s" % [MILESTONES[rank + 1], TITLES[rank + 1]]
+	return {"points": points, "summary": summary, "promoted": rank > old_rank}
+
+
+static func reward(kills: int, perfects: int, victory: bool) -> int:
+	return kills + 5 * perfects + (30 if victory else 0)
 
 
 static func _load() -> ConfigFile:
@@ -39,6 +62,31 @@ static func record_clear(level: int, diff: String, char_id: String) -> void:
 	cfg.set_value("clears", key, clears(level, diff, "", cfg) + 1)
 	cfg.set_value("clears", key + "_" + char_id, clears(level, diff, char_id, cfg) + 1)
 	cfg.save(path)
+
+
+## Each difficulty cleared earns a bloom. Existing saves grow their garden immediately.
+static func garden(cfg: ConfigFile = null) -> Array[int]:
+	if cfg == null:
+		cfg = _load()
+	var plots: Array[int] = []
+	for i in GameData.LEVELS.size():
+		var count := 0
+		for difficulty: String in GameData.DIFFICULTY_ORDER:
+			if clears(i, difficulty, "", cfg) > 0:
+				count += 1
+		plots.append(count)
+	return plots
+
+
+static func best_time(mode: String, level: int, diff: String, seconds := -1) -> int:
+	var cfg := _load()
+	var key := "%s_%d_%s" % [mode.replace(" ", "_"), level, diff]
+	var best := int(cfg.get_value("records", key, -1))
+	if seconds >= 0 and (best < 0 or (seconds < best if mode == "Boss Rush" else seconds > best)):
+		cfg.set_value("records", key, seconds)
+		cfg.save(path)
+		return seconds
+	return best
 
 
 static func starter(cfg: ConfigFile = null) -> String:
@@ -80,8 +128,15 @@ static func _requirement_met(c: Dictionary, cfg: ConfigFile) -> bool:
 	return true
 
 
+## Clears that meet a rule: a harder difficulty than the one named counts too.
 static func _done(u: Dictionary, cfg: ConfigFile) -> int:
-	return clears(int(u["level"]), String(u["difficulty"]), String(u.get("as", "")), cfg)
+	var d := String(u["difficulty"])
+	if d == "any":
+		return clears(int(u["level"]), d, String(u.get("as", "")), cfg)
+	var total := 0
+	for harder: String in GameData.DIFFICULTY_ORDER.slice(GameData.DIFFICULTY_ORDER.find(d)):
+		total += clears(int(u["level"]), harder, String(u.get("as", "")), cfg)
+	return total
 
 
 ## Unlocks every guardian whose requirement is now met and returns their names.
@@ -120,7 +175,11 @@ static func requirement_text(c: Dictionary) -> String:
 		var d := String(u["difficulty"])
 		var n := int(u["count"])
 		var times := "once" if n == 1 else ("twice" if n == 2 else "%d times" % n)
-		var on := "on any difficulty" if d == "any" else "on " + String(GameData.DIFFICULTIES[d]["name"])
+		var on := "on any difficulty"
+		if d == "hard":
+			on = "on Hard"
+		elif d != "any":
+			on = "on %s or harder" % GameData.DIFFICULTIES[d]["name"]
 		var t := "Clear %s %s %s" % [lv, on, times]
 		if u.has("as"):
 			t += " playing as " + _name_of(String(u["as"]))

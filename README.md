@@ -2,6 +2,30 @@
 
 A 3D survivor-like made in **Godot 4.8** (GDScript). Start with one of two starter guardians, unlock eleven more and hold off waves of the Blight until the Rot King appears, then defeat it.
 
+## Growing your garden
+
+On the map screen, press **Mode** to cycle through three ways to play.
+
+| Mode | Goal | Progress |
+| --- | --- | --- |
+| Survival | Defeat the map's bosses | Unlock guardians and plant one flower for each distinct map and difficulty cleared, up to 18 |
+| Boss Rush | Defeat the Rot King, Frost Golem and Magma Beetle in sequence | Fastest clear per map and difficulty. Between fights you heal up to 15 HP and earn a blessing |
+| Endless | Survive waves and recurring bosses | Longest survival per map and difficulty |
+
+Every defeated enemy leaves a flower. Each **Bloom** at 15 more defeats heals up to 5 HP and slows nearby ordinary enemies for two seconds. The home garden on the title screen reflects Survival victories, including earlier saves.
+
+Bosses change phase at 70% and 35% health. Watch the boss bar for the damage multiplier and seconds left to attack. Blessings earned during a slam or charge wait until after the opening.
+
+Pair blessings in either order to unlock an extra effect for that run.
+
+| Pair | Effect |
+| --- | --- |
+| Stomp damage and max health | Root Mend heals 5 HP on every third consecutive stomp |
+| Jump height and ground pound | Cold Snap slows ordinary enemies caught in a pound for two seconds |
+| Move speed and dash | Slipstream extends pickup reach to at least nine metres while dashing |
+
+Pause and tap **Music** or **SFX** to cycle that volume in 25% steps. The game remembers both settings.
+
 ## Local pre-commit checks
 
 The hook checks a temporary copy of the staged files. It runs GDScript lint,
@@ -134,11 +158,11 @@ Open `project.godot` in Godot 4.8 and press **F5**, or from a terminal:
 
 ### Unlocking guardians
 
-On the first visit you pick a starter: **Wriggle** or **Munch**. Everyone else is locked (their cards say "Locked"; select one to see its requirement and progress). Clears are counted per map and difficulty, and new unlocks are announced on the victory screen.
+On the first visit you pick a starter: **Wriggle** or **Munch**. Everyone else is locked (their cards say "Locked"; select one to see its requirement and progress). Clears are counted per map and difficulty; a clear on a harder difficulty also counts toward an easier requirement (Hard counts for Medium and Easy). New unlocks are announced on the victory screen.
 
 | Guardian | How to unlock |
 |---|---|
-| Wriggle / Munch | Starter – the one you didn't pick: clear Sunny Garden on Easy 5 times |
+| Wriggle / Munch | Starter – the one you didn't pick: clear Sunny Garden once, on any difficulty |
 | Thistle | Clear Sunny Garden on Medium 5 times |
 | Glim | Clear Sunny Garden on Hard once |
 | Cobble | Clear Sunny Garden on Medium 3 times |
@@ -162,15 +186,15 @@ After choosing a guardian you pick a map and a difficulty (**Easy / Medium / Har
 | # | Map | Hazard | Boss(es) |
 |---|---|---|---|
 | 1 | Sunny Garden | – | Rot King |
-| 2 | Frosty Peaks | Slippery ice | Frost Golem (ice boulder volleys + slam) |
-| 3 | Sunset Dunes | Quicksand pits slow you | Magma Beetle (telegraphed charges, fire trail) |
-| 4 | Moonlit Grove | Night; lots of bounce mushrooms | Rot King (empowered) |
-| 5 | Ember Volcano | Lava pools + meteor showers | Magma Beetle (empowered) |
-| 6 | Blight Core | Meteor showers | Frost Golem → Magma Beetle → Rot King |
+| 2 | Frosty Peaks | Slippery ice; blizzard gusts shove you downwind (shelter behind a pillar) | Frost Golem (ice boulder volleys + slam) |
+| 3 | Sunset Dunes | Quicksand pits slow you; Sand Burrowers open the map | Magma Beetle (telegraphed charges, fire trail) |
+| 4 | Moonlit Grove | Night; bounce mushrooms; a wandering moonbeam gives +40% damage inside it | Rot King (empowered) |
+| 5 | Ember Volcano | Lava pools, meteor showers, and three vents that erupt in turn (lure Blight onto them) | Magma Beetle (empowered) |
+| 6 | Blight Core | Meteor showers; three Blight Pylons call in Blight until broken (the last drops a chest) | Frost Golem → Magma Beetle → Rot King |
 
-Weapons evolve when they reach level 5. Swarms are announced (horn + on-screen warning) at 0:40, 1:20, 2:00 and 2:40. Bosses arrive at 3:00 (the Blight Core has three, from 2:30); red circles and lanes on the ground warn of their attacks.
+Weapons evolve when they reach level 5. Swarms are announced (horn + on-screen warning) at 0:40, 1:20, 2:00 and 2:40. Bosses arrive at 3:00 (the Blight Core has three, from 2:30); solid red circles and lanes on the ground warn of their attacks. Thrown shots (spores, ice boulders) are marked by a dashed ring in their own colour, with a reticle that closes in as they fall.
 
-While airborne, a dotted arc shows your jump and a ring marks the landing spot – it turns gold when you're about to stomp an enemy. The gold ring and yellow arrow always mark your guardian.
+While airborne, a dotted arc shows your jump and a cross marks the landing spot – it turns gold when you're about to stomp an enemy, red when you'd land in an attack. The gold ring and yellow arrow always mark your guardian; the ring points at your centre (the point attacks test) and flashes red while you stand inside a warned attack.
 
 ### Moves and tricks
 
@@ -188,12 +212,14 @@ While airborne, a dotted arc shows your jump and a ring marks the landing spot �
 |---|---|
 | Blightling | Basic slime |
 | Thorn Beetle | Fast |
-| Spore Spitter | Keeps its distance and lobs bombs – watch for the red landing circle |
+| Spore Spitter | Keeps its distance, swells with a "!" and lobs bombs – watch for the dashed green landing ring |
 | Bramble Ogre | Elite with a green aura; tough, may drop a chest |
 | Puffbomb | Runs at you, lights its fuse (red circle) and explodes – the blast hurts other Blight too |
 | Barkback | Armoured turtle: weapons do 25% damage, but stomps, pounds and dashes hit fully |
 | Gloomwisp | Flying ghost; floats through pillars and rises to reach you on top of them |
 | Gloop | Big slime that splits into three Blightlings when popped |
+| Sand Burrower | Tunnels toward you as a mound (can't be hit), erupts out of a red circle, then stays out to be hit or stomped |
+| Blight Pylon | Stationary crystal on the Blight Core that calls in more Blight until broken |
 
 Which enemies appear (and when) depends on the map – the map screen lists them.
 
@@ -236,7 +262,8 @@ Extra test flags (after `--`):
 |---|---|
 | `--mortal` | Bot can die (default is invincible) |
 | `--frail` | Bot has 1 HP – exercises the death / game-over path |
-| `--weakboss` | Boss has 150 HP – exercises the victory path |
+| `--weakboss` | Boss has 80 HP for victory testing |
+| `--rush` or `--endless` | Run the selected alternative mode with `--autotest` |
 | `--hearts` | Drops a heart next to the hurt bot and checks it heals |
 | `--keys` | Drives movement/jump through real input actions; presses Esc to pause/unpause; picks level-ups with the `1` key and a mouse click |
 | `--touch` | Plays with simulated fingers: joystick, JUMP, DASH, camera swipe, pause button, level-up cards, losing focus, switching to a key and back |

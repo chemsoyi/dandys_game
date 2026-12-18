@@ -1,0 +1,9 @@
+[review]
+model = "gpt-6.3-astra"
+max_cycles = 10
+target_score = 4.5
+max_stalled_cycles = 5
+max_run_minutes = 300
+max_edit_minutes = 60
+max_judge_cost_usd = 20.0
+estimated_call_usd = 2.0

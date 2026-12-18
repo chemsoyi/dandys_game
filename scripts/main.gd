@@ -1,5 +1,6 @@
 extends Node
 
+const RunUI := preload("res://scripts/run_ui.gd")
 const HeroAnim := preload("res://scripts/hero_anim.gd")
 const Progress := preload("res://scripts/progress.gd")
 ## Entry point: title screen, guardian select, HUD, level-up / pause / game-over screens.
@@ -8,6 +9,7 @@ const Progress := preload("res://scripts/progress.gd")
 const WorldScript := preload("res://scripts/game_world.gd")
 const AudioScript := preload("res://scripts/audio.gd")
 const TouchControls := preload("res://scripts/touch_controls.gd")
+const MessageQueue := preload("res://scripts/message_queue.gd")
 
 const GOLD := Color(1.0, 0.86, 0.35)
 const INK := Color(0.18, 0.1, 0.05)
@@ -45,7 +47,9 @@ var weapon_label: Label
 var boss_box: VBoxContainer
 var boss_bar: ProgressBar
 var msg_label: Label
-var msg_tween: Tween
+var coach := RunUI.new()
+var msg_queue
+var ultimate_label: Label
 var dash_bar: ProgressBar
 var fly_row: HBoxContainer
 var fly_bar: ProgressBar
@@ -123,6 +127,9 @@ func _ready() -> void:
 	ui.layer = 10
 	add_child(ui)
 	_parse_args()
+	if not autotest:
+		touch_settings.load("user://touch.cfg")
+		Sfx.inst.set_levels(touch_settings.get_value("audio", "music", 100), touch_settings.get_value("audio", "effects", 100))
 	touch_mode = auto_touch or _is_handheld()
 	if OS.has_feature("web"):
 		tab_callback = JavaScriptBridge.create_callback(_on_tab_change)
@@ -130,7 +137,7 @@ func _ready() -> void:
 	_fit_screen()
 	get_window().size_changed.connect(_fit_screen)
 	if auto_unlocktest:
-		_unlock_test()
+		Autoplay.unlock_test()
 		get_tree().quit()
 		return
 	if autotest and not auto_ui:
@@ -150,6 +157,7 @@ func _setup_input() -> void:
 	_add_keys("pause", [KEY_ESCAPE, KEY_P])
 	_add_keys("toggle_music", [KEY_M])
 	_add_keys("dash", [KEY_SHIFT, KEY_K])
+	_add_keys("ultimate", [KEY_F])
 	_add_keys("cam_left", [KEY_Q])
 	_add_keys("cam_right", [KEY_E])
 	_add_axis("move_left", JOY_AXIS_LEFT_X, -1.0)
@@ -162,7 +170,8 @@ func _setup_input() -> void:
 	var pb := InputEventJoypadButton.new()
 	pb.button_index = JOY_BUTTON_START
 	InputMap.action_add_event("pause", pb)
-	for pair in [["dash", JOY_BUTTON_B], ["cam_left", JOY_BUTTON_LEFT_SHOULDER], ["cam_right", JOY_BUTTON_RIGHT_SHOULDER]]:
+	for pair in [["dash", JOY_BUTTON_B], ["ultimate", JOY_BUTTON_Y],
+			["cam_left", JOY_BUTTON_LEFT_SHOULDER], ["cam_right", JOY_BUTTON_RIGHT_SHOULDER]]:
 		var ev := InputEventJoypadButton.new()
 		ev.button_index = pair[1]
 		InputMap.action_add_event(String(pair[0]), ev)
@@ -195,9 +204,11 @@ func _build_theme() -> void:
 	focus.set_border_width_all(5)
 	theme_res.set_stylebox("normal", "Button", normal)
 	theme_res.set_stylebox("hover", "Button", hover)
+	theme_res.set_stylebox("mouse_hover", "Button", hover)
 	theme_res.set_stylebox("pressed", "Button", pressed)
 	theme_res.set_stylebox("hover_pressed", "Button", pressed)
 	theme_res.set_stylebox("focus", "Button", focus)
+	theme_res.set_stylebox("key_focus", "Button", focus)
 	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		theme_res.set_color(c, "Button", Color(0.32, 0.18, 0.08))
 	theme_res.set_font_size("font_size", "Button", 24)
@@ -228,6 +239,10 @@ func _parse_args() -> void:
 				auto_char = clampi(int(parts[1]), 0, GameData.CHARACTERS.size() - 1)
 		elif a.begins_with("--seconds="):
 			auto_seconds = float(a.split("=")[1])
+		elif a == "--rush":
+			mode = "Boss Rush"
+		elif a == "--endless":
+			mode = "Endless"
 		elif a == "--boss":
 			auto_boss = true
 		elif a == "--ui":
@@ -269,6 +284,7 @@ func _parse_args() -> void:
 		elif a == "--frail":
 			auto_mortal = true
 			auto_frail = true
+	Autoplay.apply_args(OS.get_cmdline_user_args())
 
 
 ## Saves a screenshot once per name when running with --shots=<dir> (needs a real window, not --headless).
@@ -414,14 +430,13 @@ func _focus_cards(cards: Array[Button], current: int) -> void:
 
 
 func _set_hints() -> void:
+	# Fingers do not hover: a card under a scrolling thumb must not look picked.
+	theme_res.set_stylebox("hover", "Button", theme_res.get_stylebox("normal" if touch_mode else "mouse_hover", "Button"))
+	theme_res.set_stylebox("focus", "Button", StyleBoxEmpty.new() if touch_mode else theme_res.get_stylebox("key_focus", "Button"))
 	if hint_labels.is_empty() or not is_instance_valid(hint_labels[0]):
 		return
-	if touch_mode:
-		hint_labels[0].text = "Left thumb: move     JUMP: land on enemies to stomp, tap again in mid-air to ground-pound     DASH: dodge"
-		hint_labels[1].text = "Glim, Buzzby & Plume: hold JUMP in mid-air to fly     Swipe the right side: turn the camera"
-	else:
-		hint_labels[0].text = "Move: WASD     Jump: Space / Enter (land on enemies to stomp!)     Ground pound: tap Jump in mid-air     Dash: Shift"
-		hint_labels[1].text = "Glim, Buzzby & Plume: hold Jump in mid-air to fly     Rotate camera: Q / E     Pause: Esc     Music: M"
+	for i in 2:
+		hint_labels[i].text = TouchControls.hints(touch_mode)[i]
 
 
 ## A strip of cards that scrolls sideways by dragging, for the compact menus.
@@ -430,7 +445,8 @@ func _card_strip(parent: Control) -> HBoxContainer:
 	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.follow_focus = true
 	sc.scroll_deadzone = 12
-	parent.add_child(sc)
+	TouchControls.show_scroll(sc)
+	TouchControls.arrow_strip(parent, sc)
 	var strip := _row(sc, 10)
 	strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return strip
@@ -480,6 +496,17 @@ func _label(text: String, size: int, color: Color = Color(1, 1, 1), outline: int
 	l.add_theme_color_override("font_color", color)
 	l.add_theme_constant_override("outline_size", outline)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return l
+
+
+## Menu details and hints: on a dark panel, and only a little smaller on phones, which shrink the whole screen.
+func _info_label(size: int) -> Label:
+	var l := _label("", maxi(size - 1, 21) if compact else size, Color(1, 1, 1), 6)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var panel := _box(Color("10202cc8"), Color("76c8bc80"))
+	panel.set_border_width_all(2)
+	panel.set_content_margin_all(5)
+	l.add_theme_stylebox_override("normal", panel)
 	return l
 
 
@@ -587,6 +614,7 @@ func _ensure_menu_world() -> void:
 	# A large island keeps the ring of trees behind the camera, so nothing blocks the lineup.
 	Scenery.add_island(menu_world, 13.0, rng)
 	menu_backdrop = Scenery.add_menu_backdrop(menu_world, rng)
+	Scenery.home_garden(menu_backdrop, Progress.garden())
 	menu_heroes.clear()
 	var n := GameData.CHARACTERS.size()
 	for i in n:
@@ -686,7 +714,9 @@ func _show_title() -> void:
 	var s := _new_screen()
 	var v := _margin_column(s)
 	v.add_child(_label(GameData.GAME_TITLE, 72 if compact else 96, GOLD, 18))
-	v.add_child(_label("Defend the garden from the Blight!", 30))
+	var blooms := int(Progress.garden().reduce(func(total, n): return total + n, 0))
+	var goal := "Clear a map to grow your first flower!" if blooms == 0 else "Home garden   %d / 18 blooms" % blooms
+	v.add_child(_label(goal, 26, Color("caffb8")))
 	var version := str(ProjectSettings.get_setting("application/config/version", ""))
 	if not version.is_empty():
 		v.add_child(_label("v" + version, 18))
@@ -699,9 +729,8 @@ func _show_title() -> void:
 	var full := _fullscreen_button()
 	if full:
 		r.add_child(full)
-	hint_labels = [_label("", 17 if compact else 20), _label("", 17 if compact else 20)]
+	hint_labels = [_info_label(20), _info_label(20)]
 	for l in hint_labels:
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(l)
 	_set_hints()
 	play.grab_focus()
@@ -731,12 +760,11 @@ func _show_select() -> void:
 		v.add_child(_label(heading, 56, GOLD, 14))
 	var sub := "Guardians unlocked: %d / %d" % [Progress.unlocked_count(), GameData.CHARACTERS.size()]
 	if starter_mode:
-		sub = "Pick Wriggle or Munch to start. The other one joins you after clearing Sunny Garden on Easy 5 times."
+		sub = "Pick Wriggle or Munch to start. The other one joins you after your first Sunny Garden clear, on any difficulty."
 	v.add_child(_label(sub, 17 if compact else 22))
 	_spacer(v)
 	var strip := _card_strip(v) if compact else null
-	desc_label = _label("", 17 if compact else 22)
-	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc_label = _info_label(22)
 	desc_label.custom_minimum_size = Vector2(0 if compact else 900, 0)
 	v.add_child(desc_label)
 	card_buttons.clear()
@@ -788,6 +816,8 @@ func _select_char(i: int) -> void:
 	var open := _can_pick(i)
 	if not open:
 		text = "LOCKED - %s\n%s" % [Progress.requirement_text(c), text]
+	elif not starter_mode:
+		text += "\nMastery   " + String(Progress.mastery(c["id"]).summary)
 	desc_label.text = text
 	if next_button:
 		next_button.disabled = not open
@@ -808,6 +838,7 @@ var selected_level := 0
 var selected_difficulty := "medium"
 var level_buttons: Array[Button] = []
 var map_desc_label: Label
+var mode := "Survival"
 
 
 ## Counts the clear and returns the names of any guardians it unlocked.
@@ -855,6 +886,14 @@ func _show_level_select() -> void:
 			selected_difficulty = d
 			_refresh_level_buttons())
 		diff_row.add_child(b)
+	var mode_button := _button("Mode: " + mode, Callable(), Vector2(244, 50))
+	mode_button.add_theme_font_size_override("font_size", 20)
+	mode_button.pressed.connect(func() -> void:
+		mode = GameData.MODES[(GameData.MODES.find(mode) + 1) % GameData.MODES.size()]
+		mode_button.text = "Mode: " + mode
+		_refresh_level_buttons()
+		_select_level(selected_level))
+	diff_row.add_child(mode_button)
 	var grid: Container
 	if compact:
 		grid = _card_strip(v)
@@ -885,8 +924,7 @@ func _show_level_select() -> void:
 		b.focus_entered.connect(_select_level.bind(i))
 		grid.add_child(b)
 		level_buttons.append(b)
-	map_desc_label = _label("", 17 if compact else 21)
-	map_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	map_desc_label = _info_label(21)
 	map_desc_label.custom_minimum_size = Vector2(0 if compact else 1000, 0)
 	v.add_child(map_desc_label)
 	_spacer(v)
@@ -913,6 +951,10 @@ func _refresh_level_buttons() -> void:
 				cleared.append("%s x%d" % [GameData.DIFFICULTIES[d]["name"], n])
 		level_buttons[i].text = "%d. %s\nBoss: %s\n%s" % [i + 1, lv["name"], ", ".join(bosses),
 			("Cleared: " + ", ".join(cleared)) if not cleared.is_empty() else "Not cleared yet"]
+		if mode != "Survival":
+			var best := Progress.best_time(mode, i, selected_difficulty)
+			var record := "No record" if best < 0 else "Best %02d:%02d" % [best / 60, best % 60]
+			level_buttons[i].text = "%d. %s\n%s\n%s" % [i + 1, lv["name"], GameData.HAZARD_NAMES[lv["hazard"]], record]
 
 
 func _select_level(i: int) -> void:
@@ -924,7 +966,11 @@ func _select_level(i: int) -> void:
 	for e in lv["enemies"]:
 		kinds.append(String(GameData.ENEMY_NAMES[e[0]]))
 	if map_desc_label:
-		map_desc_label.text = "%s\nHazard: %s     Enemies: %s" % [lv["desc"], GameData.HAZARD_NAMES[lv["hazard"]], ", ".join(kinds)]
+		map_desc_label.text = "%s\nHazard: %s     Enemies: %s" % [lv["desc"], GameData.HAZARD_NAMES[lv["hazard"]], ", ".join(kinds)] + GameData.returning_note(lv)
+		if mode == "Boss Rush":
+			map_desc_label.text = "Beat three bosses in the shortest time. Heal 15 HP and level up between fights."
+		elif mode == "Endless":
+			map_desc_label.text = "Survive escalating waves and recurring bosses for as long as possible."
 
 
 func _start_game(idx: int) -> void:
@@ -936,6 +982,7 @@ func _start_game(idx: int) -> void:
 	get_tree().paused = false
 	Engine.time_scale = 1.0
 	world = WorldScript.new()
+	world.mode = mode
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world)
 	Sfx.music("battle")
@@ -945,10 +992,10 @@ func _start_game(idx: int) -> void:
 	world.message.connect(_show_message)
 	world.combo.connect(_show_combo)
 	_build_hud()
+	coach = RunUI.new()
+	coach.active = not autotest and Progress.mastery(GameData.CHARACTERS[idx]["id"]).points == 0
 	world.start(GameData.CHARACTERS[idx], selected_level, selected_difficulty)
 	touch = TouchControls.new()
-	if not autotest:
-		touch_settings.load("user://touch.cfg")
 	_apply_touch_settings()
 	touch.world = world
 	touch.pause_pressed.connect(_auto_pause)
@@ -959,12 +1006,12 @@ func _start_game(idx: int) -> void:
 	if autotest and auto_boss:
 		world.compress_bosses(20.0)
 	if auto_touch or auto_flyhold:
-		_empty_arena()
+		Autoplay.empty_arena(world)
 	if autotest:
 		world.player.use_ai = not auto_keys
 		world.player.god_mode = not auto_mortal
 		if auto_weakboss:
-			world.boss_hp_override = 150.0
+			world.boss_hp_override = 80.0
 		if auto_frail:
 			world.player.max_hp = 1.0
 			world.player.hp = 1.0
@@ -1000,6 +1047,9 @@ func _build_hud() -> void:
 	hud.add_child(xp_bar)
 	xp_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	xp_bar.offset_bottom = 14
+	var xp_tag := _label("XP", 12, Color(0.85, 0.97, 1.0))
+	xp_tag.position = Vector2(8, -3)
+	xp_bar.add_child(xp_tag)
 
 	var tl := VBoxContainer.new()
 	tl.position = Vector2(20, 24)
@@ -1044,6 +1094,8 @@ func _build_hud() -> void:
 	special_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	special_row.add_child(special_bar)
 	special_row.visible = false
+	ultimate_label = _label("", 17, GOLD)
+	tl.add_child(ultimate_label)
 	power_label =_label("", 24, Color(1.0, 0.85, 0.3), 10)
 	power_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	tl.add_child(power_label)
@@ -1094,13 +1146,23 @@ func _build_hud() -> void:
 	boss_box.add_child(boss_bar)
 	boss_box.visible = false
 
-	msg_label = _label("", 30, GOLD, 8)
+	hud.add_child(BossMarker.new(self))
+
+	# Announcements sit in a strip under the clock, keeping the middle of the screen clear.
+	msg_label = _label("", 20 if compact else 24, GOLD, 6)
 	hud.add_child(msg_label)
-	msg_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	msg_label.offset_bottom = -140 if compact else -260
+	msg_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	msg_label.offset_left = -300 if compact else -360
+	msg_label.offset_right = -msg_label.offset_left
 	msg_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	msg_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var strip := _box(Color("1a1208d9"), GOLD)
+	strip.set_border_width_all(2)
+	strip.content_margin_top = 4
+	strip.content_margin_bottom = 4
+	msg_label.add_theme_stylebox_override("normal", strip)
 	msg_label.modulate.a = 0.0
+	_place_messages()
 
 
 ## Moves the corners of the HUD out from under the thumbs while the touch controls show.
@@ -1114,12 +1176,23 @@ func _layout_hud() -> void:
 	boss_box.offset_right = -boss_box.offset_left
 	boss_box.offset_top = 66.0 if touch_mode else -80.0
 	boss_box.offset_bottom = 122.0 if touch_mode else -24.0
+	_place_messages()
+
+
+## Under the clock, or under the boss bar when touch controls move it to the top.
+func _place_messages() -> void:
+	if msg_label == null or not is_instance_valid(msg_label):
+		return
+	msg_label.offset_top = 128.0 if touch_mode else 70.0
+	msg_label.offset_bottom = msg_label.offset_top + (60.0 if compact else 70.0)
 
 
 func _update_hud() -> void:
 	if world == null or hud == null or world.player == null:
 		return
 	var p = world.player
+	ultimate_label.visible = not touch_mode
+	ultimate_label.text = "%s   %s" % [p.power.MOVES[p.data["id"]][0], "F / Y" if p.power.charge >= 100 else "%d%%" % int(p.power.charge)]
 	hp_bar.max_value = p.max_hp
 	hp_bar.value = p.hp
 	hp_label.text = "%s   HP %d / %d" % [world.char_data["name"], int(ceil(p.hp)), int(p.max_hp)]
@@ -1134,13 +1207,20 @@ func _update_hud() -> void:
 	xp_bar.max_value = world.xp_next
 	xp_bar.value = world.xp
 	var t: float = world.time_alive
+	if coach.active and msg_label.modulate.a == 0 and not world.boss_spawned:
+		var tip := coach.hint(t, touch_mode, p.stomps, p.dashes, p.power.charge, p.power.uses)
+		if tip != "":
+			_show_message(tip)
 	var line := "%02d:%02d" % [int(t) / 60, int(t) % 60]
 	var nb: Dictionary = world.next_boss_info()
 	if not nb.is_empty() and world._alive_boss() == null:
 		var left := maxf(float(nb["time"]) - t, 0.0)
-		line += "   |   %s  %02d:%02d" % [nb["name"], int(left) / 60, int(left) % 60]
+		line += "     %s ARRIVES IN %d:%02d" % [nb["name"], int(left) / 60, int(left) % 60]
 	time_label.text = line
 	info_label.text = "Lv %d   ·   %d cleared" % [world.level, world.kills]
+	info_label.text += "\nBloom heal in  %d/%d kills" % [world.kills % WorldScript.BLOOM_STEP, WorldScript.BLOOM_STEP]
+	if world.pending_levels > 0 and not world.awaiting_choice:
+		info_label.text += "\nBlessing ready"
 	fly_row.visible = p.can_fly
 	fly_bar.value = p.fly_meter / p.fly_max
 	special_row.visible = p.special != ""
@@ -1150,7 +1230,13 @@ func _update_hud() -> void:
 	var b = world._alive_boss()
 	if b != null:
 		boss_box.visible = true
-		boss_name_label.text = GameData.BOSS_NAMES[b.kind]
+		var opening: bool = b.dazed > 0.0
+		boss_name_label.text = "%s   %d%%" % [GameData.BOSS_NAMES[b.kind], ceili(100.0 * b.hp / b.max_hp)]
+		if opening:
+			boss_name_label.text += "   ×%.1f  %.1fs" % [b.DAZE_BONUS, ceilf(b.dazed * 10.0) / 10.0]
+		else:
+			boss_name_label.text += "   Phase %d/3" % b.phase()
+		boss_name_label.add_theme_color_override("font_color", GOLD if opening else Color("ff9999"))
 		boss_bar.max_value = b.max_hp
 		boss_bar.value = b.hp
 	else:
@@ -1174,13 +1260,9 @@ func _show_combo(count: int) -> void:
 func _show_message(text: String) -> void:
 	if msg_label == null or not is_instance_valid(msg_label):
 		return
-	msg_label.text = text
-	if msg_tween:
-		msg_tween.kill()
-	msg_label.modulate.a = 1.0
-	msg_tween = msg_label.create_tween()
-	msg_tween.tween_interval(2.0)
-	msg_tween.tween_property(msg_label, "modulate:a", 0.0, 0.6)
+	if msg_queue == null or msg_queue.label != msg_label:
+		msg_queue = MessageQueue.new(msg_label)
+	msg_queue.push(text)
 
 
 # ---------------------------------------------------------------- overlays
@@ -1193,35 +1275,23 @@ func _on_level_up(options: Array) -> void:
 	get_tree().paused = true
 	var s := _new_screen(0.78)
 	var v := _center_column(s)
-	v.add_child(_label("LEVEL UP!", 64, GOLD, 14))
+	v.add_child(_label("LEVEL UP!", 46, GOLD, 10))
 	v.add_child(_label("Tap a blessing" if touch_mode else "Choose a blessing  (1 / 2 / 3)", 24))
 	var r := _row(v, 20)
 	var first: Button = null
 	for i in options.size():
-		var o: Dictionary = options[i]
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(290, 210)
-		b.accessibility_name = "%s. %s" % [o["title"], o["desc"]]
-		var accent: Color = [Color("195743"), Color("633b7c"), Color("7c381d")][i]
-		b.add_theme_stylebox_override("normal", _box(accent.lerp(Color.WHITE, 0.9), accent))
-		var stack := VBoxContainer.new()
-		stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		stack.alignment = BoxContainer.ALIGNMENT_CENTER
-		b.add_child(stack)
-		stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 12)
-		for line in [_label("—  %d  —" % (i + 1), 18, accent, 0),
-				_label(o["title"], 26, accent, 0), _label(o["desc"], 21, INK, 0)]:
-			line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			stack.add_child(line)
-		b.pressed.connect(_click)
-		b.pressed.connect(_choose.bind(String(o["id"])))
+		var b := RunUI.blessing(self, options[i], i)
 		r.add_child(b)
 		if first == null:
 			first = b
 	first.grab_focus()
+	if not world.reroll_used:
+		var redraw := _button("REROLL  ·  1 LEFT", world._reroll, Vector2(240, 48))
+		redraw.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		v.add_child(redraw)
 	_guard_taps(s)
 	if autotest and not auto_touch:
-		auto_choice = String(options[0]["id"])
+		auto_choice = String(options[auto_levelups % options.size()]["id"])
 		auto_choice_timer = 0.3
 
 
@@ -1259,6 +1329,26 @@ func _touch_option(row: Control, key: String, title: String, values: Array) -> v
 	row.add_child(button)
 
 
+func _volume_button(row: Control, key: String, title: String) -> void:
+	var b := _button("", Callable(), Vector2(128, 64))
+	b.add_theme_font_size_override("font_size", 16)
+	var refresh := func() -> void:
+		var n := Sfx.inst.music_level if key == "music" else Sfx.inst.effects_level
+		b.text = "%s %d%%" % [title, 0 if key == "music" and not Sfx.inst.music_enabled else n]
+	b.pressed.connect(func() -> void:
+		var n := int(touch_settings.get_value("audio", key, 100))
+		if key == "music" and not Sfx.inst.music_enabled:
+			Sfx.toggle_music()
+			n = 0
+		touch_settings.set_value("audio", key, 100 if n <= 0 else maxi(n - 25, 0))
+		Sfx.inst.set_levels(touch_settings.get_value("audio", "music", 100), touch_settings.get_value("audio", "effects", 100))
+		refresh.call()
+		if not autotest:
+			touch_settings.save("user://touch.cfg"))
+	refresh.call()
+	row.add_child(b)
+
+
 func _toggle_pause() -> void:
 	if paused_overlay:
 		_label_canvas("Playing")
@@ -1269,7 +1359,9 @@ func _toggle_pause() -> void:
 	var s := _new_screen(0.74)
 	paused_overlay = true
 	var v := _center_column(s)
-	v.add_child(_label("PAUSED", 56 if compact else 72, GOLD, 14))
+	v.add_child(_label("PAUSED", 48 if compact else 62, GOLD, 14))
+	var move: Array = world.player.power.MOVES[world.char_data["id"]]
+	v.add_child(_label("%s  ·  %s  ·  %s" % [move[0], "Tap CAST" if touch_mode else "F / Y", move[1]], 18))
 	var grid := GridContainer.new()
 	grid.columns = 2 if compact else 1
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -1279,13 +1371,9 @@ func _toggle_pause() -> void:
 	var resume := _button("RESUME", _toggle_pause)
 	grid.add_child(resume)
 	grid.add_child(_button("RESTART", func() -> void: _start_game(selected)))
-	var music := _button("", Callable())
-	var name_music := func() -> void: music.text = "MUSIC: ON" if Sfx.inst.music_enabled else "MUSIC: OFF"
-	music.pressed.connect(func() -> void:
-		Sfx.toggle_music()
-		name_music.call())
-	name_music.call()
-	grid.add_child(music)
+	var volumes := _row(grid, 4)
+	_volume_button(volumes, "music", "Music")
+	_volume_button(volumes, "effects", "SFX")
 	grid.add_child(_button("MAIN MENU", _show_title))
 	var full := _fullscreen_button()
 	if full:
@@ -1307,6 +1395,8 @@ func _on_game_over(victory: bool) -> void:
 			return
 		auto_quit_timer = 1.0
 	get_tree().paused = true
+	# The HUD stops updating here, so retire the boss bar rather than freeze it mid-drain.
+	boss_box.visible = false
 	Sfx.inst.stop_music()
 	Sfx.play("victory" if victory else "defeat", -2.0, 0.0)
 	var s := _new_screen(0.6)
@@ -1314,7 +1404,7 @@ func _on_game_over(victory: bool) -> void:
 	var map_name: String = world.map_data["name"]
 	var diff_name: String = GameData.DIFFICULTIES[world.difficulty_id]["name"]
 	if victory:
-		var fresh := _mark_cleared(selected_level, selected_difficulty)
+		var fresh: Array = _mark_cleared(selected_level, selected_difficulty) if mode == "Survival" else []
 		v.add_child(_label("VICTORY!", 64 if compact else 84, GOLD, 16))
 		v.add_child(_label("%s cleared on %s!" % [map_name, diff_name], 28))
 		for n in fresh:
@@ -1322,8 +1412,22 @@ func _on_game_over(victory: bool) -> void:
 	else:
 		v.add_child(_label("THE GARDEN HAS FALLEN", 52 if compact else 64, Color(1.0, 0.45, 0.45), 14))
 		v.add_child(_label("%s - %s" % [map_name, diff_name], 24))
+		if world.player.last_hit != "":
+			v.add_child(_label("Final hit: " + world.player.last_hit, 22, Color(1.0, 0.7, 0.6)))
 	var t: float = world.time_alive
+	if not autotest and (mode == "Endless" or (mode == "Boss Rush" and victory)):
+		var best := Progress.best_time(mode, selected_level, selected_difficulty, int(t))
+		v.add_child(_label("%s best   %02d:%02d" % [mode, best / 60, best % 60], 22, GOLD))
 	v.add_child(_label("Survived %02d:%02d     Level %d     Blight cleared: %d" % [int(t) / 60, int(t) % 60, world.level, world.kills], 26))
+	var build := _label("%s build:   %s" % [world.char_data["name"], world.build_summary(world.weapon.display_name(), world.weapon.level, world.chosen)], 18 if compact else 20)
+	build.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	build.custom_minimum_size.x = 700 if compact else 900
+	v.add_child(build)
+	if not autotest:
+		var earned := Progress.reward(world.kills, world.player.power.perfects, victory)
+		var result := Progress.mastery(world.char_data["id"], earned)
+		var prefix := "Rank up!" if result.promoted else "Mastery"
+		v.add_child(_label("%s   +%d    ·    %s" % [prefix, earned, result.summary], 21, GOLD))
 	var r := _row(v, 16)
 	var first: Button
 	if victory and selected_level < GameData.LEVELS.size() - 1:
@@ -1354,7 +1458,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif world.awaiting_choice and event is InputEventKey and event.pressed and screen:
 		var idx: int = event.keycode - KEY_1
 		var buttons := screen.find_children("*", "Button", true, false)
-		if idx >= 0 and idx < buttons.size():
+		if not event.echo and idx >= 0 and idx < mini(3, buttons.size()):
 			(buttons[idx] as Button).pressed.emit()
 
 
@@ -1492,6 +1596,8 @@ func _physics_process(delta: float) -> void:
 			p.ai_jump = true
 		if fmod(auto_t, 2.6) < delta:
 			p.ai_dash = true
+		if Autoplay.on:
+			Autoplay.drive(world, p, delta)
 	if auto_keys and fmod(auto_t, 2.6) < delta:
 		Input.action_press("dash")
 	elif auto_keys:
@@ -1521,7 +1627,8 @@ func _physics_process(delta: float) -> void:
 		_print_report("AUTOTEST t=%.0f" % auto_t)
 	if auto_t >= auto_seconds:
 		_print_report("AUTOTEST_RESULT timeout")
-		if auto_ui:
+		# Review clips just stop: a timeout is not a defeat, so it must not show the defeat screen.
+		if auto_ui and not Autoplay.on:
 			_toggle_pause()
 			_toggle_pause()
 			world.finished = true
@@ -1616,16 +1723,6 @@ func _flyhold_test(p) -> void:
 
 ## The control tests expect exact moves at exact times, so take away everything random that
 ## could get in the way: enemies, pillars and the bounce mushrooms that fling the guardian up.
-func _empty_arena() -> void:
-	world.disable_bosses()
-	world.spawn_timer = INF
-	for e in get_tree().get_nodes_in_group("enemies"):
-		e.queue_free()
-	for o: Dictionary in world.obstacles:
-		(o["body"] as Node).queue_free()
-	world.obstacles.clear()
-
-
 ## --touch: plays with real (simulated) fingers and checks every on-screen control.
 func _touch_test(delta: float) -> void:
 	var p = world.player
@@ -1867,81 +1964,6 @@ func _heart_test(_delta: float) -> void:
 		heart_stage = 2
 
 
-## --unlocktest: plays through the unlock rules on a scratch save file and checks each step.
-func _unlock_test() -> void:
-	Progress.path = "user://progress_unlocktest.cfg"
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Progress.path))
-	var results := []
-	var check := func(label: String, ok: bool) -> void:
-		print("AUTOTEST %s %s" % ["PASS" if ok else "FAIL", label])
-		results.append(ok)
-	var unlocked := func(id: String) -> bool:
-		for c: Dictionary in GameData.CHARACTERS:
-			if c["id"] == id:
-				return Progress.is_unlocked(c)
-		return false
-	check.call("nothing unlocked on a fresh save", Progress.unlocked_count() == 0)
-	Progress.choose_starter("wriggle")
-	check.call("starter Wriggle unlocked, Munch still locked", unlocked.call("wriggle") and not unlocked.call("munch"))
-	Progress.record_clear(0, "easy", "wriggle")
-	var fresh: Array = Progress.update_unlocks()
-	check.call("Thistle not unlocked by an easy clear %s" % [fresh], fresh.is_empty())
-	for i in 4:
-		Progress.record_clear(0, "easy", "wriggle")
-	fresh = Progress.update_unlocks()
-	check.call("Munch unlocked after 5 easy Sunny Garden clears %s" % [fresh], fresh == ["Munch"])
-	Progress.record_clear(0, "medium", "thistle")
-	Progress.record_clear(0, "medium", "thistle")
-	check.call("Glim not unlocked by medium clears", not unlocked.call("glim"))
-	Progress.record_clear(0, "medium", "thistle")
-	fresh = Progress.update_unlocks()
-	check.call("Cobble unlocked after 3 medium clears %s" % [fresh], fresh == ["Cobble"])
-	check.call("Thistle still locked at 3 medium clears", not unlocked.call("thistle"))
-	Progress.record_clear(0, "medium", "thistle")
-	Progress.record_clear(0, "medium", "thistle")
-	fresh = Progress.update_unlocks()
-	check.call("Thistle unlocked after 5 medium Sunny Garden clears %s" % [fresh], fresh == ["Thistle"])
-	Progress.record_clear(0, "hard", "thistle")
-	fresh = Progress.update_unlocks()
-	check.call("Glim, Lilypip and Sprig unlocked by a hard Sunny Garden clear %s" % [fresh], fresh == ["Glim", "Lilypip", "Sprig"])
-	check.call("Buzzby needs the clears as Glim", not unlocked.call("buzzby"))
-	for i in 4:
-		Progress.record_clear(0, "medium", "glim")
-	check.call("Buzzby locked at 4 clears as Glim", not unlocked.call("buzzby"))
-	Progress.record_clear(0, "medium", "glim")
-	fresh = Progress.update_unlocks()
-	check.call("Buzzby unlocked after 5 medium clears as Glim %s" % [fresh], fresh == ["Buzzby"])
-	Progress.record_clear(3, "easy", "glim")
-	Progress.record_clear(3, "easy", "glim")
-	Progress.record_clear(1, "easy", "glim")
-	Progress.record_clear(2, "medium", "glim")
-	Progress.record_clear(2, "medium", "glim")
-	fresh = Progress.update_unlocks()
-	check.call("Puffcap and Prickle unlocked, Zephyr not yet %s" % [fresh], fresh == ["Puffcap", "Prickle"])
-	for i in 4:
-		Progress.record_clear(1, "easy", "glim")
-	Progress.record_clear(4, "easy", "glim")
-	Progress.record_clear(4, "hard", "glim")
-	fresh = Progress.update_unlocks()
-	check.call("Zephyr and Gourdon (any difficulty) unlocked %s" % [fresh], fresh == ["Zephyr", "Gourdon"])
-	check.call("Plume still locked without every map on Hard", not unlocked.call("plume"))
-	for i in GameData.LEVELS.size():
-		Progress.record_clear(i, "hard", "glim")
-	for i in 3:
-		Progress.record_clear(5, "hard", "glim")
-	fresh = Progress.update_unlocks()
-	check.call("Plume still locked with Blight Core cleared on Hard 4 times %s" % [fresh], fresh.is_empty())
-	Progress.record_clear(5, "hard", "glim")
-	fresh = Progress.update_unlocks()
-	check.call("Plume unlocked with every map on Hard, Blight Core on Hard 5 times and every guardian %s" % [fresh], fresh == ["Plume"])
-	check.call("all %d guardians unlocked" % GameData.CHARACTERS.size(), Progress.unlocked_count() == GameData.CHARACTERS.size())
-	var plume: Dictionary = GameData.CHARACTERS[GameData.CHARACTERS.size() - 1]
-	print("    sample text: ", Progress.requirement_text(GameData.CHARACTERS[9]), " | ", Progress.requirement_text(plume))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Progress.path))
-	print("AUTOTEST_RESULT unlocks %d/%d passed" % [results.count(true), results.size()])
-	print("AUTOTEST_DONE")
-
-
 func _print_report(prefix: String) -> void:
 	if world == null:
 		return
@@ -1951,7 +1973,9 @@ func _print_report(prefix: String) -> void:
 		fps_txt = " | fps avg=%.0f min=%.0f" % [fps_sum / fps_n, fps_min]
 	prefix += " | survived=%ds hp=%d/%d%s" % [int(world.time_alive), int(p.hp), int(p.max_hp), fps_txt]
 	var b = world._alive_boss()
-	var boss_txt := "defeated=%d/%d" % [world.bosses_defeated, world.boss_schedule.size()]
+	var total := "3" if mode == "Boss Rush" else str(world.boss_schedule.size())
+	print("    powers: casts=%d perfects=%d" % [p.power.uses, p.power.perfects])
+	var boss_txt := "defeated=%d/%s" % [world.bosses_defeated, "∞" if mode == "Endless" else total]
 	if b != null:
 		boss_txt += " current=%s %d/%d" % [b.kind, int(b.hp), int(b.max_hp)]
 	print("%s | level=%d kills=%d enemies=%d gems=%d weapon=%s Lv%d | stomps=%d dmg_taken=%d levelups=%d | boss=%s" % [

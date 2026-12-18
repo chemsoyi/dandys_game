@@ -8,10 +8,13 @@ signal message(text: String)
 signal combo(count: int)
 
 const PlayerScript := preload("res://scripts/player.gd")
+const ArenaLayout := preload("res://scripts/arena_layout.gd")
 const EnemyScript := preload("res://scripts/enemy.gd")
 const WeaponScript := preload("res://scripts/weapon.gd")
 const GemScript := preload("res://scripts/gem.gd")
 const ChestScript := preload("res://scripts/chest.gd")
+const MapEvents := preload("res://scripts/map_events.gd")
+const GroundDetail := preload("res://scripts/ground_detail.gd")
 
 const ARENA_RADIUS := 24.0
 const MAX_ENEMIES := 170
@@ -36,6 +39,7 @@ var boss_spawned := false
 ## This run's boss schedule: [{kind, time, power, spawned}].
 var boss_schedule: Array = []
 var bosses_defeated := 0
+var mode := "Survival"
 var map_index := 0
 var map_data: Dictionary
 var theme_id := "garden"
@@ -54,6 +58,11 @@ var xp := 0
 var xp_next := 6
 var pending_levels := 0
 var awaiting_choice := false
+## Blessing ids on the last level-up screen.
+var last_offer: Array = []
+var reroll_used := false
+## How many times each blessing was picked this run.
+var chosen := {}
 var spawn_timer := 1.0
 var shake_amt := 0.0
 var hit_groups: Array[Dictionary] = []
@@ -79,7 +88,23 @@ var powerups_used := 0
 var gem_chain := 0
 var gem_chain_time := 0.0
 var hitstop_ready_at := 0.0
+## Crowd steering: grid cell size, the room kept between Blight, and how many may press in at once.
+const CROWD_CELL := 2.0
+const CROWD_GAP := 0.35
+const CLOSE_RADIUS := 2.4
+const CLOSE_LIMIT := 8
+const HOLD_START := 2.5
+const HOLD_STEP := 1.15
+## Scenery this close to the camera-to-guardian line fades (a wide band, not a thin ray).
+const VIEW_MARGIN := 1.6
+## How wide a windmill or landmark counts when it may block the view.
+const PROP_RADIUS := 3.5
+var crowd_grid := {}
+var close_count := 0
 var pollen: GPUParticles3D
+var flowers: MultiMesh
+var soil: StandardMaterial3D
+const BLOOM_STEP := 15
 var _burst_mats := {}
 var _burst_meshes := {}
 
@@ -103,9 +128,15 @@ func start(data: Dictionary, level_idx: int = 0, difficulty: String = "medium") 
 		var entry: Dictionary = (b as Dictionary).duplicate()
 		entry["spawned"] = false
 		boss_schedule.append(entry)
+	if mode != "Survival":
+		boss_schedule = [GameData.challenger(0, 8.0 if mode == "Boss Rush" else 60.0)]
 	rng.randomize()
 	Scenery.add_sky_and_sun(self, theme_id)
-	Scenery.add_island(self, ARENA_RADIUS, rng, theme_id)
+	soil = Scenery.add_island(self, ARENA_RADIUS, rng, theme_id)
+	soil.albedo_color = Scenery.ground_tint(0)
+	flowers = Scenery.flower_bed(self)
+	GroundDetail.add(self, theme_id, ARENA_RADIUS)
+	ArenaLayout.add_landmark(self, theme_id, Scenery.theme(theme_id))
 	_build_arena()
 
 	player = PlayerScript.new()
@@ -116,6 +147,9 @@ func start(data: Dictionary, level_idx: int = 0, difficulty: String = "medium") 
 	player.position = Vector3(0.0, 0.6, 0.0)
 	add_child(player)
 	_build_hazards()
+	events = MapEvents.new()
+	add_child(events)
+	events.setup(self, theme_id)
 	player.died.connect(_on_player_died)
 	player.hp_changed.connect(func() -> void: hud_changed.emit())
 
@@ -138,9 +172,10 @@ func start(data: Dictionary, level_idx: int = 0, difficulty: String = "medium") 
 	camera.look_at(Vector3(0.0, 0.8, 0.0))
 	_add_pollen()
 	message.emit("%s - %s" % [map_data["name"], GameData.DIFFICULTIES[difficulty_id]["name"]])
-	for i in 5:
-		var a := TAU * i / 5.0 + rng.randf_range(-0.3, 0.3)
-		spawn_enemy("slime", Vector3(cos(a), 0.0, sin(a)) * rng.randf_range(8.0, 11.0))
+	var opening: Array = MapEvents.opening(theme_id)
+	for i in opening.size():
+		var a := TAU * i / opening.size() + rng.randf_range(-0.3, 0.3)
+		spawn_enemy(opening[i], Vector3(cos(a), 0.0, sin(a)) * rng.randf_range(8.0, 11.0))
 
 
 # ---------------------------------------------------------------- arena
@@ -148,13 +183,23 @@ func start(data: Dictionary, level_idx: int = 0, difficulty: String = "medium") 
 ## Climbable pillars and bounce mushrooms give the arena real height.
 func _build_arena() -> void:
 	var th := Scenery.theme(theme_id)
-	for i in int(map_data["pillars"]):
+	# Most maps have their own fixed arrangement; Sunny Garden scatters at random.
+	var plan := ArenaLayout.plan(theme_id)
+	for i in (plan.size() if not plan.is_empty() else int(map_data["pillars"])):
 		var terrace := i % 2 == 0
-		var spot := _free_spot(3.0 if terrace else 1.8, 6.0, ARENA_RADIUS - 4.0)
-		if spot == Vector3.INF:
-			continue
 		var r := rng.randf_range(1.1, 1.7)
 		var h := rng.randf_range(1.2, 2.2)
+		var spot := Vector3.INF
+		if plan.is_empty():
+			spot = _free_spot(3.0 if terrace else 1.8, 6.0, ARENA_RADIUS - 4.0)
+		else:
+			var step: Dictionary = plan[i]
+			spot = step["pos"]
+			r = step["r"]
+			h = step["h"]
+			terrace = step["terrace"]
+		if spot == Vector3.INF:
+			continue
 		var outer := r + (1.3 if terrace else 0.0)
 		var body := _static_obstacle(spot, outer, h * 0.4 if terrace else h)
 		var summit: StaticBody3D = body
@@ -172,6 +217,9 @@ func _build_arena() -> void:
 				var spot_on_cap := axis * r * 0.55 + Vector3.UP * (h + 0.06)
 				CharacterModel.sphere(summit, r * 0.17, Color("ffed85"), spot_on_cap, Vector3(1, 0.3, 1), 0.6)
 		CharacterModel.build_pillar(summit, r, h, rng, th["pillar"], th["pillar_top"], theme_id)
+		GroundDetail.footing(body, outer, h * 0.4 if terrace else h, theme_id, th["pillar_top"])
+		if terrace:
+			GroundDetail.footing(summit, r, h, theme_id, th["pillar_top"])
 		obstacles.append(obstacle)
 	for i in int(map_data["mushrooms"]):
 		var spot := _free_spot(1.3, 5.0, ARENA_RADIUS - 3.0)
@@ -194,8 +242,9 @@ func _build_hazards() -> void:
 	elif hazard == "quicksand":
 		kind = "quicksand"
 		count = 4
+	var planned := ArenaLayout.pools(theme_id)
 	for i in count:
-		var spot := _free_spot(2.4, 6.0, ARENA_RADIUS - 3.0)
+		var spot: Vector3 = planned[i] if i < planned.size() else _free_spot(2.4, 6.0, ARENA_RADIUS - 3.0)
 		if spot == Vector3.INF:
 			continue
 		var z = ZoneScript.new()
@@ -309,12 +358,14 @@ func _add_pollen() -> void:
 
 func _physics_process(delta: float) -> void:
 	enemies_cache = get_tree().get_nodes_in_group("enemies")
+	_bucket_enemies()
 	if finished:
 		return
 	time_alive += delta
 	_move_lifts()
-	_spawning(delta)
-	_swarms()
+	if mode != "Boss Rush":
+		_spawning(delta)
+		_swarms()
 	_meteors(delta)
 	for entry in boss_schedule:
 		if not entry["spawned"] and time_alive >= float(entry["time"]):
@@ -326,11 +377,66 @@ func _physics_process(delta: float) -> void:
 	gem_chain_time -= delta
 	if gem_chain_time <= 0.0:
 		gem_chain = 0
+	if pending_levels > 0 and not awaiting_choice:
+		_offer_level_up()
 	hud_changed.emit()
+
+
+## How far a charge from `from` can run before the arena edge or a pillar stops it.
+func charge_reach(from: Vector3, dir: Vector3, most: float, body_radius: float) -> float:
+	var d := 0.0
+	while d < most:
+		var at := from + dir * (d + 0.5)
+		if Vector2(at.x, at.z).length() > ARENA_RADIUS - body_radius:
+			break
+		var blocked := false
+		for o in obstacles:
+			var op: Vector3 = o["pos"]
+			if Vector2(at.x - op.x, at.z - op.z).length() < float(o["r"]) + body_radius * 0.6:
+				blocked = true
+				break
+		if blocked:
+			break
+		d += 0.5
+	return d
+
+
+## Shift the camera toward a boss so it stays in view, without losing the guardian.
+## A boss on the camera's side (`back` points at the camera) would drop out of the bottom
+## of the screen, so it gets a stronger shift.
+static func boss_framing(toward: Vector3, back := Vector3.ZERO) -> Vector3:
+	var behind := clampf(toward.normalized().dot(back), 0.0, 1.0) if toward.length() > 0.01 else 0.0
+	return toward.limit_length(16.0) * (0.32 + 0.1 * behind)
+
+
+## Near the rim, look back toward the middle so the view shows the arena rather than the water.
+static func _rim_bias(pos: Vector3) -> Vector3:
+	var flat := Vector3(pos.x, 0.0, pos.z)
+	var d := flat.length()
+	if d < 0.01:
+		return Vector3.ZERO
+	return -flat / d * 4.0 * smoothstep(12.0, ARENA_RADIUS - 2.0, d)
+
+
+## Pull the camera back a little while a boss is a few steps away (none without a boss).
+static func boss_pullback(distance: float) -> float:
+	if distance < 0.0:
+		return 0.0
+	# Far away: show the way to it. Very close: show more ground around the guardian.
+	return 0.22 * smoothstep(5.0, 16.0, distance) + 0.14 * (1.0 - smoothstep(2.0, 6.0, distance))
 
 
 static func encounter_fov(distance: float) -> float:
 	return 50.0 if distance < 0.0 else 56.0 + 9.0 * smoothstep(3.0, 12.0, distance)
+
+
+## Clamp the combined rim, tracking and boss offsets in camera space, including follow lag.
+static func safe_focus(focus: Vector3, guardian: Vector3, back: Vector3, zoom: float) -> Vector3:
+	var side := Vector3.UP.cross(back)
+	var offset := focus - guardian
+	var x := clampf(offset.dot(side), -4.0 * zoom, 4.0 * zoom)
+	var z := clampf(offset.dot(back), -2.1 * zoom, 3.5 * zoom)
+	return Vector3(guardian.x, focus.y, guardian.z) + side * x + back * z
 
 
 func _process(delta: float) -> void:
@@ -344,18 +450,25 @@ func _process(delta: float) -> void:
 	var ppos: Vector3 = player.global_position
 	var pvel: Vector3 = player.velocity
 	# Follow height partly, look a little ahead of movement, and pull back when airborne.
-	var target := Vector3(ppos.x, ppos.y * 0.5, ppos.z) + Vector3(pvel.x, 0.0, pvel.z) * 0.12
+	var target := Vector3(ppos.x, ppos.y * 0.5, ppos.z) + Vector3(pvel.x, 0.0, pvel.z) * 0.12 + _rim_bias(ppos)
 	var distance := -1.0
+	var behind := 0.0
+	var back := Vector3.BACK.rotated(Vector3.UP, cam_yaw)
 	if boss_spawned:
 		var active = _alive_boss()
 		if active != null:
 			var toward: Vector3 = active.global_position - ppos
 			toward.y = 0.0
 			distance = toward.length()
-			target += toward.limit_length(12.0) * 0.22
+			target += boss_framing(toward, back)
+			behind = clampf(toward.normalized().dot(back), 0.0, 1.0) if distance > 0.01 else 0.0
 	camera.fov = lerpf(camera.fov, encounter_fov(distance), 1.0 - exp(-3.0 * delta))
 	cam_focus = cam_focus.lerp(target, minf(1.0, 5.0 * delta))
-	var zoom := 1.0 + clampf((ppos.y - ground_height_at(ppos)) * 0.06, 0.0, 0.45)
+	var zoom := 1.0 + clampf((ppos.y - ground_height_at(ppos)) * 0.06, 0.0, 0.45) + boss_pullback(distance) + 0.25 * behind
+	cam_focus = safe_focus(cam_focus, ppos, back, zoom)
+	if player.guide.visible:
+		cam_focus = safe_focus(cam_focus, player.landing_ring.global_position, back, zoom)
+		cam_focus = safe_focus(cam_focus, ppos, back, zoom)
 	shake_amt = maxf(shake_amt - delta * 1.5, 0.0)
 	var jitter := Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * shake_amt * 0.4
 	camera.global_position = cam_focus + CAM_OFFSET.rotated(Vector3.UP, cam_yaw) * zoom + jitter
@@ -365,7 +478,43 @@ func _process(delta: float) -> void:
 
 
 ## Pillars and mushrooms between the camera and the guardian turn see-through.
+## Danger markers on the ground, so raised scenery covering one can fade: [centre, half size, yaw, until].
+var dangers: Array = []
+## Damage multiplier on the guardian's hits (the Moonlit Grove moonbeam raises it).
+var damage_boost := 1.0
+## This map's own events (gusts, moonbeam, vents, pylons).
+var events: Node
+
+
+## Whether a point on the ground is inside an active danger marker (for the landing ring).
+func in_danger(at: Vector3) -> bool:
+	return _covers_danger({"pos": at, "r": 0.0})
+
+
+## Raised scenery that hides part of an active danger marker.
+func _covers_danger(o: Dictionary) -> bool:
+	var op: Vector3 = o["pos"]
+	for d: Array in dangers:
+		if time_alive > float(d[3]):
+			continue
+		var centre: Vector3 = d[0]
+		# A warning that follows its owner (a boss winding up) is tested where the owner is now.
+		if d.size() > 5 and is_instance_valid(d[5]):
+			var owner_node: Node3D = d[5]
+			centre = owner_node.global_position if owner_node.is_inside_tree() else owner_node.position
+		var local := (op - centre).rotated(Vector3.UP, -float(d[2]))
+		if d.size() > 4:
+			if Vector2(local.x, local.z).length() < float(d[4]) + float(o["r"]):
+				return true
+			continue
+		var half: Vector2 = d[1]
+		if absf(local.x) < half.x + float(o["r"]) and absf(local.z) < half.y + float(o["r"]):
+			return true
+	return false
+
+
 func _fade_occluders(delta: float) -> void:
+	dangers = dangers.filter(func(d: Array) -> bool: return time_alive <= float(d[3]))
 	var cam := Vector2(camera.global_position.x, camera.global_position.z)
 	var ppos: Vector3 = player.global_position
 	var pl := Vector2(ppos.x, ppos.z)
@@ -376,7 +525,12 @@ func _fade_occluders(delta: float) -> void:
 		var c := Vector2(op.x, op.z)
 		var t := clampf((c - cam).dot(seg) / seg_len_sq, 0.0, 1.0)
 		var closest := cam + seg * t
-		var blocking := t < 0.97 and c.distance_to(closest) < float(o["r"]) + 0.8
+		var blocking := t < 0.97 and c.distance_to(closest) < float(o["r"]) + VIEW_MARGIN
+		# Keep the jump's landing spot in view as well as the guardian.
+		if not blocking and player.guide.visible:
+			var land: Vector3 = player.landing_ring.global_position
+			blocking = _blocks_view(cam, Vector2(land.x, land.z), c, float(o["r"]) + 0.6)
+		blocking = blocking or (float(o.get("h", 0.0)) > 0.6 and _covers_danger(o))
 		var target := 0.7 if blocking else 0.0
 		var fade: float = o["fade"]
 		if absf(fade - target) < 0.01:
@@ -385,6 +539,47 @@ func _fade_occluders(delta: float) -> void:
 		o["fade"] = fade
 		for mi in (o["body"] as Node).find_children("*", "MeshInstance3D", true, false):
 			(mi as GeometryInstance3D).transparency = fade
+	_fade_boss(delta, cam, pl)
+	_fade_props(delta, cam, pl)
+
+
+## Windmills and landmarks on the rim fade when they stand between the camera and the guardian.
+func _fade_props(delta: float, cam: Vector2, pl: Vector2) -> void:
+	for prop in get_tree().get_nodes_in_group("tall_props"):
+		var at: Vector3 = (prop as Node3D).global_position
+		var target := 0.75 if _blocks_view(cam, pl, Vector2(at.x, at.z), PROP_RADIUS) else 0.0
+		var fade: float = prop.get_meta("fade", 0.0)
+		if absf(fade - target) < 0.01:
+			continue
+		fade = move_toward(fade, target, delta * 4.0)
+		prop.set_meta("fade", fade)
+		for mi in (prop as Node).find_children("*", "GeometryInstance3D", true, false):
+			(mi as GeometryInstance3D).transparency = fade
+
+
+## A big boss between the camera and the guardian turns partly see-through, keeping its outline.
+func _fade_boss(delta: float, cam: Vector2, pl: Vector2) -> void:
+	var b = _alive_boss() if boss_spawned else null
+	if b == null or b.model == null:
+		return
+	var center := Vector2(b.global_position.x, b.global_position.z)
+	# The pale Frost Golem fades less, so it still stands out against ice.
+	var target := (0.64 if b.kind == "golem" else 0.78) if _blocks_view(cam, pl, center, b.radius + VIEW_MARGIN) else 0.0
+	var fade: float = b.get_meta("fade", 0.0)
+	if absf(fade - target) < 0.01:
+		return
+	fade = move_toward(fade, target, delta * 4.0)
+	b.set_meta("fade", fade)
+	for mi in (b.model as Node).find_children("*", "GeometryInstance3D", true, false):
+		if not mi is Label3D:
+			(mi as GeometryInstance3D).transparency = fade
+
+
+## Whether a round body at `center` sits between the camera and the guardian, seen from above.
+static func _blocks_view(cam: Vector2, guardian: Vector2, center: Vector2, body_radius: float) -> bool:
+	var seg := guardian - cam
+	var t := clampf((center - cam).dot(seg) / maxf(seg.length_squared(), 0.001), 0.0, 1.0)
+	return t < 0.9 and center.distance_to(cam + seg * t) < body_radius
 
 
 # ---------------------------------------------------------------- spawning
@@ -406,7 +601,7 @@ func _spawning(delta: float) -> void:
 	last_spawn_interval = interval
 	if enemies_cache.size() >= MAX_ENEMIES:
 		return
-	var count := 1 + int(t / 55.0)
+	var count := mini(1 + int(t / 55.0), MAX_ENEMIES - enemies_cache.size())
 	for i in count:
 		spawn_enemy(_pick_kind(t), _spawn_point())
 
@@ -438,7 +633,8 @@ func _swarms() -> void:
 		swarm_angle = rng.randf() * TAU
 		next_swarm += 1
 		message.emit("A swarm is coming from the %s!" % _direction_name(swarm_angle))
-		Sfx.play("horn", -2.0, 0.0)
+		Sfx.duck(2.5)
+		Sfx.play("horn", -8.0, 0.0)
 		for i in 5:
 			ring_effect(_swarm_point(i, 5), 2.0, Color(0.55, 0.25, 0.7), SWARM_WARNING)
 	if swarm_at >= 0.0 and time_alive >= swarm_at:
@@ -497,6 +693,11 @@ func spawn_enemy(kind: String, pos: Vector3, quick: bool = false, boss_power: fl
 	return e
 
 
+const BLESSINGS := {
+	"max_hp": "Tough Roots", "speed": "Swift Breeze", "stomp": "Heavy Landing", "magnet": "Pollen Pull",
+	"jump": "Spring Step", "pound": "Meteor Pound", "dash": "Quick Step", "heal": "Dewdrop",
+}
+
 const BOSS_HINTS := {
 	"boss": "Jump to dodge its slam!",
 	"golem": "Dodge the ice boulders - and jump its slam!",
@@ -511,12 +712,19 @@ func _spawn_boss(entry: Dictionary) -> void:
 	var a := rng.randf() * TAU
 	var ppos: Vector3 = player.global_position
 	boss = spawn_enemy(kind, ppos + Vector3(cos(a), 0.0, sin(a)) * 12.0, false, float(entry["power"]))
+	boss.max_hp *= float(entry.get("hp_scale", 1.0))
+	boss.hp = boss.max_hp
 	if boss_hp_override > 0.0:
 		boss.max_hp = boss_hp_override
 		boss.hp = boss_hp_override
-	message.emit("The %s has awoken!\n%s" % [GameData.BOSS_NAMES[kind], BOSS_HINTS[kind]])
-	Sfx.play("roar", 0.0, 0.0)
+	var hint: String = BOSS_HINTS[kind]
+	if float(entry["power"]) >= GameData.RETURNING_POWER and GameData.RETURNING_MOVES.has(kind):
+		hint = GameData.RETURNING_MOVES[kind]
+	message.emit("The %s has awoken!\n%s" % [GameData.BOSS_NAMES[kind], hint])
+	# A shorter, softer roar: the banner and the music change already announce the boss.
+	Sfx.play("roar", -7.0, 0.0, 1.3)
 	Sfx.music("boss")
+	Sfx.duck(1.5)
 	shake(0.6)
 
 
@@ -536,9 +744,13 @@ func next_boss_info() -> Dictionary:
 
 
 ## Test helpers.
+## Test mode: bosses arrive early, against a guardian far weaker than at the real arrival time,
+## so their health shrinks by the square root of how much earlier they come.
 func compress_bosses(first: float) -> void:
 	for i in boss_schedule.size():
-		boss_schedule[i]["time"] = first + i * 20.0
+		var early := first + i * 20.0
+		boss_schedule[i]["hp_scale"] = clampf(sqrt(early / float(boss_schedule[i]["time"])), 0.25, 1.0)
+		boss_schedule[i]["time"] = early
 
 
 func disable_bosses() -> void:
@@ -551,17 +763,75 @@ func get_enemies() -> Array:
 	return enemies_cache
 
 
-func nearest_enemy(pos: Vector3, max_dist: float):
+## With `prefer_boss`, a boss in range wins over closer Blight, so a crowd cannot shield it.
+func nearest_enemy(pos: Vector3, max_dist: float, prefer_boss := false):
 	var best = null
 	var best_d := max_dist
 	for e in enemies_cache:
 		if not is_instance_valid(e) or e.dead:
 			continue
+		if prefer_boss and e.is_boss and pos.distance_to(e.global_position) < max_dist:
+			return e
 		var d := pos.distance_to(e.global_position)
 		if d < best_d:
 			best_d = d
 			best = e
 	return best
+
+
+## Sorts the Blight into a coarse grid once per tick. Only the nearest few press in on the
+## guardian; the rest wait on a ring around it, so a crowd reads as a crowd, not a heap.
+func _bucket_enemies() -> void:
+	crowd_grid.clear()
+	close_count = 0
+	var pp: Vector3 = player.global_position if player != null else Vector3.ZERO
+	var queue: Array = []
+	for e in enemies_cache:
+		if not is_instance_valid(e) or e.dead or e.is_boss:
+			continue
+		var at: Vector3 = e.global_position
+		var cell := Vector2i(floori(at.x / CROWD_CELL), floori(at.z / CROWD_CELL))
+		if crowd_grid.has(cell):
+			crowd_grid[cell].append(e)
+		else:
+			crowd_grid[cell] = [e]
+		var d := Vector2(at.x - pp.x, at.z - pp.z).length()
+		if d < CLOSE_RADIUS:
+			close_count += 1
+		queue.append([d, e])
+	queue.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for i in queue.size():
+		queue[i][1].hold_r = _hold_radius(i)
+
+
+## Where the `rank`-th nearest Blight waits (0 = free to attack). The radius grows with the
+## square root of the rank, so waiting Blight spreads evenly over a disc instead of a thin band.
+static func _hold_radius(rank: int) -> float:
+	return 0.0 if rank < CLOSE_LIMIT else HOLD_START + sqrt(rank - CLOSE_LIMIT + 1.0) * HOLD_STEP
+
+
+## A push away from neighbours that stand too close, so a crowd spreads out instead of stacking.
+func separation(e) -> Vector3:
+	var at: Vector3 = e.global_position
+	var cell := Vector2i(floori(at.x / CROWD_CELL), floori(at.z / CROWD_CELL))
+	var push := Vector3.ZERO
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			for o in crowd_grid.get(cell + Vector2i(dx, dz), []):
+				if o != e:
+					push += _spread(at - (o.global_position as Vector3), e.radius + o.radius + CROWD_GAP)
+	return push
+
+
+## How hard one neighbour at offset `off` pushes: nothing beyond `min_d`, up to 1 when touching.
+static func _spread(off: Vector3, min_d: float) -> Vector3:
+	off.y = 0.0
+	var d := off.length()
+	if d >= min_d:
+		return Vector3.ZERO
+	if d < 0.001:
+		return Vector3.RIGHT
+	return off / d * (min_d - d) / min_d
 
 
 func enemies_near(pos: Vector3, max_dist: float) -> Array:
@@ -576,16 +846,40 @@ func enemies_near(pos: Vector3, max_dist: float) -> Array:
 
 # ---------------------------------------------------------------- rewards
 
+func _restore(pos: Vector3) -> void:
+	soil.albedo_color = Scenery.ground_tint(kills)
+	var at := _push_out_of_obstacles(Vector3(pos.x, 0, pos.z), 0.32)
+	Scenery.plant(flowers, kills - 1, at, map_index, 0.85 + 0.15 * (kills % 3))
+	if kills % BLOOM_STEP == 0 and not player.is_dead:
+		player.heal(5.0)
+		var center: Vector3 = player.global_position
+		burst(center, Color("89ffaf"), 18, 4.0)
+		Sfx.play("heart", -6.0)
+		for foe in enemies_cache:
+			if is_instance_valid(foe) and not foe.dead and not foe.is_boss and center.distance_to(foe.global_position) < 8:
+				foe.slow_t = maxf(foe.slow_t, 2.0)
+
+
 func on_enemy_killed(e) -> void:
 	kills += 1
+	player.power.gain(3.0)
 	var pos: Vector3 = e.global_position
+	_restore(pos)
 	burst(pos + Vector3(0, e.center_y, 0), e.burst_color, 14 if e.kind != "brute" else 24, 5.0)
 	if e.is_boss:
 		bosses_defeated += 1
+		# Clear the boss bar on the killing blow itself, before the banner and any results screen.
+		hud_changed.emit()
 		ring_effect(pos, 12.0, Color(1.0, 0.85, 0.3), 1.0)
 		burst(pos + Vector3(0, 2, 0), Color(1.0, 0.85, 0.3), 40, 9.0)
 		shake(0.8)
 		hitstop(0.15)
+		if mode == "Endless" or (mode == "Boss Rush" and bosses_defeated < 3):
+			var delay := 8.0 if mode == "Boss Rush" else 45.0
+			boss_schedule = [GameData.challenger(bosses_defeated, time_alive + delay)]
+			if mode == "Boss Rush":
+				player.heal(15.0)
+				add_xp(xp_next - xp)
 		var all_done := next_boss_info().is_empty()
 		for other in enemies_cache:
 			if is_instance_valid(other) and other != e and other.is_boss and not other.dead:
@@ -598,6 +892,7 @@ func on_enemy_killed(e) -> void:
 			_spawn_chest(pos)
 			return
 		finished = true
+		soil.albedo_color = Color.WHITE
 		message.emit("The %s is defeated!" % GameData.BOSS_NAMES[e.kind])
 		for other in enemies_cache:
 			if is_instance_valid(other) and other != e:
@@ -605,6 +900,7 @@ func on_enemy_killed(e) -> void:
 		get_tree().create_timer(1.5).timeout.connect(func() -> void: game_over.emit(true))
 		return
 	_drop(pos, e.xp_value, "xp")
+	events.on_kill(e)
 	if e.kind == "brute" or e.kind == "shielder":
 		hitstop(0.05)
 		if rng.randf() < (0.225 if e.kind == "brute" else 0.075):
@@ -719,8 +1015,10 @@ func _end_powerup() -> void:
 func collect(g) -> void:
 	if g.kind == "heart":
 		hearts_collected += 1
+		var before: float = player.hp
 		player.heal(25.0)
-		message.emit("+25 HP")
+		var gained := int(round(player.hp - before))
+		message.emit("+%d HP" % gained if gained > 0 else "Already at full health")
 		Sfx.play("heart", -3.0, 0.0)
 	else:
 		# Picking up crystals in quick succession plays a rising scale.
@@ -748,37 +1046,99 @@ func add_xp(v: int) -> void:
 		_offer_level_up()
 
 
+## Keep each wind-up, impact and follow-up uninterrupted. Earned levels stay queued.
+func _boss_attacking() -> bool:
+	if not boss_spawned:
+		return false
+	for e in enemies_cache:
+		if not is_instance_valid(e) or not e.is_boss or e.dead:
+			continue
+		if e.telegraphed or e.charge_state != "" or e.follow_up or e.echo_timer >= 0.0 or e.dazed > 0.0:
+			return true
+	return false
+
+
 func _offer_level_up() -> void:
-	if pending_levels <= 0 or finished or awaiting_choice:
+	if pending_levels <= 0 or finished or awaiting_choice or _boss_attacking():
 		return
 	awaiting_choice = true
 	Sfx.play("levelup", -2.0, 0.0)
 	level_up.emit(_make_options())
 
 
-func _make_options() -> Array:
+## A pair activates once, in either order. Ranks still improve the base blessing.
+const PAIRS := [
+	["stomp", "max_hp", "Root Mend", "Every 3rd combo stomp heals 5 HP."],
+	["jump", "pound", "Cold Snap", "Pounds slow nearby Blight for 2s."],
+	["speed", "dash", "Slipstream", "Dash pulls pickups within 9m."],
+]
+
+
+static func pair_hint(id: String, picks: Dictionary) -> String:
+	for pair: Array in PAIRS:
+		if id != pair[0] and id != pair[1]:
+			continue
+		var other: String = pair[1] if id == pair[0] else pair[0]
+		if picks.has(other):
+			return "" if picks.has(id) else "%s: %s" % [pair[2], pair[3]]
+		return "Pairs with " + BLESSINGS[other]
+	return ""
+
+
+func _reroll() -> void:
+	if not awaiting_choice or finished or reroll_used:
+		return
+	reroll_used = true
+	level_up.emit(_make_options(true))
+
+
+func _make_options(reroll := false) -> Array:
 	var pool: Array = []
 	var weapon_opt := {}
 	if weapon.level < GameData.MAX_WEAPON_LEVEL:
 		var evolved_name: String = GameData.WEAPONS[weapon.kind]["evolved"]
 		if weapon.level == GameData.MAX_WEAPON_LEVEL - 1:
-			weapon_opt = {"id": "weapon", "title": "EVOLVE!\n%s" % evolved_name, "desc": "Your weapon transforms into its ultimate form."}
+			weapon_opt = {"id": "weapon", "title": "EVOLVE!\n%s" % evolved_name, "desc": weapon.evolve_desc()}
 		else:
-			weapon_opt = {"id": "weapon", "title": "%s Lv %d" % [weapon.display_name(), weapon.level + 1], "desc": weapon.next_desc()}
-	pool.append({"id": "max_hp", "title": "Tough Roots", "desc": "+25 max HP and heal 25."})
-	pool.append({"id": "speed", "title": "Swift Breeze", "desc": "+10% move speed."})
-	pool.append({"id": "stomp", "title": "Heavy Landing", "desc": "+50% stomp damage."})
-	pool.append({"id": "magnet", "title": "Pollen Pull", "desc": "+60% pickup range."})
-	pool.append({"id": "jump", "title": "Spring Step", "desc": "+12% jump height."})
-	pool.append({"id": "pound", "title": "Meteor Pound", "desc": "+35% ground-pound size and damage."})
-	pool.append({"id": "dash", "title": "Quick Step", "desc": "Dash recharges 25% faster."})
+			weapon_opt = {"id": "weapon", "title": "%s Lv %d" % [weapon.display_name(), weapon.level + 1], "desc": weapon.upgrade_desc()}
+	pool.append({"id": "max_hp", "title": BLESSINGS["max_hp"], "desc": "+25 max HP and heal 25."})
+	pool.append({"id": "speed", "title": BLESSINGS["speed"], "desc": "+10% move speed."})
+	pool.append({"id": "stomp", "title": BLESSINGS["stomp"], "desc": "+50% stomp damage."})
+	pool.append({"id": "magnet", "title": BLESSINGS["magnet"], "desc": "+60% pickup range."})
+	pool.append({"id": "jump", "title": BLESSINGS["jump"], "desc": "+12% jump height."})
+	pool.append({"id": "pound", "title": BLESSINGS["pound"], "desc": "+35% ground-pound size and damage."})
+	pool.append({"id": "dash", "title": BLESSINGS["dash"], "desc": "Dash recharges 25% faster."})
 	if player.hp < player.max_hp * 0.8:
-		pool.append({"id": "heal", "title": "Dewdrop", "desc": "Restore 50% HP."})
+		pool.append({"id": "heal", "title": BLESSINGS["heal"], "desc": "Restore 50% HP."})
 	pool.shuffle()
-	var result := pool.slice(0, 3)
+	if reroll:
+		pool = pool.filter(func(o: Dictionary) -> bool: return not last_offer.has(o["id"]))
+		if last_offer.has("weapon"):
+			weapon_opt.clear()
+	var result := _suited_first(_fresh_first(pool, last_offer), char_data.get("suits", [])).slice(0, 3)
+	for o: Dictionary in result:
+		var hint := pair_hint(o["id"], chosen)
+		if hint != "":
+			o["desc"] += "\n" + hint
 	if not weapon_opt.is_empty():
 		result[0] = weapon_opt
+	last_offer = result.map(func(o: Dictionary) -> String: return String(o["id"]))
 	return result
+
+
+## One blessing that suits the guardian goes second (after the weapon), if one is available.
+static func _suited_first(pool: Array, suits: Array) -> Array:
+	var fit := pool.filter(func(o: Dictionary) -> bool: return suits.has(o["id"]))
+	if fit.is_empty():
+		return pool
+	var rest := pool.filter(func(o: Dictionary) -> bool: return o != fit[0])
+	return [rest[0], fit[0]] + rest.slice(1) if not rest.is_empty() else [fit[0]]
+
+
+## Blessings that were not on the last level-up screen come first, so offers repeat less.
+static func _fresh_first(pool: Array, last: Array) -> Array:
+	var fresh := pool.filter(func(o: Dictionary) -> bool: return not last.has(o["id"]))
+	return fresh + pool.filter(func(o: Dictionary) -> bool: return last.has(o["id"]))
 
 
 func apply_upgrade(id: String) -> void:
@@ -805,11 +1165,26 @@ func apply_upgrade(id: String) -> void:
 			player.dash_cooldown_max *= 0.75
 		"heal":
 			player.heal(player.max_hp * 0.5)
+	if BLESSINGS.has(id):
+		var hint := pair_hint(id, chosen)
+		chosen[id] = int(chosen.get(id, 0)) + 1
+		if hint.contains(":"):
+			message.emit(hint)
 	awaiting_choice = false
 	pending_levels -= 1
 	hud_changed.emit()
 	if pending_levels > 0:
 		call_deferred("_offer_level_up")
+
+
+## One line for the results screen: weapon and blessings, most picked first.
+static func build_summary(weapon_name: String, weapon_level: int, picks: Dictionary) -> String:
+	var ids := picks.keys()
+	ids.sort_custom(func(a: String, b: String) -> bool: return picks[a] > picks[b] or (picks[a] == picks[b] and a < b))
+	var parts := ["%s Lv %d" % [weapon_name, weapon_level]]
+	for id: String in ids:
+		parts.append(BLESSINGS[id] + ("" if picks[id] == 1 else " x%d" % picks[id]))
+	return "   ·   ".join(parts)
 
 
 func _on_player_died() -> void:
@@ -820,15 +1195,18 @@ func _on_player_died() -> void:
 # ---------------------------------------------------------------- moves & combos
 
 func on_stomp(pos: Vector3, count: int) -> void:
+	player.power.gain(5.0)
 	shake(minf(0.08 + 0.02 * count, 0.16))
-	ring_effect(pos, 0.85, Color(1.0, 0.48, 0.08), 0.13)
-	ring_effect(pos, 1.6, Color(1.0, 1.0, 0.7), 0.25)
+	impact_burst(pos, 1.6, 0.18)
 	burst(pos, Color(1.0, 0.95, 0.6), 6, 3.0)
 	if count >= 2:
 		combo.emit(count)
 		Sfx.play("combo", -6.0, 0.0, 1.0 + minf(count, 10) * 0.08)
 	# Rewards on milestones rather than every stomp, so long chains feel great without snowballing.
 	if count >= 3 and count % 3 == 0:
+		if chosen.has("stomp") and chosen.has("max_hp"):
+			player.heal(5.0)
+			burst(pos, Color("4dff94"), 8, 2.0)
 		hitstop(0.04)
 		_drop(pos, 2, "xp")
 	if count >= 5 and count % 5 == 0:
@@ -857,9 +1235,8 @@ func on_bounce_pad(pad: Node, super_bounce: bool) -> void:
 
 
 func pound_shockwave(pos: Vector3, radius: float, dmg: float, big: bool = true) -> void:
-	ring_effect(pos, radius, Color(1.0, 0.9, 0.5), 0.4)
+	impact_burst(pos, radius, 0.26)
 	if big:
-		ring_effect(pos, radius * 0.6, Color(1, 1, 1), 0.25)
 		burst(pos + Vector3.UP * 0.15, Color("ffce42"), 12, 9.0)
 		burst(pos, Color(0.75, 0.65, 0.45), 20, 6.0)
 		shake(0.3 + radius * 0.03)
@@ -872,6 +1249,9 @@ func pound_shockwave(pos: Vector3, radius: float, dmg: float, big: bool = true) 
 		var off := Vector2(ep.x - pos.x, ep.z - pos.z)
 		var reach: float = radius + e.radius
 		if off.length() < reach and absf(pos.y - ep.y) < 3.0:
+			if big and chosen.has("jump") and chosen.has("pound") and not e.is_boss:
+				e.slow_t = maxf(e.slow_t, 2.0)
+				burst(ep, Color("87e8ff"), 6, 3.0)
 			e.take_damage(dmg * (1.0 - 0.4 * off.length() / reach), true)
 			if not e.is_boss and off.length() > 0.01:
 				e.knock = Vector3(off.x, 0.0, off.y).normalized() * 11.0
@@ -888,7 +1268,7 @@ func explosion(pos: Vector3, radius: float, player_damage: float, enemy_damage: 
 	Sfx.play("boom", -2.0, 0.1)
 	var pp: Vector3 = player.global_position
 	if Vector2(pp.x - pos.x, pp.z - pos.z).length() < radius and pp.y - pos.y < 2.0:
-		player.hurt(player_damage)
+		player.hurt(player_damage, "a blast", true)
 	for e in enemies_cache:
 		if not is_instance_valid(e) or e.dead or e == source:
 			continue
@@ -936,21 +1316,78 @@ func _launch_meteor(target: Vector3) -> void:
 
 
 ## A red lane on the ground showing where a charge will go.
+## A charge lane: red fill, a bright edge with a dark inner line on each side, so it reads on
+## sand as well as lava, and chevrons that point the way the boss will run.
 func warn_lane(from: Vector3, dir: Vector3, length: float, width: float, duration: float) -> void:
+	var lane := Node3D.new()
+	add_child(lane)
+	lane.global_position = Vector3(from.x, 0.06, from.z) + dir * length * 0.5
+	lane.rotation.y = atan2(dir.x, dir.z)
+	dangers.append([lane.global_position, Vector2(width * 0.5, length * 0.5), lane.rotation.y, time_alive + duration + 0.9])
+	var fill := _flat_mat(Color(1.0, 0.15, 0.1, 0.3))
+	# Borders and arrows draw over other ground effects, so overlapping warnings stay readable.
+	var bright := CharacterModel.overlay_mat(Color(1.0, 0.96, 0.62), 1.0)
+	bright.render_priority = 12
+	var dark := CharacterModel.overlay_mat(Color(0.28, 0.02, 0.02), 1.0)
+	dark.render_priority = 11
+	_lane_part(lane, Vector3(width, 0.04, length), Vector3.ZERO, 0.0, fill)
+	for side: float in [-1.0, 1.0]:
+		_lane_part(lane, Vector3(0.18, 0.06, length), Vector3(side * width * 0.5, 0.01, 0.0), 0.0, bright)
+		_lane_part(lane, Vector3(0.1, 0.06, length), Vector3(side * (width * 0.5 - 0.24), 0.01, 0.0), 0.0, dark)
+	for tip: Vector3 in _lane_chevrons(length, width):
+		for side: float in [-1.0, 1.0]:
+			var arm := Vector3(side * width * 0.2, 0.0, -width * 0.2)
+			_lane_part(lane, Vector3(0.16, 0.07, arm.length()), tip + arm * 0.5 + Vector3(0, 0.02, 0),
+				atan2(arm.x, arm.z), bright)
+	# A countdown: bright bars run along both borders and reach the end as the charge starts.
+	var timer := CharacterModel.overlay_mat(Color(1.0, 0.35, 0.1), 1.0)
+	timer.render_priority = 13
+	var tw := lane.create_tween().set_parallel(true)
+	for side: float in [-1.0, 1.0]:
+		var bar := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.3, 0.08, length)
+		bar.mesh = bm
+		bar.material_override = timer
+		bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		lane.add_child(bar)
+		bar.position = Vector3(side * width * 0.5, 0.02, -length * 0.5)
+		bar.scale = Vector3(1.0, 1.0, 0.0)
+		tw.tween_property(bar, "scale:z", 1.0, duration)
+		tw.tween_property(bar, "position:z", 0.0, duration)
+	tw.tween_property(fill, "albedo_color:a", 0.6, duration)
+	tw.chain().tween_callback(lane.queue_free)
+
+
+## Tips of the chevrons along a lane, every 3 m, all pointing forward (+Z).
+static func _lane_chevrons(length: float, width: float) -> Array[Vector3]:
+	var tips: Array[Vector3] = []
+	var z := -length * 0.5 + width * 0.2 + 1.0
+	while z < length * 0.5 - 0.5:
+		tips.append(Vector3(0.0, 0.0, z))
+		z += 3.0
+	return tips
+
+
+func _lane_part(parent: Node3D, size: Vector3, pos: Vector3, yaw: float, m: Material) -> void:
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
-	bm.size = Vector3(width, 0.04, length)
+	bm.size = size
 	mi.mesh = bm
-	var m := CharacterModel.mat(Color(1.0, 0.15, 0.1), 0.0, 0.0)
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
-	mi.global_position = Vector3(from.x, 0.06, from.z) + dir * length * 0.5
-	mi.rotation.y = atan2(dir.x, dir.z)
-	var tw := mi.create_tween()
-	tw.tween_property(m, "albedo_color:a", 0.55, duration)
-	tw.tween_callback(mi.queue_free)
+	parent.add_child(mi)
+	mi.position = pos
+	mi.rotation.y = yaw
+
+
+func _flat_mat(color: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	if color.a < 1.0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return m
 
 
 ## A split-second freeze on big hits, which makes impacts feel heavy.
@@ -1050,6 +1487,36 @@ func ring_effect(pos: Vector3, radius: float, color: Color, duration: float) -> 
 	tw.chain().tween_callback(mi.queue_free)
 
 
+## The guardian's own hits: short white dashes flying out. Expanding rings mean danger instead.
+func impact_burst(pos: Vector3, radius: float, duration: float) -> void:
+	var root := Node3D.new()
+	add_child(root)
+	root.position = Vector3(pos.x, pos.y + 0.15, pos.z)
+	var m := _flat_mat(Color(1, 1, 1, 0.95))
+	var dash := BoxMesh.new()
+	dash.size = Vector3(0.12, 0.05, clampf(radius * 0.3, 0.35, 1.4))
+	var tw := root.create_tween().set_parallel(true)
+	for dir: Vector3 in _burst_directions(10):
+		var mi := MeshInstance3D.new()
+		mi.mesh = dash
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+		mi.position = dir * radius * 0.25
+		mi.rotation.y = atan2(dir.x, dir.z)
+		tw.tween_property(mi, "position", dir * radius, duration).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tw.tween_property(m, "albedo_color:a", 0.0, duration)
+	tw.chain().tween_callback(root.queue_free)
+
+
+## Evenly spaced flat directions with a gap between each, so a burst never forms a full ring.
+static func _burst_directions(count: int) -> Array[Vector3]:
+	var dirs: Array[Vector3] = []
+	for i in count:
+		dirs.append(Vector3.FORWARD.rotated(Vector3.UP, TAU * (i + 0.5) / count))
+	return dirs
+
+
 ## A red disc on the ground that warns of an incoming attack. Follows `owner_node`.
 func warn_area(owner_node: Node3D, radius: float, duration: float) -> void:
 	var mi := MeshInstance3D.new()
@@ -1065,6 +1532,7 @@ func warn_area(owner_node: Node3D, radius: float, duration: float) -> void:
 	mi.position = Vector3(0.0, 0.06, 0.0)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	owner_node.add_child(mi)
+	dangers.append([owner_node.global_position, Vector2(radius, radius), 0.0, time_alive + duration, radius, owner_node])
 	# Keep the danger boundary visible from frame one. The inner ring
 	# reaches it as the attack lands, even on bright ground.
 	var edge := TorusMesh.new()
@@ -1111,9 +1579,10 @@ func _group_hit(pos: Vector3, amount: float, big: bool) -> bool:
 	return false
 
 
-func show_damage(pos: Vector3, amount: float, big: bool = false, text: String = "") -> void:
+## Returns the label, or null when the hit joined a nearby group.
+func show_damage(pos: Vector3, amount: float, big: bool = false, text: String = "") -> Label3D:
 	if text.is_empty() and _group_hit(pos, amount, big):
-		return
+		return null
 	var l: Label3D
 	if spare_labels.is_empty():
 		l = Label3D.new()
@@ -1147,3 +1616,4 @@ func show_damage(pos: Vector3, amount: float, big: bool = false, text: String = 
 			spare_labels.append(l)
 		else:
 			l.queue_free())
+	return l

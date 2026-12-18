@@ -1,10 +1,10 @@
-# Defaults for new local runs. Keep GEMINI_API_KEY in the environment.
+# Defaults for new local runs. Keep OPENAI_API_KEY in ~/.config/garden-guard/.env.
 [review]
-model = "gemini-3.5-flash"
+model = "gpt-6.3-astra"  # The only OpenAI model that can watch video
 max_cycles = 10             # 0 runs only the baseline
 target_score = 4.5         # Required in each category
 max_stalled_cycles = 5
-max_run_minutes = 120
-max_edit_minutes = 10
-max_gemini_cost_usd = 10.00
-estimated_call_usd = 0.49  # Budget reservation per request. Revisit when changing models.
+max_run_minutes = 300
+max_edit_minutes = 60
+max_judge_cost_usd = 20.00
+estimated_call_usd = 2.00  # Reserved before each request, then replaced by the actual usage.

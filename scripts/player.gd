@@ -14,6 +14,8 @@ const DASH_SPEED := 22.0
 const POUND_SPEED := 30.0
 const BOUNCE_PAD_VELOCITY := 21.0
 const GUIDE_DOTS := 12
+const FOOT_SAFE := Color(1.0, 0.85, 0.2)
+const FOOT_DANGER := Color(1.0, 0.12, 0.15)
 
 var data: Dictionary
 var world
@@ -55,6 +57,8 @@ var dashing := 0.0
 var dash_dir := Vector3.ZERO
 var dash_cd := 0.0
 var dash_hits := {}
+const Power := preload("res://scripts/guardian_power.gd")
+var power := Power.new()
 var was_on_floor := true
 var squash := 0.0
 var giant := false
@@ -100,6 +104,8 @@ const EAT_RANGE := 1000.0
 # Map effects (set each frame by the world / zones).
 var ice := false
 var slow_factor := 1.0
+## Set each tick by map events (a Frosty Peaks blizzard gust pushes the guardian along).
+var wind := Vector3.ZERO
 var flights := 0
 var air_jumps_used := 0
 
@@ -110,6 +116,7 @@ var ai_jump := false
 var ai_dash := false
 var god_mode := false
 var damage_taken := 0.0
+var last_hit := ""
 var stomps := 0
 var pounds := 0
 var dashes := 0
@@ -117,10 +124,11 @@ var bounces := 0
 var max_combo := 0
 
 var marker_ring: MeshInstance3D
+var marker_mat: StandardMaterial3D
 var marker_arrow: MeshInstance3D
 var guide: Node3D
 var guide_dots: Array[MeshInstance3D] = []
-var landing_ring: MeshInstance3D
+var landing_ring: Node3D
 var landing_mat: StandardMaterial3D
 
 
@@ -208,6 +216,9 @@ func _physics_process(delta: float) -> void:
 	ai_dash = false
 	jump_buffer = JUMP_BUFFER_TIME if jump_pressed else jump_buffer - delta
 	dash_cd -= delta
+	power.gain(2.5 * delta)
+	if Input.is_action_just_pressed("ultimate") or (use_ai and power.charge >= 100.0 and world.boss_spawned):
+		power.activate(self)
 
 	if dash_pressed and dash_cd <= 0.0 and not pounding and not tired:
 		_start_dash(dir)
@@ -224,7 +235,7 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3(0.0, -POUND_SPEED, 0.0)
 	else:
 		var move_speed := speed * speed_mult * slow_factor * (1.15 if flying else 1.0)
-		var target := Vector2(dir.x, dir.z) * move_speed
+		var target := Vector2(dir.x, dir.z) * move_speed + Vector2(wind.x, wind.z)
 		if ice and on_floor:
 			# Ice: you keep sliding and turn slowly.
 			var cur := Vector2(velocity.x, velocity.z).lerp(target, minf(1.0, 2.5 * delta))
@@ -651,6 +662,7 @@ func _pound_impact() -> void:
 
 func _start_dash(dir: Vector3) -> void:
 	dash_dir = dir.normalized() if dir.length() > 0.1 else facing
+	power.dodge_available = invuln <= 0.0
 	dashing = DASH_TIME
 	dash_cd = dash_cooldown_max
 	invuln = maxf(invuln, DASH_TIME + 0.12)
@@ -705,9 +717,16 @@ func _giant_crush() -> void:
 			e.take_damage(stomp_damage * 1.2)
 
 
-func hurt(amount: float) -> void:
-	if is_dead or invuln > 0.0 or giant or shielded:
+## `by` names the source, so the results screen can say what landed the final hit.
+func hurt(amount: float, by := "", avoidable := false) -> void:
+	if avoidable and dashing > 0.0 and not (is_dead or world.finished or giant or shielded) and power.perfect():
+		dash_cd *= 0.5
+		world.show_damage(global_position + Vector3.UP * 1.4, 0.0, true, "PERFECT!")
+		Sfx.play("combo", -5.0)
+	if is_dead or world.finished or invuln > 0.0 or giant or shielded:
 		return
+	if by != "":
+		last_hit = by
 	if thorns:
 		amount *= 0.75
 	if fragile:
@@ -717,6 +736,10 @@ func hurt(amount: float) -> void:
 	blink = 0.7
 	world.shake(0.25)
 	Sfx.play("hurt", -3.0)
+	# A red number right at the guardian, so a hit can't be missed in a crowd.
+	var tag = world.show_damage(global_position + Vector3(0.0, 2.3, 0.0), amount, false, "-%d %s" % [ceili(amount), short_cause(by)])
+	if tag != null:
+		tag.modulate = Color(1.0, 0.3, 0.3)
 	if god_mode:
 		return
 	hp = maxf(hp - amount, 0.0)
@@ -726,6 +749,11 @@ func hurt(amount: float) -> void:
 	if hp <= 0.0:
 		is_dead = true
 		died.emit()
+
+
+## The cause in a word or two for the number over the guardian: "Rot King's slam" -> "slam".
+static func short_cause(by: String) -> String:
+	return by.get_slice("'s ", 1) if by.contains("'s ") else by
 
 
 ## Gourdon's Second Bloom: instead of falling, come back once with half health and a blast.
@@ -807,11 +835,29 @@ func _build_marker() -> void:
 	tm.ring_segments = 6
 	marker_ring = MeshInstance3D.new()
 	marker_ring.mesh = tm
-	marker_ring.material_override = CharacterModel.overlay_mat(Color(1.0, 0.85, 0.2), 0.9)
+	marker_mat = CharacterModel.overlay_mat(FOOT_SAFE, 0.9)
+	marker_ring.material_override = marker_mat
 	marker_ring.scale = Vector3(1.0, 0.3, 1.0)
 	marker_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	marker_ring.top_level = true
 	add_child(marker_ring)
+	# Attacks test the guardian's centre, so the ring points at it: four ticks and a dot.
+	var tick := BoxMesh.new()
+	tick.size = Vector3(0.3, 0.05, 0.09)
+	var dot := CylinderMesh.new()
+	dot.top_radius = 0.13
+	dot.bottom_radius = 0.13
+	dot.height = 0.05
+	dot.radial_segments = 12
+	for i in 5:
+		var mi := MeshInstance3D.new()
+		mi.mesh = dot if i == 4 else tick
+		mi.material_override = marker_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if i < 4:
+			mi.rotation.y = TAU * i / 4.0
+			mi.position = Vector3.RIGHT.rotated(Vector3.UP, mi.rotation.y) * 0.5
+		marker_ring.add_child(mi)
 
 	var cm := CylinderMesh.new()
 	cm.top_radius = 0.22
@@ -835,7 +881,10 @@ func _build_jump_guide() -> void:
 	dot_mesh.height = 0.14
 	dot_mesh.radial_segments = 8
 	dot_mesh.rings = 4
-	var dot_mat := CharacterModel.overlay_mat(Color(1, 1, 1), 0.75)
+	var dot_mat := CharacterModel.overlay_mat(Color(1, 1, 1), 0.85)
+	# A dark rim drawn first keeps the white guide visible on snow and sand.
+	var rim_mat := CharacterModel.overlay_mat(Color(0.08, 0.1, 0.16), 0.7)
+	rim_mat.render_priority = 9
 	for i in GUIDE_DOTS:
 		var d := MeshInstance3D.new()
 		d.mesh = dot_mesh
@@ -843,18 +892,27 @@ func _build_jump_guide() -> void:
 		d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		guide.add_child(d)
 		guide_dots.append(d)
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.42
-	tm.outer_radius = 0.55
-	tm.rings = 32
-	tm.ring_segments = 6
-	landing_ring = MeshInstance3D.new()
-	landing_ring.mesh = tm
+		var rim := MeshInstance3D.new()
+		rim.mesh = dot_mesh
+		rim.material_override = rim_mat
+		rim.scale = Vector3.ONE * 1.6
+		rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		d.add_child(rim)
+	# The landing spot is a cross, not a ring: rings and discs on the ground always mean danger.
+	landing_ring = Node3D.new()
 	landing_mat = CharacterModel.overlay_mat(Color(1, 1, 1), 0.85)
-	landing_ring.material_override = landing_mat
-	landing_ring.scale = Vector3(1.0, 0.3, 1.0)
-	landing_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	guide.add_child(landing_ring)
+	for arm in 2:
+		for layer in 2:
+			var bar := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(1.0, 0.04, 0.16) + (Vector3(0.14, 0.0, 0.12) if layer == 0 else Vector3.ZERO)
+			bar.mesh = bm
+			bar.material_override = rim_mat if layer == 0 else landing_mat
+			bar.position.y = -0.01 if layer == 0 else 0.0
+			bar.rotation.y = PI * 0.25 + arm * PI * 0.5
+			bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			landing_ring.add_child(bar)
 	guide.visible = false
 
 
@@ -862,6 +920,9 @@ func _update_aids(delta: float) -> void:
 	var ground_y: float = world.ground_height_at(global_position)
 	marker_ring.global_position = Vector3(global_position.x, ground_y + 0.04, global_position.z)
 	marker_ring.rotate_y(delta * 1.5)
+	var threatened: bool = world.in_danger(global_position)
+	marker_mat.albedo_color = footprint_color(threatened, world.time_alive)
+	marker_ring.scale = Vector3(1.0, 0.3, 1.0) * (1.15 if threatened else 1.0)
 	marker_arrow.position = Vector3(0.0, 2.25 + sin(anim_t * 0.6) * 0.12, 0.0)
 	marker_arrow.rotation.y += delta * 2.0
 
@@ -906,10 +967,20 @@ func _update_aids(delta: float) -> void:
 	landing_ring.global_position = Vector3(land.x, land_h + 0.05, land.z)
 	var gold := has_target or pounding
 	landing_mat.albedo_color = Color(1.0, 0.8, 0.15, 0.95) if gold else Color(1, 1, 1, 0.85)
+	# Red when the guardian would land inside an incoming attack.
+	if world.in_danger(land):
+		landing_mat.albedo_color = Color(1.0, 0.15, 0.2, 1.0)
 	var s := 1.4 if gold else 1.0
 	if pounding:
 		s = 2.0
-	landing_ring.scale = Vector3(s, 0.3, s)
+	landing_ring.scale = Vector3(s, 1.0, s)
+
+
+## Gold normally; flashing red while the guardian's centre is inside a warned attack.
+static func footprint_color(threatened: bool, t: float) -> Color:
+	if not threatened:
+		return Color(FOOT_SAFE, 0.9)
+	return Color(FOOT_DANGER, 0.75 + 0.25 * absf(sin(t * 12.0)))
 
 
 static func _time_to_height(y0: float, vy: float, h: float, grav: float) -> float:

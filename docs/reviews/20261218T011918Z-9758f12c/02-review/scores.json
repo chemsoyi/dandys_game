@@ -1,0 +1,209 @@
+{
+  "gameplay": {
+    "score": 3,
+    "evidence": "In garden-review.mp4 00:09\u201300:22, Wriggle jumps between approaching enemies, collects crystals, evolves Mud Burst and continues attacking while moving. At 00:27\u201300:38 the Rot King repeatedly telegraphs a slam, attacks and becomes dazed. By 00:52\u201301:03, a very large mass of pursuing enemies has formed and most of the boss bar is still full. In map2-review.mp4 00:29\u201300:41, Glim makes visible incremental progress against the Golem but loses 22 HP amid overlapping ice strikes at 00:31.43. In map3-review.mp4 00:29\u201300:41, Lilypip clears numerous smaller enemies close to the Beetle with almost no visible reduction in the boss bar. Buzzby encounters a similar disparity in map4-review.mp4 00:28\u201300:41. Plume navigates successive charge lanes and burning ground in map5-review.mp4 00:28\u201300:41. Map6-review.mp4 demonstrates three boss defeats and a completed run, but its deliberately weakened bosses are not evidence of normal encounter balance.",
+    "strengths": "The combination of automatic attacks, moving through a crowd, controlled jumps, stomps and dashes gives the player several things to do beyond aiming. The trajectory preview, moving ground reference and shadows make vertical movement substantially more understandable than an unmarked 3D jump. The bosses have recognizable preparation, impact and recovery beats. Charge arrows and the expanding timing rings are particularly useful warnings. Crystals, immediate damage numbers, attack effects and the evolution burst provide frequent positive feedback. The guardians visibly differ in movement and attack presentation.",
+    "issues": [
+      {
+        "issue": "Boss-directed progress remains highly inconsistent and difficult to understand across guardians.",
+        "impact": "Lilypip and Buzzby can visibly clear nearby enemies for much of an encounter while the boss bar appears nearly stationary. Even evolved Wriggle spends a long time fighting without removing much of the Rot King's health. Players cannot readily distinguish poor positioning, attacks being diverted to smaller enemies, missed vertical connections and insufficient damage. The footage does not establish which is responsible.",
+        "fix": "Instrument each attack with eligible targets, selected target, range and height difference, whether it connected, damage and the boss's vulnerability state. Compare equal-level guardians against the same boss with and without surrounding enemies. Add a short contrasting loss segment and identifiable boss-hit response to the health bar. Correct target selection or collision failures first, then tune damage per usable opportunity rather than reducing all boss health."
+      },
+      {
+        "issue": "Pursuers accumulate into tightly packed, overlapping masses, most severely in Sunny Garden.",
+        "impact": "At garden-review.mp4 00:40\u201300:45 and 00:51\u201301:03 the mob forms a nearly continuous moving wall around the boss and mushrooms. Individual approach directions and openings become difficult to judge. The new outlines help identify the exterior of the group but do not restore space within it. Similar smaller groups occur in the Grove and Volcano.",
+        "fix": "Use short-range separation, obstacle-aware pursuit and a limited number of close approach positions. Let excess pursuers flank, briefly wait or approach on a different cadence. Measure crowd density around the guardian and around obstacles. Preserve small clusters so stomps and area attacks remain satisfying."
+      },
+      {
+        "issue": "Damage feedback still makes the amount easier to identify than the cause or safety rule.",
+        "impact": "At map2-review.mp4 00:31.10\u201300:31.77, Glim is visibly elevated over overlapping warning circles immediately before the 80-to-58 HP change. At map5-review.mp4 00:10.50\u201300:11.25, Plume loses 10 HP as the footprint crosses a glowing pool. The latter is relatively inferable, but neither sequence clearly explains which elevation, contact or timing makes a hit valid. This weakens the player's ability to learn from mistakes.",
+        "fix": "Give damaging events an explicit category and source in the combat system. Briefly pair the existing red number with a source icon or directional impact cue. Show whether a jump or flight is currently safe against a ground-only attack, separately from whether the character is simply above the ground. Match the displayed warning volume to the damage test on platforms, in flight and along the boundary."
+      },
+      {
+        "issue": "Boss recovery is advertised more clearly than the reward for exploiting it.",
+        "impact": "The Rot King's DAZED! state is easy to notice in garden-review.mp4 00:42\u201300:43, 00:46\u201300:47 and 00:56\u201300:57, but the crowd often occupies the approach and the player gets little visible information about the remaining opportunity. At 00:57 a 60 appears near the crown, but the relationship between that hit, the daze and the player's best action is not obvious. Leaving danger is clearer than deciding when to re-engage.",
+        "fix": "Show a short persistent vulnerability indicator on the boss or bar, distinguish successful bonus hits, and make a viable route in and out part of the encounter design. If there is no bonus for a particular recovery state, communicate its actual benefit rather than implying one. Test a guardian-specific counter opportunity, such as a well-timed stomp, without making it the only valid attack."
+      }
+    ],
+    "plan": "To reach 3.5, make reliable boss interaction and understandable damage the norm across the ordinary-health encounters, with crowd compression limited to deliberately exceptional waves. Start with a repeatable encounter harness and an explicit targeting and damage-state model. Then tune enemy approach timing and boss recovery together so a successful dodge creates a meaningful offensive decision. As an experiment, compare the current recovery with a short, clearly indicated counter window that rewards either a precision stomp or sustained ranged attacks. Preserve the ability to keep moving while attacking and the existing readable windups.",
+    "verification": "Run fixed-seed Medium encounters for each guardian against each normal-health boss, first alone, then with a standard crowd and finally near raised terrain. Record attack opportunities, boss-directed hit rate, damage during recovery, time to remove each quarter of health and the fraction of attacks consumed by smaller enemies. Investigate outliers rather than requiring identical damage. Repeat slams, ice strikes, charges and lava crossings while grounded, jumping, flying and standing on platforms; compare the displayed safe state against the actual hit frame. In human tests, ask players to identify the cause of each hit and what they can do during recovery before showing telemetry. Target at least 90% correct identification, fewer prolonged periods of eligible attacks with no boss progress and fewer completely blocked approaches, while retaining multihit stomps and successful escapes. Retest at normal boss timing as well as accelerated timing.",
+    "confidence": "Medium. The repeated visual patterns and damage changes are clear, but these are bot-controlled, accelerated encounters with different guardians, equipment and maps. The footage cannot establish input feel, the underlying targeting rules, normal run pacing or a definitive balance ranking. The Core's modified health is excluded from balance comparisons."
+  },
+  "content": {
+    "score": 3,
+    "evidence": "garden/2_select.png shows thirteen distinct guardians, a clear initial choice between Wriggle and Munch and eleven later locks. garden/2b_maps.png shows six stages, three difficulties, boss identities, clear status, enemies and hazards. garden/4_levelup.png contrasts an evolution with a stomp upgrade and dash recharge. In map3-review.mp4 00:16\u201300:23, circular hazards and sandy terrain precede the Beetle's charge and burning trail at 00:29\u201300:33. map4-review.mp4 00:32\u201300:34 and 00:39\u201300:41 adds clustered follow-up attacks to the Rot King. map5-review.mp4 00:28\u201300:34 shows successive charge directions and persistent fire. map6-review.mp4 00:23\u201300:32, 00:44\u201300:52 and 01:04\u201301:18 presents the three bosses in sequence, with a curse visible at 00:32.50 and a build summary at 01:19.50. Quick Step appears at 00:28.27 and 01:07 in that run.",
+    "strengths": "The guardians are visually appealing and their roles are easy to distinguish. Flight, chained attacks, projectiles and ground-focused attacks give real substance to the roster. The first unlock condition is unusually clear, and being able to start on any of the displayed maps gives the player considerable choice. The three-card offers are quick to compare, weapon upgrades show concrete changes, and the victory screen records the completed build. Ice strikes, sand hazards, fiery routes, wisps, curses and boss variants provide recognizable differences between runs. The Volcano's repeated charge and trail interaction is particularly promising.",
+    "issues": [
+      {
+        "issue": "Stage variety is still stronger in presentation and hazard density than in the fundamental decisions required to complete encounters.",
+        "impact": "Six stages share three headline bosses. The Grove and Volcano rematches do introduce real variations, but much of the early play still consists of moving away from similar pursuing groups and much of the boss response is leaving a circle or lane. The observed Core sequence reuses the three opponents. This limits the amount of new strategy a player can anticipate when changing stages.",
+        "fix": "Build each rematch around one interaction that changes how players use the arena, not simply another attack marker. Develop the Volcano's existing persistent fire and return charge into a deliberate route-planning challenge. Give the Grove's follow-up strikes a learnable safe-space pattern. Introduce each interaction in an earlier wave. Experiment with a Core transition that combines previously learned rules without requiring three bosses to be active simultaneously."
+      },
+      {
+        "issue": "The upgrade interface describes numerical growth better than changes in attack behavior or the cumulative value of repeatable blessings.",
+        "impact": "The corrected Mudslide card shows damage and interval, but does not say how the evolved attack behaves. The weapon's size comparison is no longer displayed. Quick Step is offered more than once in map6-review.mp4 with the same generic percentage, while the final build lists it without an effective cooldown or rank. 'Suits Sprig!' or 'Suits Wriggle!' offers little explanation of the synergy. Players can compare immediate numbers but have less information for planning a build.",
+        "fix": "Add one concise line explaining the evolution's actual behavior, or say explicitly that it strengthens the existing attack. Expose any additional changed statistics through a detail view rather than overflowing the card. For repeatable bonuses, show current-to-result values and rank where applicable. Replace generic suitability copy with a concrete interaction. Introduce a few alternatives that change targeting, movement or attack behavior rather than only adding percentages."
+      },
+      {
+        "issue": "Longer-term guardian progression is not visible enough on the fresh-save overview.",
+        "impact": "The first clear reward is understandable, but the eleven other locked names do not show an attainable next goal on the overview. The map tiles identify bosses and clear status without connecting them to a desired guardian. A player looking forward to Buzzby or Plume cannot plan a route from the demonstrated screens alone.",
+        "fix": "Show the next attainable unlock and progress on the selection screen and mark qualifying map tiles. Allow a selected locked guardian to lead to the relevant stage or objective. Reuse existing requirement data if detailed inspection already provides it; that interaction is not demonstrated here."
+      }
+    ],
+    "plan": "To reach 3.5, give each rematch a distinct, teachable decision and make the next unlock and the consequences of a build choice understandable without external knowledge. Prioritize differentiating the existing fights over adding more roster entries. Experiment with one behavior-changing blessing for each of several different guardian families and with an encounter transition in the Core that tests a combination of learned skills. Capture normal-length runs before deciding whether additional wave types or pacing changes are necessary; the early boss schedule is a review condition, not a demonstrated production defect.",
+    "verification": "Have fresh-save players choose a starter, name the first reward, select a later guardian they want and identify the objective and stage needed to earn it. Check whether they can do this without outside instructions. Present evolution and repeated blessing offers and ask players to predict the next attack and effective cooldown; compare their answers with the resulting build. Run counterbalanced sessions on Garden/Grove and Dunes/Volcano with the same guardian and normal timing. Ask players to describe the new rule and observe whether they actually change routes or tactics. Check that the Core combination remains comprehensible and that players can still recognize enemy warnings and complete runs with several different build strategies.",
+    "confidence": "Medium. The roster, map overviews, sampled upgrades and encounter variants are directly visible. The fresh save does not inspect every lock, the other saves are already unlocked, and automated rotating choices do not reveal human build preferences. Normal-length progression, chest rewards, all possible evolutions and replay behavior are not established."
+  },
+  "usability": {
+    "score": 3,
+    "evidence": "garden/3_gameplay.png now labels the XP strip and explicitly says 'ROT KING ARRIVES IN 0:05'. garden/4_levelup.png keeps both Mudslide comparison lines within the card. garden/7_jump_guide.png shows the outlined dotted trajectory and separate white and yellow circles. In phone-review.mp4 00:01\u201300:03 the guardian and map rows scroll horizontally, with partially visible cards and small detail text. The emulated controls move, jump and dash at 00:03\u201300:07; the pause settings change from 85%/35% to 100%/50% at 00:07.50\u201300:07.75. phone/13_touch_pause.png and phone/15_touch_play.png show the corresponding layouts. map4/3_gameplay.png shows Buzzby's simultaneous Dash, Flight and Sting meters. In map6-review.mp4 01:17.60\u201301:17.70 the remaining boss bar disappears with the defeat banner, followed by clean results at 01:19.50. Across the audio tracks, the entry buzz is brief and the music returns promptly, although conspicuous high-pitched effects and the coarse warning sound remain audible in busy sequences.",
+    "strengths": "The large desktop buttons, consistent card layout, highlighted selection, numbered upgrade choices and dimmed backgrounds work well. The evolution text now fits its card. The XP label, explicit countdown wording and immediate removal of defeated boss health are useful corrections. The touch interface provides separate movement and action areas, a reachable pause control, adjustable opacity and size, and a touch-specific level-up instruction. The trajectory is particularly useful against garden ground. The soundtrack is lively, level-up and victory motifs are distinct, and the boss cue no longer monopolizes the soundtrack for a long interval.",
+    "issues": [
+      {
+        "issue": "Position, landing, timing and hazard indicators still rely on too many overlapping circles.",
+        "impact": "In map2-review.mp4 00:31.10\u201300:31.60, the white landing reference, yellow footprint and multiple pink and icy circles intersect. The problem becomes more pronounced in map4-review.mp4 00:32.75\u201300:33.75 and map6-review.mp4 00:47.50\u201300:49.50, where the guardian is close to several warning and impact rings. On bright sand and ice the white trajectory also has less separation than on the garden. Players must interpret several similar shapes precisely when they have the least time.",
+        "fix": "Keep the useful dotted path and notched danger boundary. Make the current footprint a smaller solid or segmented symbol, the predicted landing a crosshair or four-corner target, and the attack timer a visually distinct fill or contracting edge. Apply adaptive light/dark outlines to the trajectory. Reduce decorative spring and impact circles near the active landing destination and provide a separate indication of ground-attack safety."
+      },
+      {
+        "issue": "The phone selection flow compresses important details and leaves the extent of the horizontal rows implicit.",
+        "impact": "At phone-review.mp4 00:01.70, the selected Munch card sits at the left edge and the opposite end of the row is cut off. At 00:02.20 the fourth map is only partly visible. The yellow strip suggests scrolling, but the number and position of available options are not obvious. Small statistics and instructional lines are harder to scan than the navigation buttons. Changing touch-button size does not address text density.",
+        "fix": "Snap the selected item fully into view with edge padding after a swipe. Add a position count or explicit chevrons and retain the existing scroll feedback. Reflow the selected guardian's signature ability and core statistics into larger lines, with secondary information accessible on demand. Set a minimum text size independently of joystick and action-button scaling."
+      },
+      {
+        "issue": "The HUD is more understandable but still gives competing information similar visual weight.",
+        "impact": "The clock and countdown are explicitly worded but remain within the same prominent capsule. Buzzby's three conditional resource bars join health, weapon, XP, level and clear count at the top of the screen. At map6-review.mp4 00:32.50 an important JAMMED curse explanation is behind the level-up overlay. A player can understand the individual labels yet miss a temporary rule change or have to scan away from the action to find a resource.",
+        "fix": "Keep the new XP label and boss wording, but separate the quieter elapsed time from the urgent countdown. Group action resources with their respective actions or show conditional meters near the guardian only when relevant. Queue transient curse and swarm messages across modal screens, or repeat their essential information on resume. Preserve the immediate boss-bar removal on defeat."
+      },
+      {
+        "issue": "Several audio effects remain disproportionately prominent or difficult to distinguish in dense play.",
+        "impact": "The coarse entry sound around 00:23 in the map recordings is shorter, but still interrupts the musical line. Repeated bright effects in map2-review.mp4 00:29\u201300:39 and map6-review.mp4 00:44\u201300:54 compete with impacts. A sustained harsh tone around map6-review.mp4 00:41\u201300:43 is particularly conspicuous during the swarm announcement. The demonstrated pause screen provides a music toggle but no independent effects setting.",
+        "fix": "Retain the shorter entry cue, but give the swarm warning a less abrasive, clearly differentiated sound. Apply a shared loudness and concurrency budget to routine attacks, pickups and hits, with damage and imminent warnings taking priority. Provide separate music and effects levels in the accessible settings flow if they are not available elsewhere. Keep the distinctive upgrade and victory motifs."
+      }
+    ],
+    "plan": "To reach 3.5, establish a consistent visual language that works during overlapping attacks, not just in isolated jumps. Treat the phone as its own information layout rather than a compressed desktop menu. Specify priority rules for persistent status, announcements and modal interruptions, and create a corresponding sound-priority hierarchy. As an experiment, compare a compact contextual flight meter and action-linked cooldowns against the existing top-left stack. Preserve desktop shortcuts and the current touch customization rather than replacing working interactions.",
+    "verification": "Replay identical jumps on grass, ice, sand and dark ground with several simultaneous warning fields. Freeze frames at takeoff, peak and impact and ask testers to locate the current position, predict the landing and identify the next damaging boundary. Target at least 90% correct responses before live avoidance tests. Test the two selection rows at 844\u00d7390 and narrower supported landscape sizes, with different text scales and all touch-control sizes; ensure every option can be reached, settled selections are fully visible and no comparison crosses its card. Trigger level-ups during curse and swarm announcements and confirm that players see the information after resuming. Frame-step all three Core defeats and verify no nonzero health survives into a defeat banner. Conduct matched audio tests with music on and off, asking listeners to identify damage, danger, pickups and level-up sounds in a dense encounter; check that the melody remains audible without sacrificing urgent warnings.",
+    "confidence": "High for the visible layouts, repeated visual conflicts, boss-bar transition and audible mix within these recordings. Medium for the practical effect on touch users: the phone is emulated, and there is no physical-device, finger-occlusion, accessibility-setting or human reaction-time evidence. Audio judgments concern the supplied mix, not measured playback on specific hardware."
+  },
+  "scenes": {
+    "score": 3,
+    "evidence": "The screenshots show strong palette changes, directional shadows, elevated platforms, recognizable silhouettes and depth blur. map4/3_gameplay.png and map4-review.mp4 00:14\u201300:24 show pale contours around the dark pursuers. map5-review.mp4 00:10\u201300:20 and map6-review.mp4 00:05\u201300:20 show the same contrast treatment on dark terrain. In garden-review.mp4 00:26.50\u201300:27.50 the foreground windmill hides Wriggle's body while the footprint and trajectory remain visible. At 00:56\u201300:58 the semi-transparent Rot King, opaque crown, labels, platform and crowd intersect. map3-review.mp4 00:31.50\u201300:36.50 and map6-review.mp4 00:46.50\u201300:50 show translucent Beetles occupying much of the foreground. At map5-review.mp4 00:32\u201300:36 orange exterior and sky take a substantial portion of the frame. The Frost Golem stays largely visible through map2-review.mp4 00:37\u201300:41 in this recording.",
+    "strengths": "The game has a coherent, cheerful toy-like 3D identity. The guardian lineup, large flowers, expressive mushrooms, ice, desert textures, luminous Grove and volcanic lighting immediately communicate different environments. Shadows, ground rings and perspective create useful height information. The new pale outlines materially improve the visibility of dark moving enemies, especially in Moonlit Grove. The camera generally follows movement smoothly, and selective transparency already prevents several large objects from completely covering the guardian.",
+    "issues": [
+      {
+        "issue": "Foreground objects and large bosses still obscure the area players need for movement and threat assessment.",
+        "impact": "The garden windmill can hide the guardian despite the surviving position ring. The Rot King's translucent cap still leaves its crown and name over the action. The Beetle's bright translucent silhouette, internal geometry and label sweep across the group in the Dunes and Core. Players can lose sight of contact positions, small attackers and the result of a landing even when the guardian marker is technically visible.",
+        "fix": "Extend the existing fade test from a single sightline to a protected volume covering the guardian, footprint, predicted landing and a small region of approaching threats. Include rotating blades, towers, boss accessories and nameplates. Use a local cutout or restrained edge outline through a boss instead of revealing its entire bright internal structure. Reposition labels away from the protected area while maintaining the boss's readable attack pose."
+      },
+      {
+        "issue": "Near the arena rim and during close boss approaches, framing gives too much space to exterior terrain or the foreground boss.",
+        "impact": "garden-review.mp4 00:26\u201300:28 and 00:34\u201300:37 shows substantial blue space beyond the rim. The Volcano sequence at 00:32\u201300:36 gives the orange surroundings a large share of the view while the usable escape route is compressed. The Core Beetle repeatedly extends below the frame around 00:45\u201300:50. These situations make it harder to judge routes and approaching threats, even if the directional arrow is available.",
+        "fix": "Bias the framing target gently toward playable ground near the edge. Widen slightly when a nearby boss and its imminent warning would otherwise be cropped. Bound and smooth these changes to avoid disturbing jump prediction or deliberate camera rotation. Keep the existing arrow for genuinely distant threats and distinguish an imminent off-screen attack if needed."
+      },
+      {
+        "issue": "The stages have more distinctive color and decoration than navigational structure.",
+        "impact": "The repeated rounded open field, circular raised formations, spring mushrooms and perimeter windmills are recognizable across otherwise different maps. A player can tell which biome they are in, but fewer terrain features help them identify which side they are on or suggest a materially different route through the stage.",
+        "fix": "Give each biome one distant orientation landmark and a distinctive arrangement of traversable terrain. Experiment with staggered ice terraces, a dune basin with a recognizable ridge, volcanic channels with multiple crossings and a central Core formation. Retain open fighting areas and ensure new structures do not make boss warnings or steering less reliable."
+      },
+      {
+        "issue": "Threat contrast is improved but not equally strong for every foreground effect and biome.",
+        "impact": "The pale outlines make dark enemies much easier to separate in the Grove and Volcano. However, at map2-review.mp4 00:29\u201300:35, the pale Golem, pale name, ice particles and light terrain still compete. Bright whitish boss fading in the Grove and Core can also become visually stronger than the small targets it is meant to reveal. In dense garden packs individual dark contours remain difficult to distinguish.",
+        "fix": "Keep the biome-dependent enemy outlines. Give the Golem and its name a slightly stronger local value boundary and contact shadow on snow. Reduce opacity and internal detail of faded boss surfaces, and attenuate decorative highlights near the guardian during dense combat. Tune the local contrast rather than globally changing the biome lighting."
+      }
+    ],
+    "plan": "To reach 3.5, first make the guardian and immediate escape route consistently visible through rim structures and close boss passes. Use a shared camera visibility system that understands the player's projected landing, warning volumes and large moving occluders. Then prototype one biome with genuinely different navigation and a unique orientation landmark before rebuilding all maps. Evaluate whether the proposed geometry improves route choice without adding blind corners. Preserve the strong visual identity, smooth follow behavior, existing shadows and effective dark-map outlines.",
+    "verification": "Create deterministic camera passes around every perimeter structure, including rotating blades, while walking, jumping, flying and predicting a landing. Repeat with each boss between the camera and guardian. Measure consecutive frames in which the guardian, landing point or nearest active warning is obscured; target no sustained loss of these references during a dodge. Compare the fraction of the view occupied by playable ground and the visibility of nearby warning boundaries before and after rim framing. Check that manual rotation and landing prediction do not shift unexpectedly. Present matched Grove, Volcano and snow frames at desktop and phone sizes and ask testers to identify the nearest threats. In the new terrain prototype, ask players to return to a landmark and choose two independent escape routes, then verify that pursuers and boss telegraphs still behave correctly.",
+    "confidence": "High for recurring occlusion, arena structure, outlines and framing in the recorded routes. Medium for general camera behavior because the bot does not demonstrate the full range of manual camera use, all possible routes or every guardian's maximum height."
+  },
+  "priorities": [
+    "Measure and correct boss-target acquisition, collision and damage opportunities across guardians at normal boss health; make successful boss hits and recovery rewards unmistakable.",
+    "Reduce sustained crowd compression with local separation, limited close approach positions and overflow behavior while preserving satisfying multihit attacks.",
+    "Unify jump safety, damage-source feedback and warning geometry, with distinct shapes for current position, landing and imminent impact.",
+    "Protect the guardian, projected landing and nearby threats from windmills and boss silhouettes; improve camera framing near the rim.",
+    "Give the Grove, Volcano and Core encounters distinct, teachable tactical decisions built on their existing variants and hazards.",
+    "Make evolution behavior, repeatable blessing outcomes and longer-term guardian unlock requirements visible at the point of choice.",
+    "Reflow phone selection and statistics, clarify horizontal navigation and prioritize temporary HUD messages across level-up interruptions.",
+    "Finish the audio priority and settings pass, particularly the sustained swarm warning and repeated high-frequency effects in crowded combat."
+  ],
+  "follow_up": [
+    {
+      "finding": "Boss progress is disproportionately difficult to see for some guardians.",
+      "status": "unchanged",
+      "evidence": "map3-review.mp4 00:29\u201300:41 shows Lilypip increasing the clear count with the Beetle bar nearly full; map4-review.mp4 00:28\u201300:41 shows similarly limited visible Rot King progress. garden-review.mp4 00:56\u201301:03 shows some reduction and a visible 60, but most of the bar remains. Glim's Golem bar decreases more visibly in map2-review.mp4 00:29\u201300:41. The weakened Core bosses cannot resolve this comparison."
+    },
+    {
+      "finding": "Enemies accumulate in dense, overlapping groups.",
+      "status": "unchanged",
+      "evidence": "garden-review.mp4 00:40\u201300:45 and 00:51\u201301:03 shows large, tightly compressed groups around the boss and mushrooms. map4-review.mp4 00:20\u201300:24 and map5-review.mp4 00:15\u201300:20 show smaller compressed groups. Better edge contrast does not change their spacing."
+    },
+    {
+      "finding": "Damage feedback identifies the amount more reliably than the reason.",
+      "status": "unchanged",
+      "evidence": "map2-review.mp4 00:31.10\u201300:31.77 shows overlapping ice warnings, an elevated Glim, a red 22 and a drop from 80 to 58 HP without a clear safe-height or source indication. Plume's 10-point loss at map5-review.mp4 00:10.75 is inferable from the lava but does not explicitly explain the damage rule. The earlier exact garden death is not reproduced in this run."
+    },
+    {
+      "finding": "The boss attack-and-recovery rhythm does not consistently present a clear player decision.",
+      "status": "unchanged",
+      "evidence": "In garden-review.mp4 00:42\u201300:57 the bot moves more than in the earlier description, but repeated warnings and DAZED! messages still do not show a persistent remaining counter window or an identifiable reward for entering it. The large crowd frequently lies between the guardian and boss."
+    },
+    {
+      "finding": "Six stages reuse three headline opponents and frequently establish similar pursuit patterns.",
+      "status": "unchanged",
+      "evidence": "garden/2b_maps.png confirms the roster distribution. map4-review.mp4 00:32\u201300:34 and map5-review.mp4 00:28\u201300:34 show worthwhile follow-up circles and successive charge/fire routes, but the main responses remain familiar. map6-review.mp4 00:23\u201301:18 still presents the three bosses sequentially, with hazards and a curse providing additional pressure."
+    },
+    {
+      "finding": "Evolution behavior and cumulative blessing outcomes are insufficiently explained.",
+      "status": "unchanged",
+      "evidence": "garden/4_levelup.png fits the card but provides only Mudslide damage and interval, with neither an attack-behavior description nor the previous size comparison. map6-review.mp4 00:28.27 and 01:07 show the same Quick Step percentage and suitability text, and the 01:19.50 summary lists Quick Step without an effective cooldown or rank."
+    },
+    {
+      "finding": "The longer-term guardian unlock path is difficult to plan from the overview.",
+      "status": "unchanged",
+      "evidence": "garden/2_select.png explains the first Sunny Garden reward but leaves eleven later guardians marked Locked. garden/2b_maps.png lists clear state and bosses without the next guardian objective. Detailed inspection of individual locks is not demonstrated, so its availability remains unknown."
+    },
+    {
+      "finding": "The evolution comparison visibly overflows its card.",
+      "status": "resolved",
+      "evidence": "garden/4_levelup.png shows both displayed Mudslide comparisons contained within the highlighted card, with padding below the interval line. garden-review.mp4 00:14 shows the corresponding level-up layout. This resolves the demonstrated clipping, although one previously displayed statistic is no longer shown."
+    },
+    {
+      "finding": "The phone flow compresses instructions and statistics and clips horizontally scrolling rows.",
+      "status": "unchanged",
+      "evidence": "phone-review.mp4 00:01.70 shows the selected guardian at the edge of the row with the far side clipped; at 00:02.20 the fourth map is partly visible. The thin yellow indicator remains. phone/15_touch_play.png and phone/13_touch_pause.png demonstrate usable adjustable controls, but small HUD labels and dense selection details remain."
+    },
+    {
+      "finding": "Position, trajectory, mushroom, timing and danger indicators compete for the same visual space.",
+      "status": "unchanged",
+      "evidence": "garden/7_jump_guide.png demonstrates a useful outlined guide in isolation. map2-review.mp4 00:31.10\u201300:31.60, map4-review.mp4 00:32.75\u201300:33.75 and map6-review.mp4 00:47.50\u201300:49.50 still show multiple overlapping circular references. The guide remains less conspicuous on bright sand and ice than against darker terrain."
+    },
+    {
+      "finding": "HUD hierarchy is uneven, XP is unlabeled and boss health can contradict the defeat banner.",
+      "status": "improved",
+      "evidence": "garden/3_gameplay.png now identifies XP and spells out the boss countdown. At map6-review.mp4 01:17.60 the Rot King bar is present; at 01:17.70 the defeat banner is visible and the bar is gone. The 01:19.50 results are clean. The clock and countdown still share a capsule, and map4/3_gameplay.png retains several simultaneous resource bars."
+    },
+    {
+      "finding": "The boss-entry buzz masks music and repeated high-pitched effects compete with important cues.",
+      "status": "improved",
+      "evidence": "The entry sound at approximately 00:23 in the map recordings and at 00:44 and 01:04 in map6-review.mp4 is short, with a prompt return of the musical line. Routine action sounds have audible gaps, but map2-review.mp4 00:29\u201300:39 and map6-review.mp4 00:44\u201300:54 remain busy. The latter also has a conspicuous sustained swarm tone around 00:41\u201300:43. phone/13_touch_pause.png still shows only a music toggle for audio."
+    },
+    {
+      "finding": "Foreground geometry interferes with important combat information.",
+      "status": "unchanged",
+      "evidence": "The earlier volcanic windmill crossing is not reproduced at the same time, but garden-review.mp4 00:26.50\u201300:27.50 directly shows a windmill hiding Wriggle. The crown and label still overlap the faded Rot King at 00:56\u201300:58. map3-review.mp4 00:31.50\u201300:36.50 and map6-review.mp4 00:46.50\u201300:50 show large translucent Beetles occupying the foreground."
+    },
+    {
+      "finding": "Camera framing gives too much space to exterior terrain or a foreground boss.",
+      "status": "unchanged",
+      "evidence": "The Golem remains much better framed in this particular map2-review.mp4 00:37\u201300:41 sequence, but garden-review.mp4 00:26\u201300:28 and 00:34\u201300:37, map5-review.mp4 00:32\u201300:36 and map6-review.mp4 00:45\u201300:50 still show substantial exterior space or a nearby boss cropped by the lower frame. Different bot routes prevent attributing the better Golem framing to a camera change."
+    },
+    {
+      "finding": "Threat contrast varies markedly by biome.",
+      "status": "improved",
+      "evidence": "map4/3_gameplay.png and map4-review.mp4 00:14\u201300:24 clearly show pale edges separating dark enemies from the Grove floor. map5-review.mp4 00:10\u201300:20 and map6-review.mp4 00:05\u201300:20 show corresponding benefits on dark terrain. The Golem and its label still compete with bright ice in map2-review.mp4 00:29\u201300:35, and overlapping groups remain harder to parse than isolated enemies."
+    },
+    {
+      "finding": "The visual identity changes more than the navigational identity between stages.",
+      "status": "unchanged",
+      "evidence": "The opening gameplay of map2-review.mp4, map3-review.mp4, map5-review.mp4 and map6-review.mp4 at 00:03\u201300:20 continues to show rounded open terrain, familiar raised formations and perimeter structures beneath distinct ice, sand, lava and purple treatments. The hazards change routing locally, but the observed navigational layouts remain closely related."
+    }
+  ]
+}
