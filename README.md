@@ -158,22 +158,24 @@ Open `project.godot` in Godot 4.8 and press **F5**, or from a terminal:
 
 ### Unlocking guardians
 
-On the first visit you pick a starter: **Wriggle** or **Munch**. Everyone else is locked (their cards say "Locked"; select one to see its requirement and progress). Clears are counted per map and difficulty; a clear on a harder difficulty also counts toward an easier requirement (Hard counts for Medium and Easy). New unlocks are announced on the victory screen.
+Both starters are available immediately. Select a locked card to see its goal. Wins and losses
+in all modes count toward personal challenges. Map challenges require Survival wins on any
+difficulty. Restarting or leaving a run early does not count. Existing unlocks and map clears carry over.
 
 | Guardian | How to unlock |
 |---|---|
-| Wriggle / Munch | Starter – the one you didn't pick: clear Sunny Garden once, on any difficulty |
-| Thistle | Clear Sunny Garden on Medium 5 times |
-| Glim | Clear Sunny Garden on Hard once |
-| Cobble | Clear Sunny Garden on Medium 3 times |
-| Lilypip | Clear Sunny Garden on Hard once |
-| Sprig | Clear Sunny Garden on Hard once |
-| Puffcap | Clear Moonlit Grove on Easy twice |
-| Zephyr | Clear Frosty Peaks on Easy 5 times |
-| Prickle | Clear Sunset Dunes on Medium twice |
-| Buzzby | Clear Sunny Garden on Medium 5 times playing as Glim |
-| Gourdon | Clear Ember Volcano twice, any difficulty |
-| Plume | Clear every map on Hard, clear Blight Core on Hard 5 times, and unlock every other guardian |
+| Wriggle / Munch | Available immediately |
+| Thistle | Survive 60 seconds in one run |
+| Glim | Clear Sunny Garden |
+| Cobble | Defeat 100 enemies across runs |
+| Lilypip | Stomp 20 enemies across runs |
+| Puffcap | Clear Moonlit Grove |
+| Zephyr | Clear Frosty Peaks |
+| Prickle | Clear Sunset Dunes |
+| Buzzby | Survive 60 seconds in two runs as Glim |
+| Sprig | Clear three different maps |
+| Gourdon | Clear Ember Volcano |
+| Plume | Clear all six maps |
 
 Progress is saved in `user://progress.cfg`; delete it to start over.
 
