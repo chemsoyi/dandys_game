@@ -195,6 +195,8 @@ static func add_island(parent: Node3D, radius: float, rng: RandomNumberGenerator
 	parent.add_child(deco)
 	if theme_id != "menu":
 		_add_horizon(deco, th, theme_id)
+	# Windmills belong to Sunny Garden; the other maps have their own landmark (see arena_layout.gd).
+	if theme_id == "garden":
 		for i in 6:
 			var angle := TAU * (i + 0.25) / 6
 			_windmill(deco, angle, radius + 2.6, th)
@@ -234,6 +236,7 @@ static func add_island(parent: Node3D, radius: float, rng: RandomNumberGenerator
 static func _windmill(parent: Node3D, angle: float, distance: float, th: Dictionary) -> void:
 	var mill := Node3D.new()
 	parent.add_child(mill)
+	mill.add_to_group("tall_props")
 	mill.rotation.y = angle
 	mill.position = Vector3.FORWARD.rotated(Vector3.UP, angle) * distance
 	var trim: Color = th["pillar_top"]

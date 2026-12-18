@@ -8,6 +8,7 @@ signal message(text: String)
 signal combo(count: int)
 
 const PlayerScript := preload("res://scripts/player.gd")
+const ArenaLayout := preload("res://scripts/arena_layout.gd")
 const EnemyScript := preload("res://scripts/enemy.gd")
 const WeaponScript := preload("res://scripts/weapon.gd")
 const GemScript := preload("res://scripts/gem.gd")
@@ -92,6 +93,8 @@ const HOLD_START := 2.5
 const HOLD_STEP := 1.15
 ## Scenery this close to the camera-to-guardian line fades (a wide band, not a thin ray).
 const VIEW_MARGIN := 1.6
+## How wide a windmill or landmark counts when it may block the view.
+const PROP_RADIUS := 3.5
 var crowd_grid := {}
 var close_count := 0
 var pollen: GPUParticles3D
@@ -121,6 +124,7 @@ func start(data: Dictionary, level_idx: int = 0, difficulty: String = "medium") 
 	rng.randomize()
 	Scenery.add_sky_and_sun(self, theme_id)
 	Scenery.add_island(self, ARENA_RADIUS, rng, theme_id)
+	ArenaLayout.add_landmark(self, theme_id, Scenery.theme(theme_id))
 	_build_arena()
 
 	player = PlayerScript.new()
@@ -163,13 +167,23 @@ func start(data: Dictionary, level_idx: int = 0, difficulty: String = "medium") 
 ## Climbable pillars and bounce mushrooms give the arena real height.
 func _build_arena() -> void:
 	var th := Scenery.theme(theme_id)
-	for i in int(map_data["pillars"]):
+	# Most maps have their own fixed arrangement; Sunny Garden scatters at random.
+	var plan := ArenaLayout.plan(theme_id)
+	for i in (plan.size() if not plan.is_empty() else int(map_data["pillars"])):
 		var terrace := i % 2 == 0
-		var spot := _free_spot(3.0 if terrace else 1.8, 6.0, ARENA_RADIUS - 4.0)
-		if spot == Vector3.INF:
-			continue
 		var r := rng.randf_range(1.1, 1.7)
 		var h := rng.randf_range(1.2, 2.2)
+		var spot := Vector3.INF
+		if plan.is_empty():
+			spot = _free_spot(3.0 if terrace else 1.8, 6.0, ARENA_RADIUS - 4.0)
+		else:
+			var step: Dictionary = plan[i]
+			spot = step["pos"]
+			r = step["r"]
+			h = step["h"]
+			terrace = step["terrace"]
+		if spot == Vector3.INF:
+			continue
 		var outer := r + (1.3 if terrace else 0.0)
 		var body := _static_obstacle(spot, outer, h * 0.4 if terrace else h)
 		var summit: StaticBody3D = body
@@ -209,8 +223,9 @@ func _build_hazards() -> void:
 	elif hazard == "quicksand":
 		kind = "quicksand"
 		count = 4
+	var planned := ArenaLayout.pools(theme_id)
 	for i in count:
-		var spot := _free_spot(2.4, 6.0, ARENA_RADIUS - 3.0)
+		var spot: Vector3 = planned[i] if i < planned.size() else _free_spot(2.4, 6.0, ARENA_RADIUS - 3.0)
 		if spot == Vector3.INF:
 			continue
 		var z = ZoneScript.new()
@@ -473,6 +488,21 @@ func _fade_occluders(delta: float) -> void:
 		for mi in (o["body"] as Node).find_children("*", "MeshInstance3D", true, false):
 			(mi as GeometryInstance3D).transparency = fade
 	_fade_boss(delta, cam, pl)
+	_fade_props(delta, cam, pl)
+
+
+## Windmills and landmarks on the rim fade when they stand between the camera and the guardian.
+func _fade_props(delta: float, cam: Vector2, pl: Vector2) -> void:
+	for prop in get_tree().get_nodes_in_group("tall_props"):
+		var at: Vector3 = (prop as Node3D).global_position
+		var target := 0.75 if _blocks_view(cam, pl, Vector2(at.x, at.z), PROP_RADIUS) else 0.0
+		var fade: float = prop.get_meta("fade", 0.0)
+		if absf(fade - target) < 0.01:
+			continue
+		fade = move_toward(fade, target, delta * 4.0)
+		prop.set_meta("fade", fade)
+		for mi in (prop as Node).find_children("*", "GeometryInstance3D", true, false):
+			(mi as GeometryInstance3D).transparency = fade
 
 
 ## A big boss between the camera and the guardian turns partly see-through, keeping its outline.

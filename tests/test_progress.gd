@@ -63,6 +63,28 @@ func _initialize() -> void:
 	assert(evolve.begins_with("Damage") and evolve.contains("→") and evolve.count("\n") == 1, "The evolution card lists two changes, so it fits its card")
 	assert(mud.level == GameData.MAX_WEAPON_LEVEL - 1, "Describing the evolution leaves the weapon as it was")
 	mud.free()
+	var Layout := load("res://scripts/arena_layout.gd")
+	assert(Layout.plan("garden").is_empty(), "Sunny Garden keeps its random scatter")
+	for theme: String in ["frost", "desert", "night", "volcano", "core"]:
+		var plan: Array = Layout.plan(theme)
+		assert(plan.size() >= 4, "%s has its own layout" % theme)
+		for i in plan.size():
+			var a: Dictionary = plan[i]
+			var outer: float = float(a["r"]) + (1.3 if a["terrace"] else 0.0)
+			var at: Vector3 = a["pos"]
+			assert(at.length() + outer < Arena.ARENA_RADIUS - 1.0, "%s: every piece is inside the arena" % theme)
+			assert(at.length() > outer + 3.0, "%s: the start stays clear" % theme)
+			for j in range(i + 1, plan.size()):
+				var b: Dictionary = plan[j]
+				var gap: float = at.distance_to(b["pos"]) - outer - float(b["r"]) - (1.3 if b["terrace"] else 0.0)
+				assert(gap > 1.5, "%s: room to run between pieces" % theme)
+			for lava: Vector3 in Layout.pools(theme):
+				assert(at.distance_to(lava) > outer + 2.6, "%s: rocks stand clear of the lava" % theme)
+	var stairs: Array = Layout.plan("frost")
+	for i in range(1, stairs.size()):
+		assert(float(stairs[i]["h"]) > float(stairs[i - 1]["h"]) and float(stairs[i]["h"]) - float(stairs[i - 1]["h"]) < 0.8,
+			"Frosty Peaks climbs in small steps")
+	assert(Layout.LANDMARK_DISTANCE - 5.0 > Arena.ARENA_RADIUS, "Landmarks stay outside the play area")
 	var Enemy := load("res://scripts/enemy.gd")
 	var night: StandardMaterial3D = Enemy.outline_for("night")
 	var frost: StandardMaterial3D = Enemy.outline_for("frost")
