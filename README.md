@@ -1,6 +1,9 @@
 # Garden Guard
 
-A 3D survivor-like made in **Godot 4.8** (GDScript). Start with one of two starter guardians, unlock eleven more and hold off waves of the Blight until the Rot King appears, then defeat it.
+A 3D survivor-like made in **Godot 4.8** (GDScript). Start with one of two starter guardians, unlock eleven more and hold off waves of the Blight until the map boss appears, then defeat it.
+
+Most of the game code was written with [Claude Code](https://claude.com/claude-code), working within the
+rules in [AGENTS.md](AGENTS.md): tests, verification, a review gate and a commit for every change.
 
 ## Growing your garden
 
@@ -9,7 +12,7 @@ On the map screen, press **Mode** to cycle through three ways to play.
 | Mode | Goal | Progress |
 | --- | --- | --- |
 | Survival | Defeat the map's bosses | Unlock guardians and plant one flower for each distinct map and difficulty cleared, up to 18 |
-| Boss Rush | Defeat the Rot King, Frost Golem and Magma Beetle in sequence | Fastest clear per map and difficulty. Between fights you heal up to 15 HP and earn a blessing |
+| Boss Rush | Defeat three bosses starting with your selected map and following map order, wrapping after map six | Fastest clear per map and difficulty. Between fights you heal up to 15 HP and earn a blessing |
 | Endless | Survive waves and recurring bosses | Longest survival per map and difficulty |
 
 Every defeated enemy leaves a flower. Each **Bloom** at 15 more defeats heals up to 5 HP and slows nearby ordinary enemies for two seconds. The home garden on the title screen reflects Survival victories, including earlier saves.
@@ -28,9 +31,32 @@ Pause and tap **Music** or **SFX** to cycle that volume in 25% steps. The game r
 
 ## Local pre-commit checks
 
-The hook checks a temporary copy of the staged files. It runs GDScript lint,
-Godot import and type checks, and Python and Godot unit tests. CI handles
-gameplay simulations, browser tests and exports.
+The hook checks a temporary copy of the staged files. It runs code
+verification, GDScript lint, Godot import and type checks, Python and Godot unit
+tests, and a check for new untyped GDScript calls. CI repeats these checks and
+also runs gameplay simulations, browser tests and exports.
+
+Code verification ([`tools/verify_code.py`](tools/verify_code.py)) blocks a commit that adds:
+
+- **Secrets:** API keys, tokens, private keys, passwords written into code, or files like `.env`.
+- **Risky calls:** shell commands, `eval`, unsafe deserialization, turned-off TLS checks,
+  `${{ }}` inside workflow `run:` scripts.
+- **Hallucinated references:** Python imports, functions and `res://` paths that do not exist, tool
+  paths in docs and workflows that do not exist, and more untyped GDScript calls than
+  [`tools/strict_baseline.json`](tools/strict_baseline.json) allows. Godot can only check that a
+  method exists when the value has a type.
+- **Possible infinite loops:** `while` loops that never change their condition, and network calls
+  without a timeout.
+
+If a finding is intended, add `verify: allow <reason>` in a comment on that line. After removing
+untyped calls, run `python tools/verify_code.py --update-baseline` to lower the allowed counts.
+Run `python tools/verify_code.py --strict` to check without committing.
+
+Commits made from Claude Code (where `CLAUDECODE=1`) also pass a review gate
+([`tools/review_gate.py`](tools/review_gate.py)). The hook blocks code that has not been reviewed
+with `/code-review` and `/security-review` and then approved with
+`python tools/review_gate.py approve`. Changing the staged code needs a new review. Your own
+commits outside Claude Code are not affected.
 
 For a fresh Windows clone with Python and Godot 4.8 installed, run in PowerShell
 from the repository root. Set `GODOT_BIN` to the full console executable path
@@ -158,22 +184,24 @@ Open `project.godot` in Godot 4.8 and press **F5**, or from a terminal:
 
 ### Unlocking guardians
 
-On the first visit you pick a starter: **Wriggle** or **Munch**. Everyone else is locked (their cards say "Locked"; select one to see its requirement and progress). Clears are counted per map and difficulty; a clear on a harder difficulty also counts toward an easier requirement (Hard counts for Medium and Easy). New unlocks are announced on the victory screen.
+Both starters are available immediately. Select a locked card to see its goal. Wins and losses
+in all modes count toward personal challenges. Map challenges require Survival wins on any
+difficulty. Restarting or leaving a run early does not count. Existing unlocks and map clears carry over.
 
 | Guardian | How to unlock |
 |---|---|
-| Wriggle / Munch | Starter – the one you didn't pick: clear Sunny Garden once, on any difficulty |
-| Thistle | Clear Sunny Garden on Medium 5 times |
-| Glim | Clear Sunny Garden on Hard once |
-| Cobble | Clear Sunny Garden on Medium 3 times |
-| Lilypip | Clear Sunny Garden on Hard once |
-| Sprig | Clear Sunny Garden on Hard once |
-| Puffcap | Clear Moonlit Grove on Easy twice |
-| Zephyr | Clear Frosty Peaks on Easy 5 times |
-| Prickle | Clear Sunset Dunes on Medium twice |
-| Buzzby | Clear Sunny Garden on Medium 5 times playing as Glim |
-| Gourdon | Clear Ember Volcano twice, any difficulty |
-| Plume | Clear every map on Hard, clear Blight Core on Hard 5 times, and unlock every other guardian |
+| Wriggle / Munch | Available immediately |
+| Thistle | Survive 60 seconds in one run |
+| Glim | Clear Sunny Garden |
+| Cobble | Defeat 100 enemies across runs |
+| Lilypip | Stomp 20 enemies across runs |
+| Puffcap | Clear Moonlit Grove |
+| Zephyr | Clear Frosty Peaks |
+| Prickle | Clear Sunset Dunes |
+| Buzzby | Survive 60 seconds in two runs as Glim |
+| Sprig | Clear three different maps |
+| Gourdon | Clear Ember Volcano |
+| Plume | Clear all six maps |
 
 Progress is saved in `user://progress.cfg`; delete it to start over.
 
@@ -188,11 +216,15 @@ After choosing a guardian you pick a map and a difficulty (**Easy / Medium / Har
 | 1 | Sunny Garden | – | Rot King |
 | 2 | Frosty Peaks | Slippery ice; blizzard gusts shove you downwind (shelter behind a pillar) | Frost Golem (ice boulder volleys + slam) |
 | 3 | Sunset Dunes | Quicksand pits slow you; Sand Burrowers open the map | Magma Beetle (telegraphed charges, fire trail) |
-| 4 | Moonlit Grove | Night; bounce mushrooms; a wandering moonbeam gives +40% damage inside it | Rot King (empowered) |
-| 5 | Ember Volcano | Lava pools, meteor showers, and three vents that erupt in turn (lure Blight onto them) | Magma Beetle (empowered) |
-| 6 | Blight Core | Meteor showers; three Blight Pylons call in Blight until broken (the last drops a chest) | Frost Golem → Magma Beetle → Rot King |
+| 4 | Moonlit Grove | Night; bounce mushrooms; a wandering moonbeam gives +40% damage inside it | Luna Moth |
+| 5 | Ember Volcano | Lava pools, meteor showers, and three vents that erupt in turn (lure Blight onto them) | Magma Beetle |
+| 6 | Blight Core | Meteor showers; three Blight Pylons call in Blight until broken (the last drops a chest) | Blight Eye |
 
-Weapons evolve when they reach level 5. Swarms are announced (horn + on-screen warning) at 0:40, 1:20, 2:00 and 2:40. Bosses arrive at 3:00 (the Blight Core has three, from 2:30); solid red circles and lanes on the ground warn of their attacks. Thrown shots (spores, ice boulders) are marked by a dashed ring in their own colour, with a reticle that closes in as they fall.
+Sidestep the Dune Scorpion’s line of stings. Stay inside the Luna Moth’s hollow ring or move outside it.
+Against the Blight Eye, move between the arms of the cross. The next cross rotates 45 degrees.
+Endless cycles through all six bosses starting on the selected map.
+
+Weapons evolve when they reach level 5. Swarms are announced (horn + on-screen warning) at 0:40, 1:20, 2:00 and 2:40. Bosses arrive at 3:00 (Blight Core starts at 2:30); solid red circles and lanes on the ground warn of their attacks. Thrown shots (spores, ice boulders) are marked by a dashed ring in their own colour, with a reticle that closes in as they fall.
 
 While airborne, a dotted arc shows your jump and a cross marks the landing spot – it turns gold when you're about to stomp an enemy, red when you'd land in an attack. The gold ring and yellow arrow always mark your guardian; the ring points at your centre (the point attacks test) and flashes red while you stand inside a warned attack.
 

@@ -1,12 +1,12 @@
 # Garden Guard — AI review and optimization
 
-**Current implementation** — The [local command](../tools/ai_optimize.py) loads configuration, submits prepared evidence to GPT-6.3 Astra and tracks review steps. The diagrams describe the broader design. Automatic game capture, Codex editing, test execution and rollback remain separate from this command. CI and releases are unchanged.
+**Current implementation** — The [local command](../tools/ai_optimize.py) loads configuration, submits prepared evidence to GPT-6.3 Astra and tracks review steps. The diagrams describe the broader design. Automatic game capture, Claude Code editing, test execution and rollback remain separate from this command. CI and releases are unchanged.
 
 The goal is a game that scores **at least 4 out of 5 in every category** on two consecutive evaluations of the same build. Every judge response gets its own report. The default limit is **10 cycles** per run, and a run can finish below target.
 
 ## Architecture
 
-The laptop runs the game, collects evidence, enforces limits, applies edits and stores reports. GPT-6.3 Astra evaluates recorded play through the paid OpenAI API. Codex edits the game locally using its existing ChatGPT sign-in. Both models use cloud inference. Only the local controller decides whether another cycle may start.
+The laptop runs the game, collects evidence, enforces limits, applies edits and stores reports. GPT-6.3 Astra evaluates recorded play through the paid OpenAI API. Claude Code edits the game locally using its existing Claude sign-in. Both models use cloud inference. Only the local controller decides whether another cycle may start.
 
 ```mermaid
 flowchart LR
@@ -15,17 +15,17 @@ flowchart LR
         Controller --> Game["Godot and Playwright"]
         Game --> Evidence["Clips, screenshots, metrics"]
         Controller --> Store[("Local reports and run state")]
-        Controller --> Editor["Codex CLI in isolated Git worktree"]
+        Controller --> Editor["Claude Code in isolated Git worktree"]
         Editor --> Tests["Lint, type checks and tests"]
         Tests --> Controller
     end
     subgraph Models["Cloud inference"]
         Judge["GPT-6.3 Astra judge"]
-        Codex["Codex model"]
+        Claude["Claude model"]
     end
     Evidence -->|"Selected game evidence and fixed rubric"| Judge
     Judge -->|"Scores and feedback"| Controller
-    Editor <-->|"Game code and approved findings"| Codex
+    Editor <-->|"Game code and approved findings"| Claude
     Controller --> Summary["Best tested commit and comparison report"]
     Summary --> Review["Developer review"]
     Review -->|"Approved changes"| PR["GitHub PR and existing CI"]
@@ -55,7 +55,7 @@ flowchart TD
     Pass -->|No| Limit{"Another cycle allowed?"}
     Limit -->|No| Stop
     Limit -->|Yes| Reserve["Persist cycle number and select findings"]
-    Reserve --> Edit["One bounded Codex edit session"]
+    Reserve --> Edit["One bounded Claude Code edit session"]
     Edit --> Check{"Diff, tests and performance acceptable?"}
     Check -->|No| Reject["Record failure and return to best tested commit"]
     Reject --> Limit
@@ -115,9 +115,9 @@ Use `--begin-edit` only when the command prints `edit`. The edit window includes
 
 | Control | Enforcement |
 | --- | --- |
-| Cycle count | Reserve a numbered cycle on disk **before** starting Codex. At 10, finish evaluating the last candidate and stop before starting cycle 11. |
+| Cycle count | Reserve a numbered cycle on disk **before** starting Claude Code. At 10, finish evaluating the last candidate and stop before starting cycle 11. |
 | Judge calls | One baseline plus at most one review per edit and one confirmation per passing build. With 10 cycles, at most 11 ordinary reviews and 11 confirmations. No automatic retries. The cost limit usually stops a run earlier. |
-| Time and cost | Bound every process and API call by the remaining wall time. Limit output tokens. Before a judge call, reserve its estimated maximum cost using configured model rates. Stop if the estimate is unavailable or exceeds the remaining allowance. Track actual usage separately. This estimate excludes Codex usage. |
+| Time and cost | Bound every process and API call by the remaining wall time. Limit output tokens. Before a judge call, reserve its estimated maximum cost using configured model rates. Stop if the estimate is unavailable or exceeds the remaining allowance. Track actual usage separately. This estimate excludes Claude Code usage. |
 | Stalled progress | Stop after the configured number of consecutive cycles without a better eligible build (default 5), including rejected edits. Record why each attempt failed. |
 | Restart | One process per run. Persist settings, counters and pending requests before work. Resume with the same limits. Never reset counters or silently repeat an interrupted API request. |
 | Review gate | No autonomous merge, release or upload. Push nothing automatically. Present the best tested commit for review, even if the goal is missed. |
@@ -170,7 +170,7 @@ Each run is stored in [docs/reviews/](reviews/), in a folder named `<UTC-time>-<
 
 Commit the reports **after the run ends**. A confirmation must use the same commit as the review before it, so a commit in between blocks it. The repository is public, so pushed reports are too.
 
-Use unique, immutable filenames for each review. Keep the raw response, validated JSON and a readable Markdown report together. Write reports before giving feedback to Codex. Never overwrite an earlier evaluation.
+Use unique, immutable filenames for each review. Keep the raw response, validated JSON and a readable Markdown report together. Write reports before giving feedback to Claude Code. Never overwrite an earlier evaluation.
 
 ```text
 <run-id>/
@@ -204,6 +204,6 @@ The **summary.md** currently shows the status, the scores, commit and cost of ea
 ## Access and rollout
 
 - Use the local `OPENAI_API_KEY` only in the judge client. Do not set it system-wide, where other tools could spend the credit. Exclude secrets, personal saves, microphone audio and unrelated desktop content from captures and reports. Use scratch profiles for gameplay.
-- Use the existing local Codex sign-in for edits. Validate availability of the chosen judge model, quota, pricing and capture tools before starting. Record the selected model ID in the run settings.
+- Use the existing local Claude Code sign-in for edits. Validate availability of the chosen judge model, quota, pricing and capture tools before starting. Record the selected model ID in the run settings.
 - First run a baseline-only evaluation to inspect the evidence and report. Next run one cycle to verify editing, testing, rollback and report persistence. Then enable the default 10-cycle allowance.
 - Before unattended use, test budget exhaustion, cancellation and resume, malformed feedback, a failed confirmation at the cycle limit, and a rejected edit. Verify that the controller cannot start an eleventh edit with the default settings.

@@ -2,7 +2,7 @@ extends CharacterBody3D
 ## A Blight creature. Chases the guardian, hurts on touch, and can be stomped from above.
 ## Special kinds: spitter (lobs bombs), bomber (explodes), shielder (armoured), wisp (flies),
 ## splitter (splits on death), burrower (travels underground, erupts under the guardian),
-## pylon (stands still and calls in more Blight). Bosses: boss (Rot King), golem (Frost Golem), beetle (Magma Beetle).
+## pylon (stands still and calls in more Blight). Each map has its own boss.
 
 const DAZE_TIME := 1.8
 const DAZE_BONUS := 1.5
@@ -10,7 +10,7 @@ const LIGHT_OUTLINE := ["night", "volcano", "core"]
 const ShotScript := preload("res://scripts/enemy_shot.gd")
 const ZoneScript := preload("res://scripts/zone.gd")
 const CrowdNav := preload("res://scripts/crowd_nav.gd")
-const BOSSES := ["boss", "golem", "beetle"]
+var marks: Array[Node3D] = []
 
 var kind := "slime"
 var hp := 20.0
@@ -87,7 +87,7 @@ func setup(k: String, w, difficulty: float, boss_power: float = 1.0) -> void:
 	power = boss_power
 	anim_t = randf() * 10.0
 	strafe = 1.0 if randf() < 0.5 else -1.0
-	is_boss = k in BOSSES
+	is_boss = GameData.BOSS_NAMES.has(k)
 	match k:
 		"slime":
 			_stats(16.0, 2.6, 8.0, 0.55, 1, Color(0.5, 0.35, 0.55))
@@ -110,6 +110,12 @@ func setup(k: String, w, difficulty: float, boss_power: float = 1.0) -> void:
 		"pylon":
 			_stats(150.0, 0.0, 6.0, 0.9, 12, Color(0.75, 0.3, 0.9))
 			summon_timer = 4.0
+		"scorpion":
+			_stats(3000.0, 2.7, 23.0, 1.7, 0, Color("ef973f"))
+		"moth":
+			_stats(3200.0, 2.2, 22.0, 1.65, 0, Color("96ffed"))
+		"eye":
+			_stats(3900.0, 2.1, 27.0, 1.9, 0, Color("ff4981"))
 		"boss":
 			_stats(3500.0, 2.3, 25.0, 1.9, 0, Color(0.9, 0.2, 0.3))
 		"golem":
@@ -226,9 +232,11 @@ func _physics_process(delta: float) -> void:
 		slow_t -= delta
 		spd *= 0.5
 	match kind:
-		"boss", "golem":
+		"boss", "golem", "scorpion", "moth", "eye":
 			if telegraphed:
 				spd = 0.0
+			elif kind == "moth" and dist < 8.0:
+				move = dir.cross(Vector3.UP) * (1.0 if slams % 2 == 0 else -1.0)
 		"spitter":
 			if dist < 6.0:
 				move = -dir
@@ -303,6 +311,10 @@ func _physics_process(delta: float) -> void:
 		"golem":
 			_slam_logic(delta, dist, 6.0, 5.0)
 			_golem_volley(delta, p)
+		"scorpion", "moth", "eye":
+			_pattern_logic(delta, dir)
+			if kind == "eye" and phase() >= 2:
+				_summon_logic(delta, "wisp" if phase() == 2 else "runner", 2, 10.0)
 		"beetle":
 			_beetle_charge(delta, p)
 			_summon_logic(delta, "bomber" if phase() >= 2 else "runner", 3, 9.0)
@@ -475,7 +487,7 @@ func _strike(spot: Node3D) -> void:
 	if not is_instance_valid(spot):
 		return
 	world.ring_effect(spot.global_position, STRIKE_RADIUS, burst_color, 0.35)
-	world.burst(spot.global_position, Color(0.6, 0.45, 0.3), 10, 5.0)
+	world.burst(spot.global_position, burst_color, 10, 5.0)
 	var p = world.player
 	var off: Vector3 = p.global_position - spot.global_position
 	if not dead and Vector2(off.x, off.z).length() < STRIKE_RADIUS and p.is_on_floor():
@@ -680,3 +692,60 @@ func can_hit(key: String, cooldown: float) -> bool:
 		return false
 	hit_times[key] = now
 	return true
+
+
+## Store offsets on the ground at windup. Scorpion strikes along a line, the
+## moth leaves an open centre, and the eye rotates its cross between attacks.
+static func strike_pattern(boss_kind: String, stage: int, turn: int, forward: Vector3) -> Array[Vector3]:
+	var spots: Array[Vector3] = []
+	match boss_kind:
+		"scorpion":
+			for i in range(-stage, 2):
+				spots.append(forward * (3.1 * i))
+		"moth":
+			for i in 4 + stage:
+				spots.append(forward.rotated(Vector3.UP, TAU * i / (4 + stage)) * 3.5)
+		"eye":
+			spots.append(Vector3.ZERO)
+			for i in 4:
+				var ray := Vector3.RIGHT.rotated(Vector3.UP, i * PI / 2.0 + turn * PI / 4.0)
+				spots.append(ray * 3.25)
+				if stage == 3:
+					spots.append(ray * 6.5)
+	return spots
+
+
+func _pattern_logic(delta: float, dir: Vector3) -> void:
+	match kind:
+		"scorpion":
+			body.get_node("Tail").rotation.x = 0.42 if telegraphed else sin(anim_t * 3.0) * 0.1
+		"moth":
+			body.get_node("LeftWing").rotation.y = sin(anim_t * 6.0) * 0.55
+			body.get_node("RightWing").rotation.y = -sin(anim_t * 6.0) * 0.55
+		"eye":
+			body.get_node("Crown").rotation.z += delta * (2.5 if telegraphed else 0.55)
+	slam_timer -= delta
+	if not telegraphed and slam_timer <= 1.35:
+		telegraphed = true
+		slam_timer = 1.35
+		var target: Vector3 = world.player.global_position
+		target.y = 0.0
+		var forward := dir if dir != Vector3.ZERO else Vector3.FORWARD
+		for offset in strike_pattern(kind, phase(), slams, forward):
+			var mark := Node3D.new()
+			mark.top_level = true
+			add_child(mark)
+			mark.global_position = target + offset
+			marks.append(mark)
+			world.warn_area(mark, STRIKE_RADIUS, slam_timer)
+		Sfx.play("warn", -4.0, 0.0)
+	elif telegraphed and slam_timer <= 0.0:
+		telegraphed = false
+		slams += 1
+		slam_timer = 5.4 - phase() * 0.45
+		for mark in marks:
+			_strike(mark)
+		marks.clear()
+		Sfx.play("slam", -3.0, 0.03)
+		world.shake(0.22)
+		_daze(DAZE_TIME)

@@ -56,6 +56,8 @@ jobs:
             godot --headless --check-only --script "$script" 2>&1 | tee "$RUNNER_TEMP/check.log"
             if grep -q 'ERROR:' "$RUNNER_TEMP/check.log"; then exit 1; fi
           done < <(git ls-files -z '*.gd')
+      - name: Verify code (secrets, security, references, loops, untyped calls)
+        run: python tools/verify_code.py --strict
       - name: Run unit and integration tests
         shell: bash
         run: |

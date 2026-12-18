@@ -168,7 +168,7 @@ func _start(a: PackedStringArray) -> bool:
 ## Returns [worked, value]. `main`, `world` and `player` can be used in the expression.
 func _eval(code: String) -> Array:
 	var world = main.world if is_instance_valid(main.world) else null
-	var e := Expression.new()
+	var e := Expression.new()  # verify: allow test driver for agents, never in the game
 	if e.parse(code, ["main", "world", "player"]) != OK:
 		return [false, e.get_error_text()]
 	var value = e.execute([main, world, world.player if world else null], main)

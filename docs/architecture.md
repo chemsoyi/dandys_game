@@ -132,12 +132,29 @@ Follow [AGENTS.md](../AGENTS.md) for every change:
    - `chore:`/`docs:` for tooling and docs.
    - A breaking change is marked as the spec says.
 3. The local pre-commit hook ([`tools/pre_commit.py`](../tools/pre_commit.py), set up as the
-   README describes) checks a copy of the staged files with four checks:
+   README describes) checks a copy of the staged files:
+   - Code verification ([`tools/verify_code.py`](../tools/verify_code.py)): secrets, risky calls,
+     references that do not exist, and `while` loops that can never end.
    - gdlint, with a 2000-line file limit and 40 public methods in `game_world.gd`.
    - Godot import and a type check of every script.
    - The Python tool tests.
    - The Godot unit tests.
-4. Never commit `project.godot` edits made by the editor unless they are intended.
+   - A ratchet on untyped GDScript calls: no script may have more than
+     [`tools/strict_baseline.json`](../tools/strict_baseline.json) records. New code should give
+     values a type, so Godot can check that the methods it calls exist.
+   CI runs the same verification with `python tools/verify_code.py --strict`. Mark an intended
+   finding with `verify: allow <reason>` on its line.
+4. Commits made from Claude Code (`CLAUDECODE=1`) first pass a review gate in the same hook
+   ([`tools/review_gate.py`](../tools/review_gate.py)). It fingerprints exactly what git is about
+   to commit, using the index git hands the hook, so `git commit -a` and file arguments are covered
+   too. The commit is blocked until `/code-review` and `/security-review` have run and
+   `python tools/review_gate.py approve` has recorded that fingerprint. Changing the staged code
+   needs a new review. Commits of only Markdown files or `docs/reviews/` reports pass. The
+   approval is kept in `.git`, so it is never committed, and the hook runs the gate as last
+   committed, so a staged edit cannot switch it off. It is a guard rail for an agent that follows
+   the rules, not a sandbox: `approve` trusts that the reviews ran, `--no-verify` or an unset
+   `CLAUDECODE` skips it, and merges, cherry-picks and rebases do not run it.
+5. Never commit `project.godot` edits made by the editor unless they are intended.
 
 ### Running and checking locally
 

@@ -380,6 +380,17 @@ static func build_enemy(kind: String, r: float) -> Node3D:
 			_frost_golem(b, r)
 			torus(root, r * 1.8, Color(0.4, 0.85, 1.0), Vector3(0, 0.06, 0), 2.0, 0.8).name = "Aura"
 			_boss_tag(root, r, "golem", Color(0.6, 0.9, 1.0))
+		"scorpion", "moth", "eye":
+			var tint: Color = {"scorpion": Color("ffb849"), "moth": Color("82ffd5"), "eye": Color("ff4981")}[kind]
+			match kind:
+				"scorpion":
+					_dune_scorpion(b, r)
+				"moth":
+					_luna_moth(b, r)
+				"eye":
+					_blight_eye(b, r)
+			torus(root, r * 1.8, tint, Vector3(0, 0.06, 0), 2.0, 0.8).name = "Aura"
+			_boss_tag(root, r, kind, tint)
 		"beetle":
 			_magma_beetle(b, r)
 			torus(root, r * 1.8, Color(1.0, 0.55, 0.1), Vector3(0, 0.06, 0), 2.0, 0.8).name = "Aura"
@@ -1225,3 +1236,66 @@ static func _plume(b: Node3D) -> void:
 	for c in b.get_children():
 		(c as Node3D).position *= 0.82
 		(c as Node3D).scale *= 0.82
+
+
+static func _dune_scorpion(b: Node3D, r: float) -> void:
+	var amber := Color("eb8c32")
+	var shell := Color("873633")
+	var jewel := Color("65ffdb")
+	sphere(b, r, shell, Vector3.UP * r * 0.62, Vector3(0.95, 0.63, 1.05))
+	for i in 3:
+		sphere(b, r * 0.76, amber, Vector3(0, 0.8, -0.52 + i * 0.44) * r, Vector3(1, 0.61, 0.48))
+	for side: float in [-1.0, 1.0]:
+		for i in 3:
+			cylinder(b, r * 0.1, r * 0.95, shell, Vector3(side * 0.96, 0.32, 0.4 * i - 0.5) * r, Vector3(0, 0, side * 0.91))
+		sphere(b, r * 0.38, amber, Vector3(side, 0.63, 0.89) * r, Vector3(0.95, 0.92, 1.25))
+		for k: float in [-1.0, 1.0]:
+			cone(b, r * 0.16, r * 0.57, shell, Vector3(side + k * 0.17, 0.66, 1.37) * r, Vector3(1.57, -k * 0.28, 0))
+		sphere(b, r * 0.13, jewel, Vector3(side * 0.27, 0.92, 0.94) * r, Vector3.ONE, 2.0)
+	var tail := Node3D.new()
+	tail.name = "Tail"
+	b.add_child(tail)
+	for i in 6:
+		var angle := float(i) * 0.52
+		sphere(tail, r * (0.27 - 0.015 * i), amber if i % 2 else shell, Vector3(0, 1.35 - cos(angle) * 0.75, -0.7 - sin(angle) * 0.75) * r)
+	cone(tail, r * 0.23, r * 0.85, jewel, Vector3(0, 1.95, -0.58) * r, Vector3(2.0, 0, 0), 1.2)
+
+
+static func _luna_moth(b: Node3D, r: float) -> void:
+	var mint := Color("82ffd5")
+	var velvet := Color("442960")
+	sphere(b, r * 0.62, velvet, Vector3.UP * r, Vector3(1.0, 1.36, 1.0))
+	sphere(b, r * 0.51, Color("fff0c9"), Vector3(0, 1.25, 0.37) * r)
+	for side: float in [-1.0, 1.0]:
+		var wing := Node3D.new()
+		wing.name = "LeftWing" if side < 0 else "RightWing"
+		b.add_child(wing)
+		for i in 2:
+			var scale_factor := 1.0 if i == 0 else 0.75
+			var pos := Vector3(side * scale_factor, 1.4 - i * 0.76, 0) * r
+			var shape := Vector3(1.0, 0.67, 0.17)
+			var angle := side * (0.56 - i * 1.23)
+			sphere(wing, r * scale_factor, velvet, pos, shape).rotation.z = angle
+			sphere(wing, r * scale_factor * 0.84, Color("987aff"), pos + Vector3.BACK * r * 0.05, shape).rotation.z = angle
+			sphere(wing, r * 0.23 * scale_factor, mint, pos + Vector3.BACK * r * 0.19, Vector3(1, 1, 0.2), 1.3)
+		sphere(b, r * 0.13, velvet, Vector3(side * 0.2, 1.26, 0.83) * r)
+		cone(b, r * 0.09, r * 0.73, mint, Vector3(side * 0.35, 1.82, 0.33) * r, Vector3(0, 0, -side * 0.58), 1.0)
+
+
+static func _blight_eye(b: Node3D, r: float) -> void:
+	var ember := Color("ff407d")
+	var night := Color("291937")
+	var center := Vector3.UP * r
+	sphere(b, r * 0.92, night, center)
+	sphere(b, r * 0.63, Color("ffd87d"), center + Vector3.BACK * r * 0.55, Vector3(1, 0.92, 0.6), 1.1)
+	sphere(b, r * 0.46, ember, center + Vector3.BACK * r * 0.82, Vector3(1, 1, 0.4), 1.4)
+	sphere(b, r * 0.37, night, center + Vector3.BACK * r, Vector3(0.35, 1, 0.22))
+	var crown := Node3D.new()
+	crown.name = "Crown"
+	crown.position = center
+	b.add_child(crown)
+	for i in 10:
+		var angle := TAU * i / 10.0
+		var axis := Vector3.UP.rotated(Vector3.BACK, angle)
+		cone(crown, r * 0.24, r * 0.78, Color("773c98"), axis * r * 1.12, Vector3(0, 0, angle))
+		sphere(crown, r * 0.11, ember, axis * r * 0.94 + Vector3.BACK * r * 0.2, Vector3.ONE, 1.8)

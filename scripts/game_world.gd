@@ -129,7 +129,7 @@ func start(data: Dictionary, level_idx: int = 0, difficulty: String = "medium") 
 		entry["spawned"] = false
 		boss_schedule.append(entry)
 	if mode != "Survival":
-		boss_schedule = [GameData.challenger(0, 8.0 if mode == "Boss Rush" else 60.0)]
+		boss_schedule = [GameData.challenger(0, 8.0 if mode == "Boss Rush" else 60.0, map_index)]
 	rng.randomize()
 	Scenery.add_sky_and_sun(self, theme_id)
 	soil = Scenery.add_island(self, ARENA_RADIUS, rng, theme_id)
@@ -699,6 +699,9 @@ const BLESSINGS := {
 }
 
 const BOSS_HINTS := {
+	"scorpion": "Step sideways out of the stinger line!",
+	"moth": "Stay in the hollow centre of the moon ring!",
+	"eye": "Slip between the arms of the rotating cross!",
 	"boss": "Jump to dodge its slam!",
 	"golem": "Dodge the ice boulders - and jump its slam!",
 	"beetle": "Get out of the red lane before it charges!",
@@ -876,7 +879,7 @@ func on_enemy_killed(e) -> void:
 		hitstop(0.15)
 		if mode == "Endless" or (mode == "Boss Rush" and bosses_defeated < 3):
 			var delay := 8.0 if mode == "Boss Rush" else 45.0
-			boss_schedule = [GameData.challenger(bosses_defeated, time_alive + delay)]
+			boss_schedule = [GameData.challenger(bosses_defeated, time_alive + delay, map_index)]
 			if mode == "Boss Rush":
 				player.heal(15.0)
 				add_xp(xp_next - xp)

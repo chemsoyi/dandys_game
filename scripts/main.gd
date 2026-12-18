@@ -28,8 +28,6 @@ var selected := 0
 var card_buttons: Array[Button] = []
 var desc_label: Label
 var next_button: Button
-## True on the very first visit, while the player picks a starter guardian.
-var starter_mode := false
 var auto_unlocktest := false
 var auto_chesttest := false
 var chest_step := 0
@@ -351,6 +349,7 @@ func _watch_speed(delta: float) -> void:
 
 ## A button for browsers that allow full screen (not iPhones), or null.
 func _fullscreen_button() -> Button:
+	# verify: allow fixed script text, no outside input
 	if not OS.has_feature("web") or not bool(JavaScriptBridge.eval(
 			"!!(document.fullscreenEnabled || document.webkitFullscreenEnabled)", true)):
 		return null
@@ -632,22 +631,13 @@ func _ensure_menu_world() -> void:
 	menu_cam.global_position = Vector3(0.0, 2.0, 11.0)
 	menu_cam.look_at(Vector3(0.0, -0.6, 0.0))
 	menu_cam.current = true
-	_refresh_menu_locks()
 
 
-## Works out whether the player still has to pick a starter. Locked guardians keep their
-## colours in the lineup; only their cards show they are locked.
-func _refresh_menu_locks() -> void:
-	starter_mode = (not autotest or auto_lockview) and Progress.starter() == ""
 
-
-## Whether guardian `i` can be chosen right now (in starter mode only the two starters can).
 func _can_pick(i: int, cfg: ConfigFile = null) -> bool:
 	var c: Dictionary = GameData.CHARACTERS[i]
 	if autotest and not auto_lockview:
 		return true
-	if starter_mode:
-		return bool(c.get("unlock", {}).get("starter", false))
 	return Progress.is_unlocked(c, cfg)
 
 
@@ -743,7 +733,7 @@ func _show_select() -> void:
 	_ensure_menu_world()
 	menu_mode = "select"
 	Sfx.music("menu")
-	_refresh_menu_locks()
+
 	if not _can_pick(selected):
 		for i in GameData.CHARACTERS.size():
 			if _can_pick(i):
@@ -751,7 +741,7 @@ func _show_select() -> void:
 				break
 	var s := _new_screen()
 	var v := _margin_column(s)
-	var heading := "CHOOSE YOUR FIRST GUARDIAN" if starter_mode else "CHOOSE YOUR GUARDIAN"
+	var heading := "CHOOSE YOUR GUARDIAN"
 	var back := _button("BACK", _show_title, Vector2(160 if compact else 200, 60))
 	next_button = _button("NEXT", _confirm_guardian, Vector2(160 if compact else 260, 60))
 	if compact:
@@ -759,8 +749,6 @@ func _show_select() -> void:
 	else:
 		v.add_child(_label(heading, 56, GOLD, 14))
 	var sub := "Guardians unlocked: %d / %d" % [Progress.unlocked_count(), GameData.CHARACTERS.size()]
-	if starter_mode:
-		sub = "Pick Wriggle or Munch to start. The other one joins you after your first Sunny Garden clear, on any difficulty."
 	v.add_child(_label(sub, 17 if compact else 22))
 	_spacer(v)
 	var strip := _card_strip(v) if compact else null
@@ -781,7 +769,19 @@ func _show_select() -> void:
 		b.custom_minimum_size = Vector2(160, 64)
 		b.mouse_filter = Control.MOUSE_FILTER_PASS  # lets a drag that starts on a card scroll the strip
 		if not open:
-			b.modulate = Color(0.7, 0.7, 0.75)
+			var goal := Progress.goal(c)
+			b.text += " " + str(goal.progress)
+			b.accessibility_name = "%s. %s. %s" % [c.name, goal.label, goal.progress]
+			b.modulate = Color(0.8, 0.8, 0.85)
+			var meter := _bar(Color("55e5b6"))
+			b.add_child(meter)
+			meter.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+			meter.offset_left = 16
+			meter.offset_right = -16
+			meter.offset_top = -10
+			meter.offset_bottom = -4
+			meter.max_value = 1.0
+			meter.value = goal.fraction
 		b.add_theme_font_size_override("font_size", 19)
 		b.toggle_mode = true
 		b.button_group = group
@@ -815,8 +815,9 @@ func _select_char(i: int) -> void:
 		text += "\nSkill - " + String(c["skill_desc"])
 	var open := _can_pick(i)
 	if not open:
-		text = "LOCKED - %s\n%s" % [Progress.requirement_text(c), text]
-	elif not starter_mode:
+		var goal := Progress.goal(c)
+		text = "%s   %s\n%s the %s - %s" % [goal.label, goal.progress, c.name, c.role, c.desc]
+	else:
 		text += "\nMastery   " + String(Progress.mastery(c["id"]).summary)
 	desc_label.text = text
 	if next_button:
@@ -826,9 +827,6 @@ func _select_char(i: int) -> void:
 func _confirm_guardian() -> void:
 	if not _can_pick(selected):
 		return
-	if starter_mode:
-		Progress.choose_starter(String(GameData.CHARACTERS[selected]["id"]))
-		starter_mode = false
 	_show_level_select()
 
 
@@ -839,14 +837,6 @@ var selected_difficulty := "medium"
 var level_buttons: Array[Button] = []
 var map_desc_label: Label
 var mode := "Survival"
-
-
-## Counts the clear and returns the names of any guardians it unlocked.
-func _mark_cleared(level_idx: int, diff: String) -> Array[String]:
-	if autotest:
-		return []
-	Progress.record_clear(level_idx, diff, String(world.char_data["id"]))
-	return Progress.update_unlocks()
 
 
 func _show_level_select() -> void:
@@ -1401,14 +1391,12 @@ func _on_game_over(victory: bool) -> void:
 	Sfx.play("victory" if victory else "defeat", -2.0, 0.0)
 	var s := _new_screen(0.6)
 	var v := _center_column(s)
+	v.add_theme_constant_override("separation", 6 if compact else 10)
 	var map_name: String = world.map_data["name"]
 	var diff_name: String = GameData.DIFFICULTIES[world.difficulty_id]["name"]
 	if victory:
-		var fresh: Array = _mark_cleared(selected_level, selected_difficulty) if mode == "Survival" else []
 		v.add_child(_label("VICTORY!", 64 if compact else 84, GOLD, 16))
 		v.add_child(_label("%s cleared on %s!" % [map_name, diff_name], 28))
-		for n in fresh:
-			v.add_child(_label("NEW GUARDIAN UNLOCKED: %s!" % n.to_upper(), 34, Color(0.6, 1.0, 0.6), 12))
 	else:
 		v.add_child(_label("THE GARDEN HAS FALLEN", 52 if compact else 64, Color(1.0, 0.45, 0.45), 14))
 		v.add_child(_label("%s - %s" % [map_name, diff_name], 24))
@@ -1424,6 +1412,9 @@ func _on_game_over(victory: bool) -> void:
 	build.custom_minimum_size.x = 700 if compact else 900
 	v.add_child(build)
 	if not autotest:
+		var cleared := selected_level if victory and mode == "Survival" else -1
+		var fresh := Progress.record_run(world.char_data.id, int(t), world.kills, world.player.stomps, cleared, selected_difficulty)
+		RunUI.results(self, v, fresh, Progress.next_goals())
 		var earned := Progress.reward(world.kills, world.player.power.perfects, victory)
 		var result := Progress.mastery(world.char_data["id"], earned)
 		var prefix := "Rank up!" if result.promoted else "Mastery"

@@ -27,7 +27,22 @@ func _initialize() -> void:
 	plots.set_value("clears", "2_medium", 1)
 	assert(Progress.garden(plots) == [2, 0, 1, 0, 0, 0], "One bloom per difficulty including legacy saves")
 	assert(Scenery.ground_tint(0) != Color.WHITE and Scenery.ground_tint(100) == Color.WHITE, "Blight fades")
-	assert(GameData.challenger(0, 8.0)["kind"] == "boss" and GameData.challenger(3, 99.0)["kind"] == "boss", "Endless repeats")
+	var roster := {}
+	for i in GameData.LEVELS.size():
+		var kind: String = GameData.LEVELS[i].bosses[0].kind
+		assert(GameData.LEVELS[i].bosses.size() == 1 and not roster.has(kind))
+		roster[kind] = true
+		assert(Arena.BOSS_HINTS.has(kind) and GameData.BOSS_NAMES.has(kind))
+		assert(GameData.challenger(0, 8.0, i).kind == kind and GameData.challenger(i + 6, 99.0).kind == kind)
+	var line := Arena.EnemyScript.strike_pattern("scorpion", 3, 0, Vector3.RIGHT)
+	assert(line.size() == 5 and line.has(Vector3.ZERO))
+	for spot in line:
+		assert(spot.z == 0.0, "A sidestep avoids the stinger")
+	for spot in Arena.EnemyScript.strike_pattern("moth", 3, 0, Vector3.RIGHT):
+		assert(spot.length() > Arena.EnemyScript.STRIKE_RADIUS, "Moth leaves a safe centre")
+	var cross := Arena.EnemyScript.strike_pattern("eye", 1, 0, Vector3.RIGHT)
+	var rotated := Arena.EnemyScript.strike_pattern("eye", 3, 1, Vector3.RIGHT)
+	assert(cross.size() == 5 and rotated.size() == 9 and not rotated.has(cross[1]))
 	assert(GameData.challenger(2, 30.0)["time"] == 30.0, "Respect the recovery interval")
 	Progress.path = "user://mode_test_%s.cfg" % Time.get_ticks_usec()
 	var coach := RunUI.new()
@@ -42,6 +57,11 @@ func _initialize() -> void:
 	assert(Progress.mastery("glim").summary.contains("Sprout"))
 	assert(Progress.mastery("glim", 460).summary.contains("Champion"))
 	assert(Progress.mastery("munch").points == 0)
+	assert(Progress.record_run("wriggle", 12, 75, 10).is_empty())
+	var closest := Progress.next_goals()
+	assert(closest.size() == 2 and closest[0].name == "Cobble" and closest[1].name == "Lilypip")
+	assert(closest[0].label.contains("enemies") and closest[0].fraction == 0.75)
+	assert(closest[1].label.contains("Stomp") and closest[1].progress == "10/20")
 	assert(Progress.best_time("Boss Rush", 0, "easy", 60) == 60)
 	assert(Progress.best_time("Boss Rush", 0, "easy", 80) == 60, "Faster wins rush")
 	assert(Progress.best_time("Endless", 0, "easy", 90) == 90)
@@ -361,14 +381,11 @@ func _initialize() -> void:
 	cfg.set_value("clears", "0_easy_munch", 2)
 	assert(Progress.clears(0, "any", "", cfg) == 5, "Only count this map, without legacy duplicates")
 	assert(Progress.clears(0, "any", "munch", cfg) == 2, "Filter by guardian")
-	var on_medium := ConfigFile.new()
-	on_medium.set_value("clears", "0_medium", 3)
-	on_medium.set_value("clears", "0_hard", 2)
-	assert(Progress._done({"level": 0, "difficulty": "easy"}, on_medium) == 5, "Harder clears count toward an Easy rule")
-	assert(Progress._done({"level": 0, "difficulty": "medium"}, on_medium) == 5, "Hard clears count toward a Medium rule")
-	assert(Progress._done({"level": 0, "difficulty": "hard"}, on_medium) == 2, "Only Hard counts for a Hard rule")
-	for starter: Dictionary in GameData.CHARACTERS.filter(func(c: Dictionary) -> bool: return c["unlock"].get("starter", false)):
-		assert(int(starter["unlock"]["count"]) == 1, "One Sunny Garden clear unlocks the other starter")
+	cfg.set_value("unlocked", "plume", true)
+	assert(Progress.is_unlocked(GameData.CHARACTERS.back(), cfg), "Already earned guardians stay unlocked")
+	assert(Progress.goal(GameData.CHARACTERS[3], cfg).complete, "Legacy Sunny Garden win unlocks Glim")
+	assert(Progress.goal(GameData.CHARACTERS[10], cfg).progress == "2/3", "Count each distinct map once")
+	assert(Progress.goal(GameData.CHARACTERS[4], cfg).progress == "0/100")
 	Autoplay.apply_args(PackedStringArray(["--fullsave"]))
 	assert(Progress.path == Autoplay.REVIEW_SAVE and Progress.unlocked_count() == GameData.CHARACTERS.size(),
 		"Review recordings use a scratch save with every guardian")

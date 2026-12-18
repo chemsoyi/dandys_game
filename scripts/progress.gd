@@ -1,7 +1,7 @@
 ## Loaded with preload() as Progress by main.gd.
 extends RefCounted
 ## Saved progress: how many times each map was cleared on each difficulty (in total and per
-## guardian), which starter was picked, and which guardians are unlocked.
+## guardian), lifetime milestones, and which guardians are unlocked.
 
 const DEFAULT_PATH := "user://progress.cfg"
 
@@ -56,14 +56,6 @@ static func clears(level: int, diff: String, char_id: String = "", cfg: ConfigFi
 	return n
 
 
-static func record_clear(level: int, diff: String, char_id: String) -> void:
-	var cfg := _load()
-	var key := "%d_%s" % [level, diff]
-	cfg.set_value("clears", key, clears(level, diff, "", cfg) + 1)
-	cfg.set_value("clears", key + "_" + char_id, clears(level, diff, char_id, cfg) + 1)
-	cfg.save(path)
-
-
 ## Each difficulty cleared earns a bloom. Existing saves grow their garden immediately.
 static func garden(cfg: ConfigFile = null) -> Array[int]:
 	if cfg == null:
@@ -89,120 +81,90 @@ static func best_time(mode: String, level: int, diff: String, seconds := -1) -> 
 	return best
 
 
-static func starter(cfg: ConfigFile = null) -> String:
-	if cfg == null:
-		cfg = _load()
-	return String(cfg.get_value("meta", "starter", ""))
-
-
-static func choose_starter(char_id: String) -> void:
-	var cfg := _load()
-	cfg.set_value("meta", "starter", char_id)
-	cfg.set_value("unlocked", char_id, true)
-	cfg.save(path)
-
-
 static func is_unlocked(c: Dictionary, cfg: ConfigFile = null) -> bool:
 	if cfg == null:
 		cfg = _load()
 	var id := String(c["id"])
 	if bool(cfg.get_value("unlocked", id, false)):
 		return true
-	return _requirement_met(c, cfg)
+	return goal(c, cfg).complete
 
 
-static func _requirement_met(c: Dictionary, cfg: ConfigFile) -> bool:
-	var u: Dictionary = c.get("unlock", {})
-	if u.is_empty():
-		return true
-	if u.get("all_hard", false):
-		for i in GameData.LEVELS.size():
-			if clears(i, "hard", "", cfg) < 1:
-				return false
-	if u.get("all_guardians", false):
-		for o: Dictionary in GameData.CHARACTERS:
-			if o["id"] != c["id"] and not is_unlocked(o, cfg):
-				return false
-	if u.has("level"):
-		return _done(u, cfg) >= int(u["count"])
-	return true
-
-
-## Clears that meet a rule: a harder difficulty than the one named counts too.
-static func _done(u: Dictionary, cfg: ConfigFile) -> int:
-	var d := String(u["difficulty"])
-	if d == "any":
-		return clears(int(u["level"]), d, String(u.get("as", "")), cfg)
-	var total := 0
-	for harder: String in GameData.DIFFICULTY_ORDER.slice(GameData.DIFFICULTY_ORDER.find(d)):
-		total += clears(int(u["level"]), harder, String(u.get("as", "")), cfg)
-	return total
-
-
-## Unlocks every guardian whose requirement is now met and returns their names.
-## Guardians stay unlocked for good once earned.
-static func update_unlocks() -> Array[String]:
+## Only finished runs are recorded. Survival victories also earn map clears.
+static func record_run(id: String, seconds: int, kills: int, stomps: int, level := -1, diff := "easy") -> Array[String]:
 	var cfg := _load()
 	var fresh: Array[String] = []
-	# Repeat so a guardian that needs the others (Plume) is caught in the same pass.
-	for pass_i in 2:
-		for c: Dictionary in GameData.CHARACTERS:
-			var id := String(c["id"])
-			if not bool(cfg.get_value("unlocked", id, false)) and _requirement_met(c, cfg):
-				cfg.set_value("unlocked", id, true)
-				fresh.append(String(c["name"]))
-	if not fresh.is_empty():
-		cfg.save(path)
+	var before := {}
+	for c in GameData.CHARACTERS:
+		before[c.id] = is_unlocked(c, cfg)
+	for stat in ["kills", "stomps"]:
+		var amount := kills if stat == "kills" else stomps
+		cfg.set_value("lifetime", stat, int(cfg.get_value("lifetime", stat, 0)) + amount)
+	cfg.set_value("lifetime", "seconds", maxi(seconds, int(cfg.get_value("lifetime", "seconds", 0))))
+	if id == "glim" and seconds >= 60:
+		cfg.set_value("lifetime", "glim", int(cfg.get_value("lifetime", "glim", 0)) + 1)
+	if level >= 0:
+		var key := "%d_%s" % [level, diff]
+		cfg.set_value("clears", key, clears(level, diff, "", cfg) + 1)
+		cfg.set_value("clears", key + "_" + id, clears(level, diff, id, cfg) + 1)
+	for c in GameData.CHARACTERS:
+		if is_unlocked(c, cfg):
+			cfg.set_value("unlocked", c.id, true)
+			if not before[c.id]:
+				fresh.append(c.name)
+	if cfg.save(path) != OK:
+		fresh.clear()
+		fresh.append("Progress could not be saved")
 	return fresh
+
+
+static func goal(c: Dictionary, cfg: ConfigFile = null) -> Dictionary:
+	if cfg == null:
+		cfg = _load()
+	var u: Dictionary = c.unlock
+	var target := int(u.get("count", 1))
+	var count := 1
+	var text := "Available"
+	if u.has("level"):
+		count = clears(u.level, "any", "", cfg)
+		text = "Clear %s on any difficulty" % GameData.LEVELS[u.level].name
+	elif u.has("stat"):
+		count = int(cfg.get_value("lifetime", u.stat, 0))
+		match u.stat:
+			"maps":
+				count = 0
+				for i in GameData.LEVELS.size():
+					if clears(i, "any", "", cfg) > 0:
+						count += 1
+				text = "Clear %d different maps" % target
+			"seconds":
+				text = "Survive 60 seconds in one run"
+			"kills":
+				text = "Defeat 100 enemies across runs"
+			"stomps":
+				text = "Stomp 20 enemies across runs"
+			"glim":
+				text = "Survive 60 seconds twice as Glim"
+	return {"complete": count >= target, "fraction": minf(1.0, float(count) / target),
+		"label": text, "progress": "%d/%d" % [mini(count, target), target]}
 
 
 static func unlocked_count() -> int:
 	var cfg := _load()
 	var n := 0
-	for c: Dictionary in GameData.CHARACTERS:
+	for c in GameData.CHARACTERS:
 		if is_unlocked(c, cfg):
 			n += 1
 	return n
 
 
-## "Clear Sunny Garden on Medium 3 times (1/3)" and so on.
-static func requirement_text(c: Dictionary) -> String:
+static func next_goals() -> Array:
 	var cfg := _load()
-	var u: Dictionary = c.get("unlock", {})
-	var parts: Array[String] = []
-	if u.has("level"):
-		var lv := String(GameData.LEVELS[int(u["level"])]["name"])
-		var d := String(u["difficulty"])
-		var n := int(u["count"])
-		var times := "once" if n == 1 else ("twice" if n == 2 else "%d times" % n)
-		var on := "on any difficulty"
-		if d == "hard":
-			on = "on Hard"
-		elif d != "any":
-			on = "on %s or harder" % GameData.DIFFICULTIES[d]["name"]
-		var t := "Clear %s %s %s" % [lv, on, times]
-		if u.has("as"):
-			t += " playing as " + _name_of(String(u["as"]))
-		parts.append("%s (%d/%d)" % [t, mini(_done(u, cfg), n), n])
-	if u.get("all_hard", false):
-		var done := 0
-		for i in GameData.LEVELS.size():
-			if clears(i, "hard", "", cfg) > 0:
-				done += 1
-		parts.append("Clear every map on Hard (%d/%d)" % [done, GameData.LEVELS.size()])
-	if u.get("all_guardians", false):
-		var have := 0
-		for o: Dictionary in GameData.CHARACTERS:
-			if o["id"] != c["id"] and is_unlocked(o, cfg):
-				have += 1
-		parts.append("Unlock every other guardian (%d/%d)" % [have, GameData.CHARACTERS.size() - 1])
-	if parts.size() > 1:
-		return ", ".join(parts.slice(0, parts.size() - 1)) + " and " + parts[parts.size() - 1]
-	return " and ".join(parts)
-
-
-static func _name_of(id: String) -> String:
-	for c: Dictionary in GameData.CHARACTERS:
-		if c["id"] == id:
-			return String(c["name"])
-	return id
+	var pending := []
+	for c in GameData.CHARACTERS:
+		if not is_unlocked(c, cfg):
+			var item := goal(c, cfg)
+			item.name = c.name
+			pending.append(item)
+	pending.sort_custom(func(a, b): return a.fraction > b.fraction)
+	return pending.slice(0, 2)
