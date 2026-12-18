@@ -38,6 +38,42 @@ static func hints(touch: bool) -> Array:
 
 
 ## A clear scrollbar under a card strip, showing that more cards lie to the side and which part is in view.
+## Sideways strips get a ‹ and › button at either end that scroll about one card. Each fades
+## out when there is nothing more that way, so cut-off cards clearly mean "more this way".
+static func arrow_strip(parent: Control, sc: ScrollContainer) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	parent.add_child(row)
+	var arrows: Array[Button] = []
+	for dir: int in [-1, 1]:
+		var b := Button.new()
+		b.text = "‹" if dir < 0 else "›"
+		b.custom_minimum_size = Vector2(38, 0)
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_size_override("font_size", 30)
+		b.pressed.connect(func() -> void:
+			var goal := sc.scroll_horizontal + roundi(dir * maxf(sc.size.x * 0.6, 120.0))
+			sc.create_tween().tween_property(sc, "scroll_horizontal", goal, 0.2))
+		arrows.append(b)
+	row.add_child(arrows[0])
+	row.add_child(sc)
+	row.add_child(arrows[1])
+	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var bar := sc.get_h_scroll_bar()
+	var refresh := func(_value: float = 0.0) -> void:
+		var more := scroll_room(sc.scroll_horizontal, bar.max_value, sc.size.x)
+		arrows[0].modulate.a = 1.0 if more.x else 0.25
+		arrows[1].modulate.a = 1.0 if more.y else 0.25
+	bar.value_changed.connect(refresh)
+	bar.changed.connect(refresh)
+	sc.resized.connect(refresh)
+
+
+## Whether a strip scrolled to `at` (content `width`, view `view`) has more on the left (x) and right (y).
+static func scroll_room(at: float, width: float, view: float) -> Vector2i:
+	return Vector2i(1 if at > 2.0 else 0, 1 if at + view < width - 2.0 else 0)
+
+
 static func show_scroll(sc: ScrollContainer) -> void:
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
 	var bar := sc.get_h_scroll_bar()
@@ -190,7 +226,10 @@ func _draw() -> void:
 	var r := 46.0 * button_scale
 	_disc(power_center(), r, Color("663791"), 0.82 if ready else button_opacity)
 	_ring(power_center(), r + 5, p.power.charge / 100.0, Color("ffdf68"))
-	_caption(power_center(), "CAST" if ready else "%d%%" % int(p.power.charge), roundi(20 * button_scale))
+	# Always named: "CAST", with the charge underneath until it is ready.
+	_caption(power_center() - Vector2(0, 0 if ready else 9 * button_scale), "CAST", roundi(20 * button_scale))
+	if not ready:
+		_caption(power_center() + Vector2(0, 13 * button_scale), "%d%%" % int(p.power.charge), roundi(14 * button_scale))
 	_disc(pause_center(), PAUSE_RADIUS, Color(0.1, 0.07, 0.12), 0.55)
 	for side: float in [-1.0, 1.0]:
 		draw_rect(Rect2(pause_center() + Vector2(side * 7.0 - 3.5, -11.0), Vector2(7.0, 22.0)), Color(1, 1, 1, 0.9))

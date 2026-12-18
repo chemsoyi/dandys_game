@@ -9,6 +9,7 @@ const Progress := preload("res://scripts/progress.gd")
 const WorldScript := preload("res://scripts/game_world.gd")
 const AudioScript := preload("res://scripts/audio.gd")
 const TouchControls := preload("res://scripts/touch_controls.gd")
+const MessageQueue := preload("res://scripts/message_queue.gd")
 
 const GOLD := Color(1.0, 0.86, 0.35)
 const INK := Color(0.18, 0.1, 0.05)
@@ -47,7 +48,7 @@ var boss_box: VBoxContainer
 var boss_bar: ProgressBar
 var msg_label: Label
 var coach := RunUI.new()
-var msg_tween: Tween
+var msg_queue
 var ultimate_label: Label
 var dash_bar: ProgressBar
 var fly_row: HBoxContainer
@@ -445,7 +446,7 @@ func _card_strip(parent: Control) -> HBoxContainer:
 	sc.follow_focus = true
 	sc.scroll_deadzone = 12
 	TouchControls.show_scroll(sc)
-	parent.add_child(sc)
+	TouchControls.arrow_strip(parent, sc)
 	var strip := _row(sc, 10)
 	strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return strip
@@ -1217,7 +1218,7 @@ func _update_hud() -> void:
 		line += "     %s ARRIVES IN %d:%02d" % [nb["name"], int(left) / 60, int(left) % 60]
 	time_label.text = line
 	info_label.text = "Lv %d   ·   %d cleared" % [world.level, world.kills]
-	info_label.text += "\nBloom  %d/%d" % [world.kills % WorldScript.BLOOM_STEP, WorldScript.BLOOM_STEP]
+	info_label.text += "\nBloom heal in  %d/%d kills" % [world.kills % WorldScript.BLOOM_STEP, WorldScript.BLOOM_STEP]
 	if world.pending_levels > 0 and not world.awaiting_choice:
 		info_label.text += "\nBlessing ready"
 	fly_row.visible = p.can_fly
@@ -1259,13 +1260,9 @@ func _show_combo(count: int) -> void:
 func _show_message(text: String) -> void:
 	if msg_label == null or not is_instance_valid(msg_label):
 		return
-	msg_label.text = text
-	if msg_tween:
-		msg_tween.kill()
-	msg_label.modulate.a = 1.0
-	msg_tween = msg_label.create_tween()
-	msg_tween.tween_interval(2.0)
-	msg_tween.tween_property(msg_label, "modulate:a", 0.0, 0.6)
+	if msg_queue == null or msg_queue.label != msg_label:
+		msg_queue = MessageQueue.new(msg_label)
+	msg_queue.push(text)
 
 
 # ---------------------------------------------------------------- overlays

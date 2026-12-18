@@ -13,6 +13,8 @@ const POOL_SIZE := 16
 ## Routine action sounds that get quieter while a warning plays, so the warning stands out.
 const DUCKED := ["jump", "stomp", "hit", "pop", "gem", "zap", "whoosh", "dash", "boing", "splat", "spit"]
 const DUCK_DB := -9.0
+## Routine sounds always sit a little under threats and rewards.
+const ROUTINE_DB := -4.0
 const MUSIC_BUS := "Music"
 const MIN_GAP := {"hit": 0.09, "pop": 0.07, "gem": 0.05, "zap": 0.1, "spawn": 0.15, "whoosh": 0.1, "splat": 0.08}
 
@@ -142,7 +144,9 @@ func set_levels(music_percent: int, effects_percent: int) -> void:
 
 
 static func ducked_db(sound: String, volume_db: float, now: float, until: float) -> float:
-	return volume_db + (DUCK_DB if now < until and DUCKED.has(sound) else 0.0)
+	if not DUCKED.has(sound):
+		return volume_db
+	return volume_db + ROUTINE_DB + (DUCK_DB if now < until else 0.0)
 
 
 static func music(track: String) -> void:
@@ -176,6 +180,9 @@ func _play(sound: String, volume_db: float, pitch_jitter: float, pitch: float = 
 	if now - float(last_play.get(sound, -10.0)) < gap:
 		return
 	last_play[sound] = now
+	# Every attack warning briefly lowers routine sounds, so it is heard over the fight.
+	if sound == "warn":
+		duck_until = maxf(duck_until, now + 0.8)
 	var p := pool[next_player]
 	next_player = (next_player + 1) % pool.size()
 	p.stream = stream

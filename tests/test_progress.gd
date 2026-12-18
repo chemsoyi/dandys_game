@@ -5,6 +5,7 @@ const RunUI := preload("res://scripts/run_ui.gd")
 const Progress := preload("res://scripts/progress.gd")
 const Guardian := preload("res://scripts/player.gd")
 const Arena := preload("res://scripts/game_world.gd")
+const TouchControls := preload("res://scripts/touch_controls.gd")
 
 
 func _initialize() -> void:
@@ -145,8 +146,8 @@ func _initialize() -> void:
 	var order := Arena._fresh_first(pool, ["weapon", "a", "b"]).map(func(o: Dictionary) -> String: return o["id"])
 	assert(order == ["c", "d", "e", "a", "b"], "Offer new blessings first")
 	assert(Arena._fresh_first(pool.slice(0, 2), ["a", "b"]).size() == 2, "Repeat when nothing else is left")
-	assert(Sfx.ducked_db("jump", -2.0, 1.0, 2.0) == -2.0 + Sfx.DUCK_DB, "Quieter jumps during a warning")
-	assert(Sfx.ducked_db("jump", -2.0, 3.0, 2.0) == -2.0, "Normal jumps afterwards")
+	assert(Sfx.ducked_db("jump", -2.0, 1.0, 2.0) == -2.0 + Sfx.ROUTINE_DB + Sfx.DUCK_DB, "Quieter jumps during a warning")
+	assert(Sfx.ducked_db("jump", -2.0, 3.0, 2.0) == -2.0 + Sfx.ROUTINE_DB, "Routine jumps sit under threats afterwards")
 	assert(Sfx.ducked_db("roar", 0.0, 1.0, 2.0) == 0.0, "Warnings keep their volume")
 	var sound: Sfx = load("res://scripts/audio.gd").new()
 	AudioServer.add_bus()
@@ -194,6 +195,23 @@ func _initialize() -> void:
 	var circling: Vector3 = Nav.detour(Vector3(-3, 0, 0), Vector3(0.5, 1.5, 0), straight, pillar, 0.5, 1.0)
 	assert(absf(circling.x) < 0.6 and absf(circling.z) > 0.7, "Circle a platform the guardian stands on")
 	assert(Nav.detour(Vector3(-3, 0, 0), Vector3(0.5, 1.5, 0), straight, pillar, 0.5, -1.0).z * circling.z < 0.0, "Each Blight circles its own way")
+	var Queue := load("res://scripts/message_queue.gd")
+	var banner := Label.new()
+	var queue = Queue.new(banner)
+	queue.push("Swarm incoming!")
+	queue.push("A treasure chest!")
+	queue.push("A treasure chest!")
+	queue.push("Swarm incoming!")
+	assert(banner.text == "Swarm incoming!" and queue.waiting == ["A treasure chest!"], "Messages wait their turn, without repeats")
+	for extra: String in ["One", "Two", "Three"]:
+		queue.push(extra)
+	assert(queue.waiting.size() == Queue.MAX_WAITING and queue.waiting[-1] == "Three", "A long queue keeps the newest")
+	queue._next()
+	assert(banner.text == "Two" and queue.waiting == ["Three"], "The next message follows")
+	banner.free()
+	assert(TouchControls.scroll_room(0.0, 1000.0, 400.0) == Vector2i(0, 1), "More cards to the right at the start")
+	assert(TouchControls.scroll_room(600.0, 1000.0, 400.0) == Vector2i(1, 0), "More cards to the left at the end")
+	assert(TouchControls.scroll_room(0.0, 300.0, 400.0) == Vector2i(0, 0), "A strip that fits needs no arrows")
 	var Events := load("res://scripts/map_events.gd")
 	var openings := {}
 	for level: Dictionary in GameData.LEVELS:
