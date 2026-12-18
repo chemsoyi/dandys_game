@@ -67,6 +67,10 @@ func dash_center() -> Vector2:
 	return size - Vector2(232.0, 74.0)
 
 
+func power_center() -> Vector2:
+	return size - Vector2(229, 194)
+
+
 func pause_center() -> Vector2:
 	return Vector2(size.x - 48.0, 56.0)
 
@@ -115,6 +119,8 @@ func _touch(index: int, pos: Vector2) -> void:
 		role = "jump"
 	elif pos.distance_to(dash_center()) < DASH_RADIUS * HIT_MARGIN:
 		role = "dash"
+	elif pos.distance_to(power_center()) < 52.0:
+		role = "ultimate"
 	elif _in_stick_area(pos):
 		role = "stick"
 	if role != "camera" and role in fingers.values():
@@ -125,7 +131,7 @@ func _touch(index: int, pos: Vector2) -> void:
 		var room := Vector2(STICK_RADIUS, STICK_RADIUS) * 0.8
 		stick_origin = pos.clamp(room, (size - room).max(room))
 		_move_stick(pos)
-	elif role == "jump" or role == "dash":
+	elif role in ["jump", "dash", "ultimate"]:
 		Input.action_press(role)
 
 
@@ -136,7 +142,7 @@ func _lift(index: int) -> void:
 		stick = Vector2.ZERO
 		for action: String in MOVE_ACTIONS:
 			Input.action_release(action)
-	elif role == "jump" or role == "dash":
+	elif role in ["jump", "dash", "ultimate"]:
 		Input.action_release(role)
 
 
@@ -180,6 +186,11 @@ func _draw() -> void:
 		_ring(dash_center(), dash_size + 6.0, ready_amount, Color(0.4, 0.95, 0.9))
 	_caption(dash_center(), "DASH", roundi(20 * button_scale))
 
+	var ready: bool = p.power.charge >= 100
+	var r := 46.0 * button_scale
+	_disc(power_center(), r, Color("663791"), 0.82 if ready else button_opacity)
+	_ring(power_center(), r + 5, p.power.charge / 100.0, Color("ffdf68"))
+	_caption(power_center(), "CAST" if ready else "%d%%" % int(p.power.charge), roundi(20 * button_scale))
 	_disc(pause_center(), PAUSE_RADIUS, Color(0.1, 0.07, 0.12), 0.55)
 	for side: float in [-1.0, 1.0]:
 		draw_rect(Rect2(pause_center() + Vector2(side * 7.0 - 3.5, -11.0), Vector2(7.0, 22.0)), Color(1, 1, 1, 0.9))

@@ -36,7 +36,17 @@ func _initialize() -> void:
 	Progress.path = Progress.DEFAULT_PATH
 	assert(is_zero_approx(Sfx.level_db(100)), "Full volume keeps the original mix")
 	assert(is_equal_approx(db_to_linear(Sfx.level_db(50)), 0.5), "Half volume halves amplitude")
+	var power := Guardian.Power.new()
+	for guardian in GameData.CHARACTERS:
+		assert(Guardian.Power.MOVES.has(guardian.id), "Every guardian has a charged ability")
+	assert(not power.perfect(), "No reward outside a dash")
+	power.dodge_available = true
+	assert(power.perfect() and not power.perfect() and power.charge == 25.0, "Only one perfect per dash")
+	power.gain(95)
+	assert(power.charge == 100.0 and power.perfects == 1)
 	var arena := Arena.new()
+	var dummy := {"is_dead": false, "world": arena, "global_position": Vector3.ZERO, "data": {"id": "wriggle"}}
+	assert(not power.activate(dummy) and power.charge == 100.0 and power.uses == 0, "No target costs nothing")
 	var charging := Arena.EnemyScript.new()
 	charging.is_boss = true
 	charging.charge_state = "aim"

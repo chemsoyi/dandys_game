@@ -255,7 +255,7 @@ func _physics_process(delta: float) -> void:
 	var below := kind == "wisp" and player_y + 1.3 < center_y - radius
 	if dist < radius + 0.4 and not above and not below and not p.giant:
 		var dmg := damage * (1.6 if charge_state == "charge" else 1.0)
-		p.hurt(dmg, _name() + ("'s charge" if charge_state == "charge" else ""))
+		p.hurt(dmg, _name() + ("'s charge" if charge_state == "charge" else ""), charge_state == "charge")
 		if p.thorns and can_hit("thorns", 0.5):
 			take_damage(12.0 + p.stomp_damage * 0.3)
 
@@ -382,7 +382,7 @@ func _strike(spot: Node3D) -> void:
 	var p = world.player
 	var off: Vector3 = p.global_position - spot.global_position
 	if not dead and Vector2(off.x, off.z).length() < STRIKE_RADIUS and p.is_on_floor():
-		p.hurt(damage * 0.6, _name() + "'s falling strike")
+		p.hurt(damage * 0.6, _name() + "'s falling strike", true)
 	spot.queue_free()
 
 
@@ -393,7 +393,7 @@ func _slam_hit(dist: float, slam_radius: float) -> void:
 	Sfx.play("slam", 0.0, 0.03)
 	var p = world.player
 	if dist < slam_radius and p.is_on_floor():
-		p.hurt(damage, _name() + "'s slam")
+		p.hurt(damage, _name() + "'s slam", true)
 
 
 func _name() -> String:

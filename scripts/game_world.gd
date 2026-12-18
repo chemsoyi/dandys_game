@@ -838,6 +838,7 @@ func _restore(pos: Vector3) -> void:
 
 func on_enemy_killed(e) -> void:
 	kills += 1
+	player.power.gain(3.0)
 	var pos: Vector3 = e.global_position
 	_restore(pos)
 	burst(pos + Vector3(0, e.center_y, 0), e.burst_color, 14 if e.kind != "brute" else 24, 5.0)
@@ -1158,6 +1159,7 @@ func _on_player_died() -> void:
 # ---------------------------------------------------------------- moves & combos
 
 func on_stomp(pos: Vector3, count: int) -> void:
+	player.power.gain(5.0)
 	shake(minf(0.08 + 0.02 * count, 0.16))
 	impact_burst(pos, 1.6, 0.18)
 	burst(pos, Color(1.0, 0.95, 0.6), 6, 3.0)
@@ -1230,7 +1232,7 @@ func explosion(pos: Vector3, radius: float, player_damage: float, enemy_damage: 
 	Sfx.play("boom", -2.0, 0.1)
 	var pp: Vector3 = player.global_position
 	if Vector2(pp.x - pos.x, pp.z - pos.z).length() < radius and pp.y - pos.y < 2.0:
-		player.hurt(player_damage, "a blast")
+		player.hurt(player_damage, "a blast", true)
 	for e in enemies_cache:
 		if not is_instance_valid(e) or e.dead or e == source:
 			continue

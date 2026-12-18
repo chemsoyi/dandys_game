@@ -55,6 +55,8 @@ var dashing := 0.0
 var dash_dir := Vector3.ZERO
 var dash_cd := 0.0
 var dash_hits := {}
+const Power := preload("res://scripts/guardian_power.gd")
+var power := Power.new()
 var was_on_floor := true
 var squash := 0.0
 var giant := false
@@ -209,6 +211,9 @@ func _physics_process(delta: float) -> void:
 	ai_dash = false
 	jump_buffer = JUMP_BUFFER_TIME if jump_pressed else jump_buffer - delta
 	dash_cd -= delta
+	power.gain(2.5 * delta)
+	if Input.is_action_just_pressed("ultimate") or (use_ai and power.charge >= 100.0 and world.boss_spawned):
+		power.activate(self)
 
 	if dash_pressed and dash_cd <= 0.0 and not pounding and not tired:
 		_start_dash(dir)
@@ -652,6 +657,7 @@ func _pound_impact() -> void:
 
 func _start_dash(dir: Vector3) -> void:
 	dash_dir = dir.normalized() if dir.length() > 0.1 else facing
+	power.dodge_available = invuln <= 0.0
 	dashing = DASH_TIME
 	dash_cd = dash_cooldown_max
 	invuln = maxf(invuln, DASH_TIME + 0.12)
@@ -707,7 +713,11 @@ func _giant_crush() -> void:
 
 
 ## `by` names the source, so the results screen can say what landed the final hit.
-func hurt(amount: float, by := "") -> void:
+func hurt(amount: float, by := "", avoidable := false) -> void:
+	if avoidable and dashing > 0.0 and not (is_dead or world.finished or giant or shielded) and power.perfect():
+		dash_cd *= 0.5
+		world.show_damage(global_position + Vector3.UP * 1.4, 0.0, true, "PERFECT!")
+		Sfx.play("combo", -5.0)
 	if is_dead or world.finished or invuln > 0.0 or giant or shielded:
 		return
 	if by != "":

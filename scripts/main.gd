@@ -46,6 +46,7 @@ var boss_box: VBoxContainer
 var boss_bar: ProgressBar
 var msg_label: Label
 var msg_tween: Tween
+var ultimate_label: Label
 var dash_bar: ProgressBar
 var fly_row: HBoxContainer
 var fly_bar: ProgressBar
@@ -153,6 +154,7 @@ func _setup_input() -> void:
 	_add_keys("pause", [KEY_ESCAPE, KEY_P])
 	_add_keys("toggle_music", [KEY_M])
 	_add_keys("dash", [KEY_SHIFT, KEY_K])
+	_add_keys("ultimate", [KEY_F])
 	_add_keys("cam_left", [KEY_Q])
 	_add_keys("cam_right", [KEY_E])
 	_add_axis("move_left", JOY_AXIS_LEFT_X, -1.0)
@@ -165,7 +167,8 @@ func _setup_input() -> void:
 	var pb := InputEventJoypadButton.new()
 	pb.button_index = JOY_BUTTON_START
 	InputMap.action_add_event("pause", pb)
-	for pair in [["dash", JOY_BUTTON_B], ["cam_left", JOY_BUTTON_LEFT_SHOULDER], ["cam_right", JOY_BUTTON_RIGHT_SHOULDER]]:
+	for pair in [["dash", JOY_BUTTON_B], ["ultimate", JOY_BUTTON_Y],
+			["cam_left", JOY_BUTTON_LEFT_SHOULDER], ["cam_right", JOY_BUTTON_RIGHT_SHOULDER]]:
 		var ev := InputEventJoypadButton.new()
 		ev.button_index = pair[1]
 		InputMap.action_add_event(String(pair[0]), ev)
@@ -1084,6 +1087,8 @@ func _build_hud() -> void:
 	special_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	special_row.add_child(special_bar)
 	special_row.visible = false
+	ultimate_label = _label("", 17, GOLD)
+	tl.add_child(ultimate_label)
 	power_label =_label("", 24, Color(1.0, 0.85, 0.3), 10)
 	power_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	tl.add_child(power_label)
@@ -1179,6 +1184,8 @@ func _update_hud() -> void:
 	if world == null or hud == null or world.player == null:
 		return
 	var p = world.player
+	ultimate_label.visible = not touch_mode
+	ultimate_label.text = "%s   %s" % [p.power.MOVES[p.data["id"]][0], "F / Y" if p.power.charge >= 100 else "%d%%" % int(p.power.charge)]
 	hp_bar.max_value = p.max_hp
 	hp_bar.value = p.hp
 	hp_label.text = "%s   HP %d / %d" % [world.char_data["name"], int(ceil(p.hp)), int(p.max_hp)]
@@ -1359,7 +1366,8 @@ func _toggle_pause() -> void:
 	paused_overlay = true
 	var v := _center_column(s)
 	v.add_child(_label("PAUSED", 48 if compact else 62, GOLD, 14))
-	v.add_child(_label("Every 15 clears heals 5 HP and slows nearby Blight.", 18))
+	var move: Array = world.player.power.MOVES[world.char_data["id"]]
+	v.add_child(_label("%s  ·  %s  ·  %s" % [move[0], "Tap CAST" if touch_mode else "F / Y", move[1]], 18))
 	var grid := GridContainer.new()
 	grid.columns = 2 if compact else 1
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -1967,6 +1975,7 @@ func _print_report(prefix: String) -> void:
 	prefix += " | survived=%ds hp=%d/%d%s" % [int(world.time_alive), int(p.hp), int(p.max_hp), fps_txt]
 	var b = world._alive_boss()
 	var total := "3" if mode == "Boss Rush" else str(world.boss_schedule.size())
+	print("    powers: casts=%d perfects=%d" % [p.power.uses, p.power.perfects])
 	var boss_txt := "defeated=%d/%s" % [world.bosses_defeated, "∞" if mode == "Endless" else total]
 	if b != null:
 		boss_txt += " current=%s %d/%d" % [b.kind, int(b.hp), int(b.max_hp)]
