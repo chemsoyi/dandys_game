@@ -178,13 +178,13 @@ func _build_beam() -> void:
 	beam = Node3D.new()
 	world.add_child(beam)
 	CharacterModel.cylinder(beam, MOON_RADIUS, 9.0, Color(0.75, 0.88, 1.0), Vector3.UP * 4.5, Vector3.ZERO, 0.6)
-	CharacterModel.cylinder(beam, MOON_RADIUS, 0.04, Color(0.85, 0.95, 1.0), Vector3.UP * 0.05, Vector3.ZERO, 1.2)
+	CharacterModel.cylinder(beam, MOON_RADIUS, 0.04, Color(0.7, 0.85, 1.0), Vector3.UP * 0.05, Vector3.ZERO, 0.3)
 	for mi: MeshInstance3D in beam.find_children("*", "MeshInstance3D", true, false):
 		var m := (mi.material_override if mi.material_override else mi.get_active_material(0)) as StandardMaterial3D
 		if m:
 			m = m.duplicate()
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			m.albedo_color.a = 0.13 if mi.position.y > 1.0 else 0.3
+			m.albedo_color.a = 0.13 if mi.position.y > 1.0 else 0.22
 			m.cull_mode = BaseMaterial3D.CULL_DISABLED
 			mi.material_override = m
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

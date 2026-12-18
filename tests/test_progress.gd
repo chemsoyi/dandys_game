@@ -212,6 +212,12 @@ func _initialize() -> void:
 	assert(TouchControls.scroll_room(0.0, 1000.0, 400.0) == Vector2i(0, 1), "More cards to the right at the start")
 	assert(TouchControls.scroll_room(600.0, 1000.0, 400.0) == Vector2i(1, 0), "More cards to the left at the end")
 	assert(TouchControls.scroll_room(0.0, 300.0, 400.0) == Vector2i(0, 0), "A strip that fits needs no arrows")
+	var Ground := load("res://scripts/ground_detail.gd")
+	for level: Dictionary in GameData.LEVELS:
+		var th := Scenery.theme(level["theme"])
+		var lip: Color = Ground.lip_color(level["theme"], th["pillar_top"])
+		var floor_tone := (th["ground_light"] as Color).lerp(th["ground_dark"], 0.5)
+		assert(absf(lip.get_luminance() - floor_tone.get_luminance()) > 0.2, "%s platform lips stand out from the ground" % level["theme"])
 	var Events := load("res://scripts/map_events.gd")
 	var openings := {}
 	for level: Dictionary in GameData.LEVELS:

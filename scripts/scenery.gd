@@ -23,14 +23,14 @@ const THEMES := {
 		"ground_dark": Color(0.38, 0.56, 0.74), "ground_light": Color(0.75, 0.84, 0.94), "dirt": Color(0.5, 0.55, 0.66),
 		"water": Color(0.35, 0.6, 0.8), "water_glow": 0.0, "ambient": 0.6, "sun": 1.2, "sun_color": Color(0.95, 0.97, 1.0),
 		"decor": "snow", "trees": "pine", "tuft": Color(0.6, 0.8, 0.9),
-		"pillar": Color(0.6, 0.78, 0.9), "pillar_top": Color(0.95, 0.97, 1.0),
+		"pillar": Color(0.4, 0.52, 0.7), "pillar_top": Color(0.95, 0.97, 1.0),
 	},
 	"desert": {
 		"sky_top": Color(0.4, 0.45, 0.85), "sky_horizon": Color(1.0, 0.72, 0.45), "fog": Color(1.0, 0.8, 0.6),
 		"ground_dark": Color(0.78, 0.6, 0.38), "ground_light": Color(0.95, 0.8, 0.55), "dirt": Color(0.65, 0.42, 0.25),
 		"water": Color(0.25, 0.6, 0.7), "water_glow": 0.0, "ambient": 0.55, "sun": 1.45, "sun_color": Color(1.0, 0.85, 0.65),
 		"decor": "cactus", "trees": "cactus", "tuft": Color(0.65, 0.6, 0.3),
-		"pillar": Color(0.85, 0.6, 0.4), "pillar_top": Color(0.95, 0.8, 0.55),
+		"pillar": Color(0.7, 0.42, 0.28), "pillar_top": Color(0.95, 0.8, 0.55),
 	},
 	"night": {
 		"sky_top": Color(0.04, 0.06, 0.18), "sky_horizon": Color(0.2, 0.2, 0.42), "fog": Color(0.15, 0.18, 0.35),

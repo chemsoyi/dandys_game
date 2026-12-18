@@ -14,6 +14,7 @@ const WeaponScript := preload("res://scripts/weapon.gd")
 const GemScript := preload("res://scripts/gem.gd")
 const ChestScript := preload("res://scripts/chest.gd")
 const MapEvents := preload("res://scripts/map_events.gd")
+const GroundDetail := preload("res://scripts/ground_detail.gd")
 
 const ARENA_RADIUS := 24.0
 const MAX_ENEMIES := 170
@@ -134,6 +135,7 @@ func start(data: Dictionary, level_idx: int = 0, difficulty: String = "medium") 
 	soil = Scenery.add_island(self, ARENA_RADIUS, rng, theme_id)
 	soil.albedo_color = Scenery.ground_tint(0)
 	flowers = Scenery.flower_bed(self)
+	GroundDetail.add(self, theme_id, ARENA_RADIUS)
 	ArenaLayout.add_landmark(self, theme_id, Scenery.theme(theme_id))
 	_build_arena()
 
@@ -215,6 +217,9 @@ func _build_arena() -> void:
 				var spot_on_cap := axis * r * 0.55 + Vector3.UP * (h + 0.06)
 				CharacterModel.sphere(summit, r * 0.17, Color("ffed85"), spot_on_cap, Vector3(1, 0.3, 1), 0.6)
 		CharacterModel.build_pillar(summit, r, h, rng, th["pillar"], th["pillar_top"], theme_id)
+		GroundDetail.footing(body, outer, h * 0.4 if terrace else h, theme_id, th["pillar_top"])
+		if terrace:
+			GroundDetail.footing(summit, r, h, theme_id, th["pillar_top"])
 		obstacles.append(obstacle)
 	for i in int(map_data["mushrooms"]):
 		var spot := _free_spot(1.3, 5.0, ARENA_RADIUS - 3.0)
@@ -521,6 +526,10 @@ func _fade_occluders(delta: float) -> void:
 		var t := clampf((c - cam).dot(seg) / seg_len_sq, 0.0, 1.0)
 		var closest := cam + seg * t
 		var blocking := t < 0.97 and c.distance_to(closest) < float(o["r"]) + VIEW_MARGIN
+		# Keep the jump's landing spot in view as well as the guardian.
+		if not blocking and player.guide.visible:
+			var land: Vector3 = player.landing_ring.global_position
+			blocking = _blocks_view(cam, Vector2(land.x, land.z), c, float(o["r"]) + 0.6)
 		blocking = blocking or (float(o.get("h", 0.0)) > 0.6 and _covers_danger(o))
 		var target := 0.7 if blocking else 0.0
 		var fade: float = o["fade"]
