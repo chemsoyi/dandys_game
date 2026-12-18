@@ -71,7 +71,7 @@ static func _channels() -> Array:
 	return rocks
 
 
-## Blight Core: a ring of tall formations around an open centre, under the floating core.
+## Blight Core: a ring of tall formations around an open centre.
 static func _core_ring() -> Array:
 	var ring: Array = []
 	for i in 6:
@@ -110,12 +110,9 @@ static func add_landmark(parent: Node3D, theme: String, th: Dictionary) -> Node3
 			CharacterModel.cone(mark, 5.0, 9.0, stone.darkened(0.1), Vector3.UP * 4.5)
 			CharacterModel.sphere(mark, 1.6, Color(1.0, 0.45, 0.1), Vector3.UP * 8.7, Vector3(1.0, 0.5, 1.0), 3.0)
 		"core":
-			# Floats over the open centre of the arena, below the camera, so it is on screen from everywhere.
-			mark.position = Vector3(0.0, 5.5, 0.0)
-			var crystal := Node3D.new()
-			mark.add_child(crystal)
-			CharacterModel.box(crystal, Vector3(2.2, 4.4, 2.2), Color(1.0, 0.35, 0.75), Vector3.ZERO, Vector3(PI / 4.0, 0.0, PI / 4.0), 1.6)
-			CharacterModel.sphere(crystal, 1.0, Color(1.0, 0.85, 0.95), Vector3.ZERO, Vector3.ONE, 3.0)
-			crystal.create_tween().set_loops().tween_property(crystal, "rotation:y", TAU, 10.0).as_relative()
+			# A cluster of blight crystals on the rim (one over the centre hid the fight).
+			CharacterModel.box(mark, Vector3(2.0, 8.0, 2.0), Color(1.0, 0.35, 0.75), Vector3.UP * 4.0, Vector3(0.0, PI / 4.0, 0.0), 0.8)
+			CharacterModel.box(mark, Vector3(1.4, 5.0, 1.4), trim, Vector3(-2.6, 2.3, 0.4), Vector3(0.0, 0.3, 0.25), 0.6)
+			CharacterModel.box(mark, Vector3(1.2, 4.2, 1.2), trim, Vector3(2.4, 2.0, 0.2), Vector3(0.0, -0.2, -0.3), 0.6)
 	mark.add_to_group("tall_props")
 	return mark

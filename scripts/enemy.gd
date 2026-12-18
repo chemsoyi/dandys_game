@@ -496,7 +496,7 @@ func _daze(time: float) -> void:
 	if not is_boss or dead:
 		return
 	dazed = time
-	world.show_damage(global_position + Vector3(0.0, top_height + 0.9, 0.0), 0.0, true, "DAZED!")
+	world.show_damage(global_position + Vector3(0.0, top_height + 0.9, 0.0), 0.0, true, "DAZED!  x%.1f DAMAGE" % DAZE_BONUS)
 
 
 # ---------------------------------------------------------------- damage
@@ -512,7 +512,8 @@ func take_damage(amount: float, heavy: bool = false) -> void:
 	hp -= amount
 	pop = 1.0
 	Sfx.play("hit", -13.0, 0.15)
-	world.show_damage(global_position + Vector3(0.0, top_height + 0.3, 0.0), amount, heavy)
+	# Hits on a dazed boss show big and gold, so the opening visibly pays off.
+	world.show_damage(global_position + Vector3(0.0, top_height + 0.3, 0.0), amount, heavy or dazed > 0.0)
 	if not is_boss:
 		var away: Vector3 = global_position - world.player.global_position
 		away.y = 0.0

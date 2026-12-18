@@ -394,7 +394,10 @@ static func _boss_tag(root: Node3D, r: float, kind: String, color: Color) -> voi
 	tag.pixel_size = 0.0012
 	tag.modulate = color
 	tag.position = Vector3(0, r * 2.7, 0)
+	tag.name = "Tag"
 	root.add_child(tag)
+	# Introduce the boss, then leave the name to the boss bar so it doesn't cover the fight.
+	tag.create_tween().tween_property(tag, "modulate:a", 0.0, 1.0).set_delay(5.0)
 
 
 ## Small blight slime: dark plum goo, glowing toxic drips, a wilted sprout and fangs.

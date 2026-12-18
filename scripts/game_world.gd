@@ -582,7 +582,7 @@ func _swarms() -> void:
 		next_swarm += 1
 		message.emit("A swarm is coming from the %s!" % _direction_name(swarm_angle))
 		Sfx.duck(2.5)
-		Sfx.play("horn", -2.0, 0.0)
+		Sfx.play("horn", -8.0, 0.0)
 		for i in 5:
 			ring_effect(_swarm_point(i, 5), 2.0, Color(0.55, 0.25, 0.7), SWARM_WARNING)
 	if swarm_at >= 0.0 and time_alive >= swarm_at:
@@ -939,8 +939,10 @@ func _end_powerup() -> void:
 func collect(g) -> void:
 	if g.kind == "heart":
 		hearts_collected += 1
+		var before: float = player.hp
 		player.heal(25.0)
-		message.emit("+25 HP")
+		var gained := int(round(player.hp - before))
+		message.emit("+%d HP" % gained if gained > 0 else "Already at full health")
 		Sfx.play("heart", -3.0, 0.0)
 	else:
 		# Picking up crystals in quick succession plays a rising scale.

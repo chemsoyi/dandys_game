@@ -722,7 +722,7 @@ func hurt(amount: float, by := "") -> void:
 	world.shake(0.25)
 	Sfx.play("hurt", -3.0)
 	# A red number right at the guardian, so a hit can't be missed in a crowd.
-	var tag = world.show_damage(global_position + Vector3(0.0, 2.3, 0.0), amount, false, "-%d" % ceili(amount))
+	var tag = world.show_damage(global_position + Vector3(0.0, 2.3, 0.0), amount, false, "-%d %s" % [ceili(amount), short_cause(by)])
 	if tag != null:
 		tag.modulate = Color(1.0, 0.3, 0.3)
 	if god_mode:
@@ -734,6 +734,11 @@ func hurt(amount: float, by := "") -> void:
 	if hp <= 0.0:
 		is_dead = true
 		died.emit()
+
+
+## The cause in a word or two for the number over the guardian: "Rot King's slam" -> "slam".
+static func short_cause(by: String) -> String:
+	return by.get_slice("'s ", 1) if by.contains("'s ") else by
 
 
 ## Gourdon's Second Bloom: instead of falling, come back once with half health and a blast.

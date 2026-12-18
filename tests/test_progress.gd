@@ -70,6 +70,8 @@ func _initialize() -> void:
 		"A boss nine times early has a third of its health")
 	assert(soon.boss_schedule[1]["hp_scale"] == 1.0, "A boss that comes later than planned is not made stronger")
 	soon.free()
+	assert(Guardian.short_cause("Rot King's slam") == "slam" and Guardian.short_cause("Blightling") == "Blightling", "Short hit causes")
+	assert(Guardian.short_cause("") == "", "No cause, no word")
 	var Layout := load("res://scripts/arena_layout.gd")
 	assert(Layout.plan("garden").is_empty(), "Sunny Garden keeps its random scatter")
 	for theme: String in ["frost", "desert", "night", "volcano", "core"]:
