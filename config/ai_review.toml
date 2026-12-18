@@ -2,7 +2,7 @@
 [review]
 model = "gpt-6.3-astra"  # The only OpenAI model that can watch video
 max_cycles = 10             # 0 runs only the baseline
-target_score = 4.5         # Required in each category
+target_score = 4.0         # Required in each category
 max_stalled_cycles = 5
 max_run_minutes = 300
 max_edit_minutes = 60

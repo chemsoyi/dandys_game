@@ -251,6 +251,8 @@ class ReviewTests(unittest.TestCase):
 
     @patch("ai_optimize.judge", side_effect=[response(3), response(4)])
     def test_unchanged_game_is_not_reviewed_again(self, send):
+        # Both scores stay below the target, whatever the local config says.
+        self.cfg = dict(self.cfg, target_score=4.5)
         repo = self.root / "repo"
 
         def commit(name):

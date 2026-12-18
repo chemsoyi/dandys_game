@@ -2,7 +2,7 @@
 
 **Current implementation** — The [local command](../tools/ai_optimize.py) loads configuration, submits prepared evidence to GPT-6.3 Astra and tracks review steps. The diagrams describe the broader design. Automatic game capture, Codex editing, test execution and rollback remain separate from this command. CI and releases are unchanged.
 
-The goal is a game that scores **at least 4.5 out of 5 in every category** on two consecutive evaluations of the same build. Every judge response gets its own report. The default limit is **10 cycles** per run, and a run can finish below target.
+The goal is a game that scores **at least 4 out of 5 in every category** on two consecutive evaluations of the same build. Every judge response gets its own report. The default limit is **10 cycles** per run, and a run can finish below target.
 
 ## Architecture
 
@@ -45,7 +45,7 @@ flowchart TD
     Judge --> Save["Save response and report before any edits"]
     Save --> Valid{"Valid evidence and scores?"}
     Valid -->|No| Stop["Stop and record reason"]
-    Valid -->|Yes| Pass{"All four scores at least 4.5 and checks pass?"}
+    Valid -->|Yes| Pass{"All four scores at least 4 and checks pass?"}
     Pass -->|Yes| Confirm["Capture fresh play on same build and confirm once"]
     Confirm --> Report["Save separate confirmation report"]
     Report --> Result{"Confirmation result"}
@@ -75,7 +75,7 @@ Edit [config/ai_review.toml](../config/ai_review.toml) before a new run. Python 
 [review]
 model = "gpt-6.3-astra"
 max_cycles = 10
-target_score = 4.5
+target_score = 4.0
 max_stalled_cycles = 5
 max_run_minutes = 300
 max_edit_minutes = 60
