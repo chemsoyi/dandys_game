@@ -11,13 +11,14 @@ from urllib.error import HTTPError
 import ai_optimize as ai
 
 
-def response(score, **overrides):
-    item = dict(score=score, evidence="garden 0:05", strengths="Clear", issue="Flat",
-                fix="Vary the platform heights.", confidence="high",
-                suggestion="Mark the landing with a shadow.",
+def response(score, follow_up=(), **overrides):
+    item = dict(score=score, evidence="garden 0:05", strengths="Clear",
+                issues=[dict(issue="Flat", impact="Hard to judge height", fix="Vary the platform heights.")],
+                plan="Add a vertical route through each map.", confidence="high",
                 verification="Jump at dusk and check that the landing stays visible.")
     item.update(overrides)
     feedback = {key: item for key in ai.CATEGORIES}
+    feedback.update(priorities=["Vary the platform heights."], follow_up=list(follow_up))
     return json.dumps({"status": "completed", "usage": {"input_tokens": 100_000, "output_tokens": 5_000},
                        "output": [{"type": "reasoning"}, {"type": "message", "content": [
                            {"type": "output_text", "text": json.dumps(feedback)}]}]}).encode()
@@ -47,7 +48,7 @@ class ReviewTests(unittest.TestCase):
         repo = self.root / "repo"
         self.init_repo(repo)
         keep = {".gitignore", "run/summary.md", "run/settings.toml", "run/00-baseline/report.md",
-                "run/00-baseline/scores.json"}
+                "run/00-baseline/scores.json", "run/01-review/memory.md"}
         local = {"run/state.json", "run/state.tmp", "run/.active", "run/00-baseline/response.json",
                  "run/00-baseline/evidence/garden-review.mp4", "run/00-baseline/evidence/garden/2_select.png",
                  "run/00-baseline/evidence/report.md"}
@@ -132,14 +133,26 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(content[-1]["text"], ai.PROMPT)
         schema = body["text"]["format"]["schema"]
         for category in ai.CATEGORIES:
-            for field in ("suggestion", "verification"):
+            for field in ("issues", "plan", "verification"):
                 self.assertIn(field, schema["properties"][category]["required"])
+        self.assertEqual(schema["required"][-2:], ["priorities", "follow_up"])
         self.assertNotIn(b"fixture", sent[1].data)
 
     def test_actionable_feedback_required_even_at_full_score(self):
-        for field in ("suggestion", "verification"):
+        for field in ("plan", "verification"):
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, f"Missing gameplay {field}"):
                 ai.parse(response(5, **{field: "  "}))
+        with self.assertRaisesRegex(ValueError, "Incomplete gameplay issue"):
+            ai.parse(response(5, issues=[dict(issue="Flat", impact=" ", fix="Fix")]))
+        self.assertEqual(ai.parse(response(5, issues=[]))["gameplay"]["issues"], [])
+
+    @patch.dict(os.environ, OPENAI_API_KEY="fixture")
+    @patch("ai_optimize.request.urlopen")
+    def test_memory_goes_before_the_prompt(self, send):
+        send.return_value.__enter__.return_value.read.side_effect = [b"answer"]
+        ai.judge("gpt-example", [("garden/2_select.png", b"shot")], 60, "EARLIER FINDINGS")
+        content = json.loads(send.call_args.args[0].data)["input"][0]["content"]
+        self.assertEqual([c.get("text") for c in content[-2:]], ["EARLIER FINDINGS", ai.PROMPT])
 
     @patch.dict(os.environ, OPENAI_API_KEY="fixture")
     @patch("ai_optimize.request.urlopen")
@@ -198,11 +211,20 @@ class ReviewTests(unittest.TestCase):
         ai.step(run, cfg, self.root, False)
         ai.step(run, cfg, self.root, False)
         self.assertEqual([call.args[0] for call in send.call_args_list], ["gpt-first"]*3)
+        baseline, review, confirmation = [call.args[3] for call in send.call_args_list]
+        self.assertIsNone(baseline)
+        self.assertIsNone(confirmation)
+        self.assertIn("Earlier scores are withheld", review)
+        self.assertIn("- gameplay: Flat Proposed fix: Vary the platform heights.", review)
+        self.assertNotIn("3", review.split("Earlier findings:")[1].split("Developer")[0])
+        self.assertEqual((run / "01-review/memory.md").read_text(encoding="utf8"), review + "\n")
         self.assertEqual(json.loads((run / "state.json").read_text())["next"], "confirmed")
         self.assertEqual(len(list(run.glob("*/report.md"))), 3)
         report = (run / "00-baseline/report.md").read_text(encoding="utf8")
-        self.assertEqual(report.count("**Improvement suggestion** Mark the landing"), 4)
+        self.assertEqual(report.count("1. Flat *Impact:* Hard to judge height *Fix:* Vary the platform heights."), 4)
+        self.assertEqual(report.count("**Plan** Add a vertical route"), 4)
         self.assertEqual(report.count("**Verification** Jump at dusk"), 4)
+        self.assertIn("## Priorities\n\n1. Vary the platform heights.", report)
         summary = (run / "summary.md").read_text(encoding="utf8")
         self.assertIn("| [00-baseline](00-baseline/report.md) | abc | 3 | 3 | 3 | 3 | $0.50 |", summary)
         self.assertIn("| [01-confirmation](01-confirmation/report.md) | abc | 5 | 5 | 5 | 5 | $0.50 |", summary)
@@ -237,6 +259,26 @@ class ReviewTests(unittest.TestCase):
             ai.step(run, self.cfg, self.root, False)
         self.assertEqual(send.call_count, 2)
         self.assertEqual(json.loads((run / "state.json").read_text())["next"], "edit")
+        # Only commits that changed the game reach the judge, without their trailers.
+        memory = send.call_args.args[3]
+        self.assertIn("scripts/b.gd", memory)
+        self.assertNotIn("docs/notes.md", memory)
+
+    def test_follow_up_appears_in_the_report(self):
+        result = ai.parse(response(4, follow_up=[dict(finding="Flat", status="resolved", evidence="map2 0:10")]))
+        self.assertIn("- **resolved** Flat map2 0:10", "\n".join(ai.report(result)))
+
+    def test_history_reads_the_older_format(self):
+        run = self.root / "old"
+        (run / "00-baseline").mkdir(parents=True)
+        old = {key: dict(score=3, issue="Dim", fix="Brighten") for key in ai.CATEGORIES}
+        (run / "00-baseline/scores.json").write_text(json.dumps(old))
+        state = {"reviews": [{"name": "00-baseline", "commit": "a", "scores": [3] * 4}]}
+        with patch("ai_optimize.changes_since", return_value="- Brighter lamps"):
+            text = ai.history(run, state, "b")
+        self.assertIn("- scenes: Dim Proposed fix: Brighten", text)
+        self.assertIn("- Brighter lamps", text)
+        self.assertIsNone(ai.history(run, {"reviews": []}, "b"))
 
     def test_game_paths_exist(self):
         for path in ai.GAME_PATHS:

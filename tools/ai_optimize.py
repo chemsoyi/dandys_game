@@ -31,7 +31,18 @@ SHOTS = ("garden/2_select", "garden/2b_maps", "garden/3_gameplay",
          "garden/7_jump_guide", "map4/3_gameplay")
 # A new review needs a change in at least one of these since the last one.
 GAME_PATHS = ("audio", "scenes", "scripts", "project.godot", "export_presets.cfg")
-FIELDS = ("evidence", "strengths", "issue", "fix", "suggestion", "verification", "confidence")
+TEXT_FIELDS = ("evidence", "strengths", "plan", "verification", "confidence")
+ISSUE_FIELDS = ("issue", "impact", "fix")
+STATUSES = ("resolved", "improved", "unchanged", "worse", "not visible")
+MEMORY = """EARLIER FINDINGS AND CHANGES
+The developer reviewed an earlier build. Its findings and the changes the developer made since
+then follow. Earlier scores are withheld. For each earlier finding, check the new footage and
+report in follow_up whether it is resolved, improved, unchanged, worse or not visible, with
+evidence. Score this build only on what you observe. Do not reward effort or the number of
+changes, and report new problems as fully as earlier ones.
+
+"""
+MAX_CHANGES = 4000  # characters of commit notes sent to the judge
 PROMPT = """Review Garden Guard independently. Help the developer decide what to improve next
 and how to tell whether players benefit. Score only the build shown.
 
@@ -59,25 +70,28 @@ Use half-point steps from 1 to 5. Give the highest level whose description fully
 - 4: Polished. The remaining issues are minor, but a player would notice several of them.
 - 4.5: Polished in every clip, with distinctive strengths. Only isolated minor issues remain.
 - 5: Exceptional in every clip, with no issue that a player would notice.
-Use 1.5 and 2.5 for play between two levels. Base the score on observed events, so that the issue
-you report explains why it is not higher. Score before considering any proposed changes.
+Use 1.5 and 2.5 for play between two levels. Base the score on observed events, so that the issues
+you report explain why it is not higher. Score before considering any proposed changes.
 
-For every category write concise, specific feedback in the required fields.
-- evidence: Cite a filename and timestamp or screenshot and describe the observable event.
-- strengths: Identify a player benefit worth preserving.
-- issue: Explain the most consequential observed limitation and its effect on the player.
-- fix: Give the smallest practical change that addresses that limitation. If no defect is
-  evident, say so in issue and fix. Do not invent a problem to justify a recommendation.
-- suggestion: Propose one distinct enhancement even for a high score. Anchor it in a moment
-  above, describe what the player would see, hear or do differently, and explain why it helps.
-  Avoid repeating the fix or proposing generic polish. Label speculative ideas as experiments.
-- verification: Describe a repeatable playtest with an action, an observable success criterion
-  and a check that the strength is preserved. Cover both the fix and the suggestion where relevant.
+Give comprehensive feedback that would let the developer plan the next round of work, not one
+small tweak. For every category fill the required fields.
+- evidence: Cite filenames and timestamps or screenshots and describe the observable events.
+- strengths: Identify the player benefits worth preserving.
+- issues: List every meaningful observed problem, most consequential first, up to five. For each,
+  explain its effect on the player (impact) and give a concrete fix. If no defect is evident,
+  return an empty list. Do not invent problems to justify recommendations.
+- plan: Describe what it would take for this category to reach the next score level. Look beyond
+  the listed fixes to larger changes in systems, content, pacing or presentation, explain why each
+  would help players and label speculative ideas as experiments.
+- verification: Describe repeatable playtests with actions and observable success criteria for
+  the main fixes and the plan, including checks that the strengths are preserved.
 - confidence: Give high, medium or low and explain the main evidence limitation.
+Then rank the most valuable changes across all categories in priorities, highest value first,
+up to eight. Avoid repeating the same advice across categories.
 
 If evidence is insufficient for a category, score it 0. Identify the gap, mark unsupported
-findings as unknown and use suggestion and verification to specify what to capture and inspect.
-Keep each field to one to three sentences. Avoid repeating advice across categories."""
+findings as unknown and use plan and verification to specify what to capture and inspect.
+Return an empty follow_up list unless earlier findings are provided."""
 
 
 def settings(path, model=None, cycles=None):
@@ -200,15 +214,57 @@ def upload(name, data, timeout):
     return json.loads(call("POST", "/files", body, f"multipart/form-data; boundary={edge}", timeout))["id"]
 
 
+def obj(properties):
+    return {"type": "object", "additionalProperties": False, "required": list(properties),
+            "properties": properties}
+
+
 def schema():
     text = {"type": "string"}
-    item = {"type": "object", "additionalProperties": False, "required": ["score", *FIELDS],
-            "properties": {"score": {"type": "number"}, **{f: text for f in FIELDS}}}
-    return {"type": "object", "additionalProperties": False, "required": list(CATEGORIES),
-            "properties": {key: item for key in CATEGORIES}}
+    issue = obj({f: text for f in ISSUE_FIELDS})
+    item = obj({"score": {"type": "number"}, "evidence": text, "strengths": text,
+                "issues": {"type": "array", "items": issue},
+                **{f: text for f in TEXT_FIELDS if f not in ("evidence", "strengths")}})
+    follow = obj({"finding": text, "status": {"type": "string", "enum": list(STATUSES)}, "evidence": text})
+    return obj({**{key: item for key in CATEGORIES},
+                "priorities": {"type": "array", "items": text},
+                "follow_up": {"type": "array", "items": follow}})
 
 
-def judge(model, files, timeout):
+def changes_since(old, new):
+    """The developer's notes on game changes between two commits, from their commit messages."""
+    log = subprocess.check_output(["git", "log", "--reverse", "--format=%s%n%b%x00", f"{old}..{new}", "--",
+                                   *GAME_PATHS], cwd=ROOT, text=True, encoding="utf8")
+    notes = []
+    for line in log.replace("\x00", "").splitlines():
+        text = line.strip()
+        if not text or text.startswith(("Co-Authored-By:", "Changes from")):
+            continue
+        if line[:1].isspace() and notes:
+            notes[-1] += " " + text
+        else:
+            notes.append(text)
+    return "\n".join(notes)[:MAX_CHANGES]
+
+
+def history(run, state, commit):
+    """Text for the judge: the last successful review's findings, without scores, and later changes."""
+    done = [r for r in state.get("reviews", []) if r["scores"]]
+    if not done:
+        return None
+    last = json.loads((run / done[-1]["name"] / "scores.json").read_text(encoding="utf8"))
+    lines = [MEMORY + "Earlier findings:"]
+    for key in CATEGORIES:
+        item = last[key]
+        # Reviews from before the comprehensive format had one issue and fix per category.
+        for found in item.get("issues") or [{"issue": item.get("issue", ""), "fix": item.get("fix", "")}]:
+            if found["issue"].strip():
+                lines.append(f"- {key}: {found['issue']} Proposed fix: {found['fix']}")
+    lines += ["", "Developer's changes since then:", changes_since(done[-1]["commit"], commit) or "(none listed)"]
+    return "\n".join(lines)
+
+
+def judge(model, files, timeout, memory=None):
     """Upload the clips, let the model watch them with its video tool, then delete them."""
     deadline = time.time() + timeout
     uploaded = []
@@ -222,6 +278,8 @@ def judge(model, files, timeout):
             else:
                 content.append({"type": "input_image",
                                 "image_url": "data:image/png;base64," + base64.b64encode(data).decode()})
+        if memory:
+            content.append({"type": "input_text", "text": memory})
         content.append({"type": "input_text", "text": PROMPT})
         body = {"model": model, "tools": [{"type": "video_read", "execution": "server"}],
                 "input": [{"role": "user", "content": content}], "max_output_tokens": MAX_OUTPUT_TOKENS,
@@ -261,10 +319,36 @@ def parse(raw):
         score = item["score"]
         if type(score) not in (int, float) or not (score == 0 or 1 <= score <= 5):
             raise ValueError("Invalid score")
-        for field in FIELDS:
+        for field in TEXT_FIELDS:
             if not isinstance(item.get(field), str) or not item[field].strip():
                 raise ValueError(f"Missing {key} {field}")
+        if not isinstance(item.get("issues"), list):
+            raise ValueError(f"Missing {key} issues")
+        for found in item["issues"]:
+            if any(not isinstance(found.get(f), str) or not found[f].strip() for f in ISSUE_FIELDS):
+                raise ValueError(f"Incomplete {key} issue")
+    for field in ("priorities", "follow_up"):
+        if not isinstance(result.get(field), list):
+            raise ValueError(f"Missing {field}")
     return result
+
+
+def report(result):
+    """The readable part of report.md."""
+    lines = []
+    for key in CATEGORIES:
+        item = result[key]
+        lines += [f"## {key} | {item['score']}/5", f"**Evidence** {item['evidence']}",
+                  f"**Strengths** {item['strengths']}", "**Issues**"]
+        lines.append("\n".join(f"{n}. {i['issue']} *Impact:* {i['impact']} *Fix:* {i['fix']}"
+                               for n, i in enumerate(item["issues"], 1)) or "None observed.")
+        lines += [f"**Plan** {item['plan']}", f"**Verification** {item['verification']}",
+                  f"**Confidence** {item['confidence']}"]
+    lines += ["## Priorities", "\n".join(f"{n}. {p}" for n, p in enumerate(result["priorities"], 1))]
+    if result["follow_up"]:
+        lines += ["## Earlier findings", "\n".join(
+            f"- **{f['status']}** {f['finding']} {f['evidence']}" for f in result["follow_up"])]
+    return lines
 
 
 def save(run, state):
@@ -332,8 +416,13 @@ def step(run, cfg, source, begin):
     save(run, state)
     lines = [f"# {folder.name} | {cfg['model']} | {commit}", "Evidence is in `evidence/` on the computer that ran the review."]
     scores = None
+    # Edited builds get the last findings to check. Baselines and confirmations judge with no history.
+    memory = history(run, state, commit) if action == "review" else None
+    if memory:
+        (folder / "memory.md").write_text(memory + "\n", encoding="utf8")
+        lines.append("The judge also received [earlier findings and changes](memory.md).")
     try:
-        raw = judge(cfg["model"], files, remaining)
+        raw = judge(cfg["model"], files, remaining, memory)
         (folder / "response.json").write_bytes(raw)
         spent = cost(cfg["model"], raw)
         if spent is not None:
@@ -341,11 +430,7 @@ def step(run, cfg, source, begin):
             lines.append(f"Estimated cost ${spent:.2f}, run total ${state['spent_usd']:.2f}")
         result = parse(raw)
         (folder / "scores.json").write_text(json.dumps(result, indent=2), encoding="utf8")
-        for key in CATEGORIES:
-            lines.append(f"## {key} | {result[key]['score']}/5")
-            for field in FIELDS:
-                label = "Improvement suggestion" if field == "suggestion" else field.capitalize()
-                lines.append(f"**{label}** {result[key][field]}")
+        lines += report(result)
         scores = [result[key]["score"] for key in CATEGORIES]
         state["next"] = decide(cfg, state, scores, action == "confirm")
     except Exception as exc:

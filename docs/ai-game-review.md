@@ -32,7 +32,7 @@ flowchart LR
     PR -->|"Merge into main"| CD["Existing CD and release rules"]
 ```
 
-The judge gets evidence and the rubric, without previous scores or the target. It has no repository access. The editor receives findings as data and may change game code, assets and relevant tests. It cannot change the rubric, reports, limits, evaluation scenarios, Git hooks or release workflows. The controller checks the diff before accepting a change.
+The judge gets evidence and the rubric, without previous scores or the target. After an edit it also gets the previous findings and the developer's changes (see [Memory between reviews](#memory-between-reviews)). It has no repository access. The editor receives findings as data and may change game code, assets and relevant tests. It cannot change the rubric, reports, limits, evaluation scenarios, Git hooks or release workflows. The controller checks the diff before accepting a change.
 
 ## Workflow
 
@@ -149,7 +149,16 @@ Score each category from 1 to 5 in half points. The judge gives the highest leve
 | 4.5 | Polished in every clip, with distinctive strengths and only isolated minor issues |
 | 5 | Exceptional in every clip, with no noticeable issue |
 
-For each category the judge also returns evidence, strengths, the main issue, a fix, one further improvement suggestion, a playtest to verify both, and its confidence. Scores from different versions of the prompt are not comparable.
+For each category the judge returns evidence, strengths, up to five issues (each with its impact on the player and a fix), a plan for reaching the next score level, playtests to verify the changes, and its confidence. It also ranks up to eight priorities across all categories. Scores from different versions of the prompt are not comparable.
+
+### Memory between reviews
+
+Each API request is stateless, so the command supplies the memory itself. A review after an edit also receives:
+
+- the issues and fixes from the last successful review, **without its scores**, and
+- the developer's changes since then: the subject and body of each commit that touched `GAME_PATHS`, without `Co-Authored-By` lines, cut to 4,000 characters.
+
+The judge reports on each earlier finding in `follow_up`, as resolved, improved, unchanged, worse or not visible, with evidence. It is told to score only what it observes and not to reward effort. The text it received is saved as `memory.md` next to the report. Baselines and confirmations get no history, so they stay independent checks. Write commit messages that describe what changed for players, because the judge reads them.
 
 A finding must cite a clip timestamp, screenshot or metric. Missing evidence is marked **insufficient** and prevents a pass. Recorded play can reveal repetition or confusing feedback, but cannot establish long-term player enjoyment.
 
