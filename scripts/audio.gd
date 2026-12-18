@@ -27,6 +27,9 @@ var music_a: AudioStreamPlayer
 var music_b: AudioStreamPlayer
 var current_track := ""
 var music_enabled := true
+var effects_level := 100
+var music_level := 100
+var duck_db := 0.0
 var waiting_for_input := false
 var duck_until := -1.0
 var music_duck: Tween
@@ -114,13 +117,28 @@ func _duck_music(seconds: float) -> void:
 	if music_duck:
 		music_duck.kill()
 	music_duck = create_tween()
-	music_duck.tween_method(_set_music_db, AudioServer.get_bus_volume_db(bus), DUCK_DB * 0.7, 0.2)
+	music_duck.tween_method(_set_music_db, duck_db, DUCK_DB * 0.7, 0.2)
 	music_duck.tween_interval(seconds)
 	music_duck.tween_method(_set_music_db, DUCK_DB * 0.7, 0.0, 0.8)
 
 
 func _set_music_db(db: float) -> void:
-	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(MUSIC_BUS), db)
+	duck_db = db
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(MUSIC_BUS), db + level_db(music_level))
+
+
+static func level_db(percent: int) -> float:
+	return linear_to_db(clampf(percent / 100.0, 0.001, 1.0))
+
+
+func set_levels(music_percent: int, effects_percent: int) -> void:
+	music_level = clampi(music_percent, 0, 100)
+	effects_level = clampi(effects_percent, 0, 100)
+	_set_music_db(duck_db)
+	AudioServer.set_bus_mute(AudioServer.get_bus_index(MUSIC_BUS), music_level == 0)
+	if effects_level == 0:
+		for p in pool:
+			p.stop()
 
 
 static func ducked_db(sound: String, volume_db: float, now: float, until: float) -> float:
@@ -148,7 +166,7 @@ static func toggle_music() -> bool:
 
 
 func _play(sound: String, volume_db: float, pitch_jitter: float, pitch: float = 1.0) -> void:
-	if silent:
+	if silent or effects_level == 0:
 		return
 	var stream: AudioStream = streams.get(sound)
 	if stream == null:
@@ -161,7 +179,7 @@ func _play(sound: String, volume_db: float, pitch_jitter: float, pitch: float = 
 	var p := pool[next_player]
 	next_player = (next_player + 1) % pool.size()
 	p.stream = stream
-	p.volume_db = ducked_db(sound, volume_db, now, duck_until)
+	p.volume_db = ducked_db(sound, volume_db, now, duck_until) + level_db(effects_level)
 	p.pitch_scale = pitch * (1.0 + randf_range(-pitch_jitter, pitch_jitter))
 	p.play()
 

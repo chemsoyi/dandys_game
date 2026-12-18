@@ -123,6 +123,9 @@ func _ready() -> void:
 	ui.layer = 10
 	add_child(ui)
 	_parse_args()
+	if not autotest:
+		touch_settings.load("user://touch.cfg")
+		Sfx.inst.set_levels(touch_settings.get_value("audio", "music", 100), touch_settings.get_value("audio", "effects", 100))
 	touch_mode = auto_touch or _is_handheld()
 	if OS.has_feature("web"):
 		tab_callback = JavaScriptBridge.create_callback(_on_tab_change)
@@ -983,8 +986,6 @@ func _start_game(idx: int) -> void:
 	_build_hud()
 	world.start(GameData.CHARACTERS[idx], selected_level, selected_difficulty)
 	touch = TouchControls.new()
-	if not autotest:
-		touch_settings.load("user://touch.cfg")
 	_apply_touch_settings()
 	touch.world = world
 	touch.pause_pressed.connect(_auto_pause)
@@ -1325,6 +1326,26 @@ func _touch_option(row: Control, key: String, title: String, values: Array) -> v
 	row.add_child(button)
 
 
+func _volume_button(row: Control, key: String, title: String) -> void:
+	var b := _button("", Callable(), Vector2(128, 64))
+	b.add_theme_font_size_override("font_size", 16)
+	var refresh := func() -> void:
+		var n := Sfx.inst.music_level if key == "music" else Sfx.inst.effects_level
+		b.text = "%s %d%%" % [title, 0 if key == "music" and not Sfx.inst.music_enabled else n]
+	b.pressed.connect(func() -> void:
+		var n := int(touch_settings.get_value("audio", key, 100))
+		if key == "music" and not Sfx.inst.music_enabled:
+			Sfx.toggle_music()
+			n = 0
+		touch_settings.set_value("audio", key, 100 if n <= 0 else maxi(n - 25, 0))
+		Sfx.inst.set_levels(touch_settings.get_value("audio", "music", 100), touch_settings.get_value("audio", "effects", 100))
+		refresh.call()
+		if not autotest:
+			touch_settings.save("user://touch.cfg"))
+	refresh.call()
+	row.add_child(b)
+
+
 func _toggle_pause() -> void:
 	if paused_overlay:
 		_label_canvas("Playing")
@@ -1346,13 +1367,9 @@ func _toggle_pause() -> void:
 	var resume := _button("RESUME", _toggle_pause)
 	grid.add_child(resume)
 	grid.add_child(_button("RESTART", func() -> void: _start_game(selected)))
-	var music := _button("", Callable())
-	var name_music := func() -> void: music.text = "MUSIC: ON" if Sfx.inst.music_enabled else "MUSIC: OFF"
-	music.pressed.connect(func() -> void:
-		Sfx.toggle_music()
-		name_music.call())
-	name_music.call()
-	grid.add_child(music)
+	var volumes := _row(grid, 4)
+	_volume_button(volumes, "music", "Music")
+	_volume_button(volumes, "effects", "SFX")
 	grid.add_child(_button("MAIN MENU", _show_title))
 	var full := _fullscreen_button()
 	if full:
@@ -1947,7 +1964,8 @@ func _print_report(prefix: String) -> void:
 		fps_txt = " | fps avg=%.0f min=%.0f" % [fps_sum / fps_n, fps_min]
 	prefix += " | survived=%ds hp=%d/%d%s" % [int(world.time_alive), int(p.hp), int(p.max_hp), fps_txt]
 	var b = world._alive_boss()
-	var boss_txt := "defeated=%d/%d" % [world.bosses_defeated, world.boss_schedule.size()]
+	var total := "3" if mode == "Boss Rush" else str(world.boss_schedule.size())
+	var boss_txt := "defeated=%d/%s" % [world.bosses_defeated, "∞" if mode == "Endless" else total]
 	if b != null:
 		boss_txt += " current=%s %d/%d" % [b.kind, int(b.hp), int(b.max_hp)]
 	print("%s | level=%d kills=%d enemies=%d gems=%d weapon=%s Lv%d | stomps=%d dmg_taken=%d levelups=%d | boss=%s" % [

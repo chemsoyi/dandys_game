@@ -130,7 +130,8 @@ async function playWithTouch(browser, name, device) {
   await page.waitForTimeout(500);
   await shot('1-title');
   assert.equal(await page.evaluate(() => window.earlySources), 0, 'Music started before activation');
-  await tap(view.w / 2 - 142, view.h - (compact ? 108 : 138));
+  // Leave room below PLAY for both hint panels, including a wrapped line on phones.
+  await tap(view.w / 2 - 142, view.h - (compact ? 162 : 180));
   await screen('Choose guardian');
   if (name !== 'android') {
     assert.equal(await page.evaluate(() => navigator.audioSession.type), 'playback');

@@ -34,6 +34,8 @@ func _initialize() -> void:
 	assert(Progress.best_time("Endless", 0, "hard") == -1 and Progress.clears(0, "any") == 0, "Records isolated")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Progress.path))
 	Progress.path = Progress.DEFAULT_PATH
+	assert(is_zero_approx(Sfx.level_db(100)), "Full volume keeps the original mix")
+	assert(is_equal_approx(db_to_linear(Sfx.level_db(50)), 0.5), "Half volume halves amplitude")
 	var arena := Arena.new()
 	var flowers := Scenery.flower_bed(arena)
 	for i in 80:
