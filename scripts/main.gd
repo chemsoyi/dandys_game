@@ -744,7 +744,7 @@ func _show_select() -> void:
 		v.add_child(_label(heading, 56, GOLD, 14))
 	var sub := "Guardians unlocked: %d / %d" % [Progress.unlocked_count(), GameData.CHARACTERS.size()]
 	if starter_mode:
-		sub = "Pick Wriggle or Munch to start. The other one joins you after clearing Sunny Garden on Easy 5 times."
+		sub = "Pick Wriggle or Munch to start. The other one joins you after your first Sunny Garden clear, on any difficulty."
 	v.add_child(_label(sub, 17 if compact else 22))
 	_spacer(v)
 	var strip := _card_strip(v) if compact else null
@@ -1337,6 +1337,8 @@ func _on_game_over(victory: bool) -> void:
 			return
 		auto_quit_timer = 1.0
 	get_tree().paused = true
+	# The HUD stops updating here, so retire the boss bar rather than freeze it mid-drain.
+	boss_box.visible = false
 	Sfx.inst.stop_music()
 	Sfx.play("victory" if victory else "defeat", -2.0, 0.0)
 	var s := _new_screen(0.6)
@@ -1352,6 +1354,8 @@ func _on_game_over(victory: bool) -> void:
 	else:
 		v.add_child(_label("THE GARDEN HAS FALLEN", 52 if compact else 64, Color(1.0, 0.45, 0.45), 14))
 		v.add_child(_label("%s - %s" % [map_name, diff_name], 24))
+		if world.player.last_hit != "":
+			v.add_child(_label("Final hit: " + world.player.last_hit, 22, Color(1.0, 0.7, 0.6)))
 	var t: float = world.time_alive
 	v.add_child(_label("Survived %02d:%02d     Level %d     Blight cleared: %d" % [int(t) / 60, int(t) % 60, world.level, world.kills], 26))
 	var build := _label("%s build:   %s" % [world.char_data["name"], world.build_summary(world.weapon.display_name(), world.weapon.level, world.chosen)], 18 if compact else 20)
@@ -1912,11 +1916,7 @@ func _unlock_test() -> void:
 	check.call("starter Wriggle unlocked, Munch still locked", unlocked.call("wriggle") and not unlocked.call("munch"))
 	Progress.record_clear(0, "easy", "wriggle")
 	var fresh: Array = Progress.update_unlocks()
-	check.call("Thistle not unlocked by an easy clear %s" % [fresh], fresh.is_empty())
-	for i in 4:
-		Progress.record_clear(0, "easy", "wriggle")
-	fresh = Progress.update_unlocks()
-	check.call("Munch unlocked after 5 easy Sunny Garden clears %s" % [fresh], fresh == ["Munch"])
+	check.call("Munch, and not Thistle, unlocked by the first Sunny Garden clear %s" % [fresh], fresh == ["Munch"])
 	Progress.record_clear(0, "medium", "thistle")
 	Progress.record_clear(0, "medium", "thistle")
 	check.call("Glim not unlocked by medium clears", not unlocked.call("glim"))
@@ -1925,12 +1925,10 @@ func _unlock_test() -> void:
 	check.call("Cobble unlocked after 3 medium clears %s" % [fresh], fresh == ["Cobble"])
 	check.call("Thistle still locked at 3 medium clears", not unlocked.call("thistle"))
 	Progress.record_clear(0, "medium", "thistle")
-	Progress.record_clear(0, "medium", "thistle")
-	fresh = Progress.update_unlocks()
-	check.call("Thistle unlocked after 5 medium Sunny Garden clears %s" % [fresh], fresh == ["Thistle"])
 	Progress.record_clear(0, "hard", "thistle")
 	fresh = Progress.update_unlocks()
-	check.call("Glim, Lilypip and Sprig unlocked by a hard Sunny Garden clear %s" % [fresh], fresh == ["Glim", "Lilypip", "Sprig"])
+	check.call("Glim, Lilypip and Sprig by a hard clear, which also counts as Thistle's fifth medium clear %s" % [fresh],
+		fresh == ["Thistle", "Glim", "Lilypip", "Sprig"])
 	check.call("Buzzby needs the clears as Glim", not unlocked.call("buzzby"))
 	for i in 4:
 		Progress.record_clear(0, "medium", "glim")

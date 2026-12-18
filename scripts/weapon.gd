@@ -3,6 +3,7 @@ extends Node3D
 
 const ProjectileScript := preload("res://scripts/projectile.gd")
 
+var volleys := 0
 var kind := "orbit"
 var level := 1
 var player
@@ -44,6 +45,15 @@ func upgrade_desc() -> String:
 	level -= 1
 	var lines := compare_stats(now, next)
 	return next_desc() if lines.is_empty() else "\n".join(lines)
+
+
+## The evolution card: what actually changes, in the same terms as a regular upgrade.
+func evolve_desc() -> String:
+	var now := stats()
+	level += 1
+	var next := stats()
+	level -= 1
+	return "Ultimate form:\n" + "\n".join(compare_stats(now, next))
 
 
 const STAT_NAMES := {"damage": "Damage", "cooldown": "Every", "count": "Count", "radius": "Size",
@@ -183,7 +193,7 @@ func _chain(delta: float, s: Dictionary) -> void:
 	cooldown -= delta
 	if cooldown > 0.0:
 		return
-	var first = world.nearest_enemy(player.global_position, 12.0)
+	var first = _target(12.0)
 	if first == null:
 		cooldown = 0.15
 		return
@@ -238,7 +248,7 @@ func _boomerang(delta: float, s: Dictionary) -> void:
 	var n: int = s["count"]
 	var ev := is_evolved()
 	var base: Vector3 = player.facing
-	var target = world.nearest_enemy(player.global_position, 10.0)
+	var target = _target(10.0)
 	if target != null:
 		var off: Vector3 = target.global_position - player.global_position
 		off.y = 0.0
@@ -313,7 +323,7 @@ func _mud(delta: float, s: Dictionary) -> void:
 	cooldown -= delta
 	if cooldown > 0.0:
 		return
-	var t = world.nearest_enemy(player.global_position, 12.0)
+	var t = _target(12.0)
 	if t == null:
 		cooldown = 0.2
 		return
@@ -376,7 +386,7 @@ func _feather(delta: float, s: Dictionary) -> void:
 	cooldown -= delta
 	if cooldown > 0.0:
 		return
-	var t = world.nearest_enemy(player.global_position, 13.0)
+	var t = _target(13.0)
 	if t == null:
 		cooldown = 0.15
 		return
@@ -561,3 +571,9 @@ func _disc(delta: float, s: Dictionary) -> void:
 		world.add_child(p)
 		p.launch(world, player.global_position + Vector3(0.0, 0.6, 0.0), dir, 12.0, float(s["damage"]),
 			1.1, 999, false, null, Color(0.3, 0.75, 0.4), 0.6 if ev else 0.45, "disc")
+
+
+## Every other volley goes for a boss in range, so bosses lose health even inside a crowd.
+func _target(reach: float):
+	volleys += 1
+	return world.nearest_enemy(player.global_position, reach, volleys % 2 == 0)

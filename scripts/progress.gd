@@ -80,8 +80,15 @@ static func _requirement_met(c: Dictionary, cfg: ConfigFile) -> bool:
 	return true
 
 
+## Clears that meet a rule: a harder difficulty than the one named counts too.
 static func _done(u: Dictionary, cfg: ConfigFile) -> int:
-	return clears(int(u["level"]), String(u["difficulty"]), String(u.get("as", "")), cfg)
+	var d := String(u["difficulty"])
+	if d == "any":
+		return clears(int(u["level"]), d, String(u.get("as", "")), cfg)
+	var total := 0
+	for harder: String in GameData.DIFFICULTY_ORDER.slice(GameData.DIFFICULTY_ORDER.find(d)):
+		total += clears(int(u["level"]), harder, String(u.get("as", "")), cfg)
+	return total
 
 
 ## Unlocks every guardian whose requirement is now met and returns their names.
@@ -120,7 +127,11 @@ static func requirement_text(c: Dictionary) -> String:
 		var d := String(u["difficulty"])
 		var n := int(u["count"])
 		var times := "once" if n == 1 else ("twice" if n == 2 else "%d times" % n)
-		var on := "on any difficulty" if d == "any" else "on " + String(GameData.DIFFICULTIES[d]["name"])
+		var on := "on any difficulty"
+		if d == "hard":
+			on = "on Hard"
+		elif d != "any":
+			on = "on %s or harder" % GameData.DIFFICULTIES[d]["name"]
 		var t := "Clear %s %s %s" % [lv, on, times]
 		if u.has("as"):
 			t += " playing as " + _name_of(String(u["as"]))

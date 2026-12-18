@@ -647,12 +647,15 @@ func get_enemies() -> Array:
 	return enemies_cache
 
 
-func nearest_enemy(pos: Vector3, max_dist: float):
+## With `prefer_boss`, a boss in range wins over closer Blight, so a crowd cannot shield it.
+func nearest_enemy(pos: Vector3, max_dist: float, prefer_boss := false):
 	var best = null
 	var best_d := max_dist
 	for e in enemies_cache:
 		if not is_instance_valid(e) or e.dead:
 			continue
+		if prefer_boss and e.is_boss and pos.distance_to(e.global_position) < max_dist:
+			return e
 		var d := pos.distance_to(e.global_position)
 		if d < best_d:
 			best_d = d
@@ -858,7 +861,7 @@ func _make_options() -> Array:
 	if weapon.level < GameData.MAX_WEAPON_LEVEL:
 		var evolved_name: String = GameData.WEAPONS[weapon.kind]["evolved"]
 		if weapon.level == GameData.MAX_WEAPON_LEVEL - 1:
-			weapon_opt = {"id": "weapon", "title": "EVOLVE!\n%s" % evolved_name, "desc": "Your weapon transforms into its ultimate form."}
+			weapon_opt = {"id": "weapon", "title": "EVOLVE!\n%s" % evolved_name, "desc": weapon.evolve_desc()}
 		else:
 			weapon_opt = {"id": "weapon", "title": "%s Lv %d" % [weapon.display_name(), weapon.level + 1], "desc": weapon.upgrade_desc()}
 	pool.append({"id": "max_hp", "title": BLESSINGS["max_hp"], "desc": "+25 max HP and heal 25."})
@@ -1013,7 +1016,7 @@ func explosion(pos: Vector3, radius: float, player_damage: float, enemy_damage: 
 	Sfx.play("boom", -2.0, 0.1)
 	var pp: Vector3 = player.global_position
 	if Vector2(pp.x - pos.x, pp.z - pos.z).length() < radius and pp.y - pos.y < 2.0:
-		player.hurt(player_damage)
+		player.hurt(player_damage, "a blast")
 	for e in enemies_cache:
 		if not is_instance_valid(e) or e.dead or e == source:
 			continue
@@ -1324,9 +1327,10 @@ func _group_hit(pos: Vector3, amount: float, big: bool) -> bool:
 	return false
 
 
-func show_damage(pos: Vector3, amount: float, big: bool = false, text: String = "") -> void:
+## Returns the label, or null when the hit joined a nearby group.
+func show_damage(pos: Vector3, amount: float, big: bool = false, text: String = "") -> Label3D:
 	if text.is_empty() and _group_hit(pos, amount, big):
-		return
+		return null
 	var l: Label3D
 	if spare_labels.is_empty():
 		l = Label3D.new()
@@ -1360,3 +1364,4 @@ func show_damage(pos: Vector3, amount: float, big: bool = false, text: String = 
 			spare_labels.append(l)
 		else:
 			l.queue_free())
+	return l

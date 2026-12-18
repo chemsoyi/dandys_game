@@ -43,6 +43,13 @@ func _initialize() -> void:
 	assert(not Arena._blocks_view(Vector2.ZERO, Vector2(0, 10), Vector2(0, 12), 2.0), "Boss behind the guardian")
 	assert(not Arena._blocks_view(Vector2.ZERO, Vector2(0, 10), Vector2(5, 4), 2.0), "Boss off to the side")
 	var Weapon := load("res://scripts/weapon.gd")
+	var mud: Node3D = Weapon.new()
+	mud.kind = "mud"
+	mud.level = GameData.MAX_WEAPON_LEVEL - 1
+	var evolve: String = mud.evolve_desc()
+	assert(evolve.begins_with("Ultimate form") and evolve.contains("Damage") and evolve.contains("→"), "The evolution card lists what changes")
+	assert(mud.level == GameData.MAX_WEAPON_LEVEL - 1, "Describing the evolution leaves the weapon as it was")
+	mud.free()
 	var lines: Array[String] = Weapon.compare_stats({"damage": 15.0, "cooldown": 2.0, "count": 3}, {"damage": 20.0, "cooldown": 1.8, "count": 3})
 	assert(lines == ["Damage 15 → 20", "Every 2 s → 1.8 s"], "Upgrade cards show the numbers that change")
 	var area := Rect2(0, 0, 200, 100)
@@ -121,6 +128,14 @@ func _initialize() -> void:
 	cfg.set_value("clears", "0_easy_munch", 2)
 	assert(Progress.clears(0, "any", "", cfg) == 5, "Only count this map, without legacy duplicates")
 	assert(Progress.clears(0, "any", "munch", cfg) == 2, "Filter by guardian")
+	var on_medium := ConfigFile.new()
+	on_medium.set_value("clears", "0_medium", 3)
+	on_medium.set_value("clears", "0_hard", 2)
+	assert(Progress._done({"level": 0, "difficulty": "easy"}, on_medium) == 5, "Harder clears count toward an Easy rule")
+	assert(Progress._done({"level": 0, "difficulty": "medium"}, on_medium) == 5, "Hard clears count toward a Medium rule")
+	assert(Progress._done({"level": 0, "difficulty": "hard"}, on_medium) == 2, "Only Hard counts for a Hard rule")
+	for starter: Dictionary in GameData.CHARACTERS.filter(func(c: Dictionary) -> bool: return c["unlock"].get("starter", false)):
+		assert(int(starter["unlock"]["count"]) == 1, "One Sunny Garden clear unlocks the other starter")
 	Autoplay.apply_args(PackedStringArray(["--fullsave"]))
 	assert(Progress.path == Autoplay.REVIEW_SAVE and Progress.unlocked_count() == GameData.CHARACTERS.size(),
 		"Review recordings use a scratch save with every guardian")

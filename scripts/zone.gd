@@ -135,7 +135,7 @@ func _burn_player() -> void:
 	if tick > 0.0 or not _player_inside():
 		return
 	tick = 0.5
-	world.player.hurt(dps * 0.5 * world.enemy_dmg_mult)
+	world.player.hurt(dps * 0.5 * world.enemy_dmg_mult, "burning " + kind)
 
 
 func _slow_player() -> void:

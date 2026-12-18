@@ -16,14 +16,14 @@ const CHARACTERS := [
 		"desc": "A plucky earthworm. Bursts of mud erupt beneath the nearest enemy.",
 		"color": Color(0.92, 0.55, 0.6), "max_hp": 105.0, "speed": 6.8, "jump": 10.0, "stomp": 24.0,
 		"weapon": "mud", "skill": "", "skill_desc": "",
-		"unlock": {"starter": true, "level": 0, "difficulty": "easy", "count": 5},
+		"unlock": {"starter": true, "level": 0, "difficulty": "any", "count": 1},
 	},
 	{
 		"id": "munch", "suits": ["magnet", "speed"], "name": "Munch", "role": "Spinner",
 		"desc": "A hungry caterpillar. Spits sticky silk that slows enemies down.",
 		"color": Color(0.55, 0.82, 0.3), "max_hp": 100.0, "speed": 6.8, "jump": 10.0, "stomp": 24.0,
 		"weapon": "silk", "skill": "", "skill_desc": "",
-		"unlock": {"starter": true, "level": 0, "difficulty": "easy", "count": 5},
+		"unlock": {"starter": true, "level": 0, "difficulty": "any", "count": 1},
 	},
 	{
 		"id": "thistle", "suits": ["max_hp", "dash"], "name": "Thistle", "role": "Bruiser",

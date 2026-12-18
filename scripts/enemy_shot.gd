@@ -70,7 +70,7 @@ func _explode() -> void:
 	if p != null and not p.is_dead:
 		var d: Vector3 = p.global_position - target
 		if Vector2(d.x, d.z).length() < blast_radius and absf(d.y) < 1.6:
-			p.hurt(damage)
+			p.hurt(damage, "a thrown spore")
 	_cleanup()
 
 

@@ -134,11 +134,11 @@ Open `project.godot` in Godot 4.8 and press **F5**, or from a terminal:
 
 ### Unlocking guardians
 
-On the first visit you pick a starter: **Wriggle** or **Munch**. Everyone else is locked (their cards say "Locked"; select one to see its requirement and progress). Clears are counted per map and difficulty, and new unlocks are announced on the victory screen.
+On the first visit you pick a starter: **Wriggle** or **Munch**. Everyone else is locked (their cards say "Locked"; select one to see its requirement and progress). Clears are counted per map and difficulty; a clear on a harder difficulty also counts toward an easier requirement (Hard counts for Medium and Easy). New unlocks are announced on the victory screen.
 
 | Guardian | How to unlock |
 |---|---|
-| Wriggle / Munch | Starter – the one you didn't pick: clear Sunny Garden on Easy 5 times |
+| Wriggle / Munch | Starter – the one you didn't pick: clear Sunny Garden once, on any difficulty |
 | Thistle | Clear Sunny Garden on Medium 5 times |
 | Glim | Clear Sunny Garden on Hard once |
 | Cobble | Clear Sunny Garden on Medium 3 times |

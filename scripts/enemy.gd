@@ -3,6 +3,8 @@ extends CharacterBody3D
 ## Special kinds: spitter (lobs bombs), bomber (explodes), shielder (armoured), wisp (flies),
 ## splitter (splits on death). Bosses: boss (Rot King), golem (Frost Golem), beetle (Magma Beetle).
 
+const DAZE_TIME := 1.8
+const DAZE_BONUS := 1.5
 const ShotScript := preload("res://scripts/enemy_shot.gd")
 const ZoneScript := preload("res://scripts/zone.gd")
 const BOSSES := ["boss", "golem", "beetle"]
@@ -51,6 +53,8 @@ var emerge := 0.0
 var emerge_total := 0.7
 var burst_color := Color(0.45, 0.3, 0.5)
 var power := 1.0
+## A boss is dazed after a slam or a charge: it stands still and takes extra damage.
+var dazed := 0.0
 # bomber
 var fuse := -1.0
 # wisp
@@ -187,6 +191,10 @@ func _physics_process(delta: float) -> void:
 			elif charge_state == "charge":
 				move = charge_dir
 				spd = CHARGE_SPEED
+	if dazed > 0.0:
+		dazed -= delta
+		spd = 0.0
+		model.rotation.z = sin(anim_t * 14.0) * 0.1 * minf(dazed, 1.0)
 	velocity = move * spd + knock
 	velocity.y = 0.0
 	knock = knock.lerp(Vector3.ZERO, minf(1.0, 8.0 * delta))
@@ -209,7 +217,7 @@ func _physics_process(delta: float) -> void:
 	var below := kind == "wisp" and player_y + 1.3 < center_y - radius
 	if dist < radius + 0.4 and not above and not below and not p.giant:
 		var dmg := damage * (1.6 if charge_state == "charge" else 1.0)
-		p.hurt(dmg)
+		p.hurt(dmg, _name() + ("'s charge" if charge_state == "charge" else ""))
 		if p.thorns and can_hit("thorns", 0.5):
 			take_damage(12.0 + p.stomp_damage * 0.3)
 
@@ -302,6 +310,7 @@ func _slam_logic(delta: float, dist: float, slam_radius: float, interval: float)
 			else:
 				_scatter_strikes()
 		_slam_hit(dist, slam_radius)
+		_daze(DAZE_TIME)
 
 
 ## Small warned impacts around the guardian, which it escapes by stepping between them.
@@ -327,7 +336,7 @@ func _strike(spot: Node3D) -> void:
 	var p = world.player
 	var off: Vector3 = p.global_position - spot.global_position
 	if not dead and Vector2(off.x, off.z).length() < STRIKE_RADIUS and p.is_on_floor():
-		p.hurt(damage * 0.6)
+		p.hurt(damage * 0.6, _name() + "'s falling strike")
 	spot.queue_free()
 
 
@@ -338,7 +347,11 @@ func _slam_hit(dist: float, slam_radius: float) -> void:
 	Sfx.play("slam", 0.0, 0.03)
 	var p = world.player
 	if dist < slam_radius and p.is_on_floor():
-		p.hurt(damage)
+		p.hurt(damage, _name() + "'s slam")
+
+
+func _name() -> String:
+	return String(GameData.BOSS_NAMES[kind]).capitalize() if is_boss else String(GameData.ENEMY_NAMES.get(kind, kind))
 
 
 func _summon_logic(delta: float, minion: String, count: int, interval: float) -> void:
@@ -407,6 +420,8 @@ func _beetle_charge(delta: float, p) -> void:
 				collision_mask = 2 | 8
 				follow_up = power >= GameData.RETURNING_POWER and not follow_up
 				charge_timer = 0.35 if follow_up else 8.0 / (1.0 + (power - 1.0) * 0.5)
+				if not follow_up:
+					_daze(DAZE_TIME)
 
 
 ## Knock smaller Blight out of the charging beetle's path.
@@ -436,6 +451,15 @@ func _check_charge_blocked(delta: float, moved: float, spd: float) -> void:
 	world.shake(0.35)
 	Sfx.play("slam", -2.0, 0.05, 0.8)
 	pop = 1.0
+	_daze(DAZE_TIME * 1.5)
+
+
+## The opening after a big move: the boss wobbles in place and takes extra damage.
+func _daze(time: float) -> void:
+	if not is_boss or dead:
+		return
+	dazed = time
+	world.show_damage(global_position + Vector3(0.0, top_height + 0.9, 0.0), 0.0, true, "DAZED!")
 
 
 # ---------------------------------------------------------------- damage
@@ -446,6 +470,8 @@ func take_damage(amount: float, heavy: bool = false) -> void:
 		return
 	if kind == "shielder" and not heavy:
 		amount *= 0.25
+	if dazed > 0.0:
+		amount *= DAZE_BONUS
 	hp -= amount
 	pop = 1.0
 	Sfx.play("hit", -13.0, 0.15)

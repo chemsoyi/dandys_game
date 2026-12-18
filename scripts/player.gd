@@ -110,6 +110,7 @@ var ai_jump := false
 var ai_dash := false
 var god_mode := false
 var damage_taken := 0.0
+var last_hit := ""
 var stomps := 0
 var pounds := 0
 var dashes := 0
@@ -705,9 +706,12 @@ func _giant_crush() -> void:
 			e.take_damage(stomp_damage * 1.2)
 
 
-func hurt(amount: float) -> void:
+## `by` names the source, so the results screen can say what landed the final hit.
+func hurt(amount: float, by := "") -> void:
 	if is_dead or invuln > 0.0 or giant or shielded:
 		return
+	if by != "":
+		last_hit = by
 	if thorns:
 		amount *= 0.75
 	if fragile:
@@ -717,6 +721,10 @@ func hurt(amount: float) -> void:
 	blink = 0.7
 	world.shake(0.25)
 	Sfx.play("hurt", -3.0)
+	# A red number right at the guardian, so a hit can't be missed in a crowd.
+	var tag = world.show_damage(global_position + Vector3(0.0, 2.3, 0.0), amount, false, "-%d" % ceili(amount))
+	if tag != null:
+		tag.modulate = Color(1.0, 0.3, 0.3)
 	if god_mode:
 		return
 	hp = maxf(hp - amount, 0.0)
