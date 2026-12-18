@@ -28,9 +28,26 @@ Pause and tap **Music** or **SFX** to cycle that volume in 25% steps. The game r
 
 ## Local pre-commit checks
 
-The hook checks a temporary copy of the staged files. It runs GDScript lint,
-Godot import and type checks, and Python and Godot unit tests. CI handles
-gameplay simulations, browser tests and exports.
+The hook checks a temporary copy of the staged files. It runs code
+verification, GDScript lint, Godot import and type checks, Python and Godot unit
+tests, and a check for new untyped GDScript calls. CI repeats these checks and
+also runs gameplay simulations, browser tests and exports.
+
+Code verification ([`tools/verify_code.py`](tools/verify_code.py)) blocks a commit that adds:
+
+- **Secrets:** API keys, tokens, private keys, passwords written into code, or files like `.env`.
+- **Risky calls:** shell commands, `eval`, unsafe deserialization, turned-off TLS checks,
+  `${{ }}` inside workflow `run:` scripts.
+- **Hallucinated references:** Python imports, functions and `res://` paths that do not exist, tool
+  paths in docs and workflows that do not exist, and more untyped GDScript calls than
+  [`tools/strict_baseline.json`](tools/strict_baseline.json) allows. Godot can only check that a
+  method exists when the value has a type.
+- **Possible infinite loops:** `while` loops that never change their condition, and network calls
+  without a timeout.
+
+If a finding is intended, add `verify: allow <reason>` in a comment on that line. After removing
+untyped calls, run `python tools/verify_code.py --update-baseline` to lower the allowed counts.
+Run `python tools/verify_code.py --strict` to check without committing.
 
 For a fresh Windows clone with Python and Godot 4.8 installed, run in PowerShell
 from the repository root. Set `GODOT_BIN` to the full console executable path

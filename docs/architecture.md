@@ -132,11 +132,18 @@ Follow [AGENTS.md](../AGENTS.md) for every change:
    - `chore:`/`docs:` for tooling and docs.
    - A breaking change is marked as the spec says.
 3. The local pre-commit hook ([`tools/pre_commit.py`](../tools/pre_commit.py), set up as the
-   README describes) checks a copy of the staged files with four checks:
+   README describes) checks a copy of the staged files:
+   - Code verification ([`tools/verify_code.py`](../tools/verify_code.py)): secrets, risky calls,
+     references that do not exist, and `while` loops that can never end.
    - gdlint, with a 2000-line file limit and 40 public methods in `game_world.gd`.
    - Godot import and a type check of every script.
    - The Python tool tests.
    - The Godot unit tests.
+   - A ratchet on untyped GDScript calls: no script may have more than
+     [`tools/strict_baseline.json`](../tools/strict_baseline.json) records. New code should give
+     values a type, so Godot can check that the methods it calls exist.
+   CI runs the same verification with `python tools/verify_code.py --strict`. Mark an intended
+   finding with `verify: allow <reason>` on its line.
 4. Never commit `project.godot` edits made by the editor unless they are intended.
 
 ### Running and checking locally

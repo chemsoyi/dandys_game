@@ -35,6 +35,14 @@ def main():
     with TemporaryDirectory(prefix="garden-guard-") as directory:
         root = Path(directory)
         subprocess.run(["git", "checkout-index", "--all", f"--prefix={root.as_posix()}/"], check=True)
+        # Use the staged verifier, so a change to it is tested by itself.
+        sys.path.insert(0, str(root / "tools"))
+        import verify_code  # pylint: disable=import-outside-toplevel
+        print("Pre-commit: secrets, security, references and loops", flush=True)
+        findings = verify_code.static_findings(root)
+        if findings:
+            verify_code.report(findings)
+            raise RuntimeError("code verification found problems")
         scripts = sorted(root.rglob("*.gd"))
         print("Pre-commit: GDScript lint", flush=True)
         subprocess.run([linter, "scripts", "tests"], cwd=root, check=True)
@@ -47,6 +55,12 @@ def main():
                         "-p", "test_*.py"], cwd=root, check=True)
         godot_check(engine, root, "--quit-after", "10", "--script", "tests/test_progress.gd",
                     marker="UNIT_TESTS_PASSED")
+        # Last, because it switches the copy to strict typing.
+        print("Pre-commit: no new untyped GDScript calls", flush=True)
+        problems = verify_code.run_strict(str(engine), root, root, in_place=True)
+        if problems:
+            print("\n".join(problems), file=sys.stderr)
+            raise RuntimeError("new untyped GDScript calls")
         print("Pre-commit checks passed.")
 
 

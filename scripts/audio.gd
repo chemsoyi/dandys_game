@@ -49,6 +49,7 @@ func _ready() -> void:
 	if waiting_for_input:
 		# Request media playback on mobile Safari. Keep Godot's normal Web Audio
 		# handling in browsers without audio sessions or in restricted embeds.
+		# verify: allow fixed script text, no outside input
 		JavaScriptBridge.eval("""
 			document.addEventListener('touchend', () => {
 				try {

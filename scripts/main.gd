@@ -349,6 +349,7 @@ func _watch_speed(delta: float) -> void:
 
 ## A button for browsers that allow full screen (not iPhones), or null.
 func _fullscreen_button() -> Button:
+	# verify: allow fixed script text, no outside input
 	if not OS.has_feature("web") or not bool(JavaScriptBridge.eval(
 			"!!(document.fullscreenEnabled || document.webkitFullscreenEnabled)", true)):
 		return null
