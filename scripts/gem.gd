@@ -58,6 +58,8 @@ func _physics_process(delta: float) -> void:
 				grounded = true
 	var d := global_position.distance_to(ppos)
 	var magnet: float = p.magnet_range
+	if p.dashing > 0 and world.chosen.has("speed") and world.chosen.has("dash"):
+		magnet = maxf(magnet, 9.0)
 	if not pulled and (d < magnet or world.magnet_all):
 		pulled = true
 	if d < 0.9:

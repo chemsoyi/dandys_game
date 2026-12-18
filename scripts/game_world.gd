@@ -995,6 +995,25 @@ func _offer_level_up() -> void:
 	level_up.emit(_make_options())
 
 
+## A pair activates once, in either order. Ranks still improve the base blessing.
+const PAIRS := [
+	["stomp", "max_hp", "Root Mend", "Every 3rd combo stomp heals 5 HP."],
+	["jump", "pound", "Cold Snap", "Pounds slow nearby Blight for 2s."],
+	["speed", "dash", "Slipstream", "Dash pulls pickups within 9m."],
+]
+
+
+static func pair_hint(id: String, picks: Dictionary) -> String:
+	for pair: Array in PAIRS:
+		if id != pair[0] and id != pair[1]:
+			continue
+		var other: String = pair[1] if id == pair[0] else pair[0]
+		if picks.has(other):
+			return "" if picks.has(id) else "%s: %s" % [pair[2], pair[3]]
+		return "Pairs with " + BLESSINGS[other]
+	return ""
+
+
 func _make_options() -> Array:
 	var pool: Array = []
 	var weapon_opt := {}
@@ -1016,8 +1035,9 @@ func _make_options() -> Array:
 	pool.shuffle()
 	var result := _suited_first(_fresh_first(pool, last_offer), char_data.get("suits", [])).slice(0, 3)
 	for o: Dictionary in result:
-		if char_data.get("suits", []).has(o["id"]):
-			o["desc"] += "\nSuits %s!" % char_data["name"]
+		var hint := pair_hint(o["id"], chosen)
+		if hint != "":
+			o["desc"] += "\n" + hint
 	if not weapon_opt.is_empty():
 		result[0] = weapon_opt
 	last_offer = result.map(func(o: Dictionary) -> String: return String(o["id"]))
@@ -1064,7 +1084,10 @@ func apply_upgrade(id: String) -> void:
 		"heal":
 			player.heal(player.max_hp * 0.5)
 	if BLESSINGS.has(id):
+		var hint := pair_hint(id, chosen)
 		chosen[id] = int(chosen.get(id, 0)) + 1
+		if hint.contains(":"):
+			message.emit(hint)
 	awaiting_choice = false
 	pending_levels -= 1
 	hud_changed.emit()
@@ -1098,6 +1121,9 @@ func on_stomp(pos: Vector3, count: int) -> void:
 		Sfx.play("combo", -6.0, 0.0, 1.0 + minf(count, 10) * 0.08)
 	# Rewards on milestones rather than every stomp, so long chains feel great without snowballing.
 	if count >= 3 and count % 3 == 0:
+		if chosen.has("stomp") and chosen.has("max_hp"):
+			player.heal(5.0)
+			burst(pos, Color("4dff94"), 8, 2.0)
 		hitstop(0.04)
 		_drop(pos, 2, "xp")
 	if count >= 5 and count % 5 == 0:
@@ -1140,6 +1166,9 @@ func pound_shockwave(pos: Vector3, radius: float, dmg: float, big: bool = true) 
 		var off := Vector2(ep.x - pos.x, ep.z - pos.z)
 		var reach: float = radius + e.radius
 		if off.length() < reach and absf(pos.y - ep.y) < 3.0:
+			if big and chosen.has("jump") and chosen.has("pound") and not e.is_boss:
+				e.slow_t = maxf(e.slow_t, 2.0)
+				burst(ep, Color("87e8ff"), 6, 3.0)
 			e.take_damage(dmg * (1.0 - 0.4 * off.length() / reach), true)
 			if not e.is_boss and off.length() > 0.01:
 				e.knock = Vector3(off.x, 0.0, off.y).normalized() * 11.0

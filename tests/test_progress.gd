@@ -6,6 +6,18 @@ const Arena := preload("res://scripts/game_world.gd")
 
 
 func _initialize() -> void:
+	var foe := Arena.EnemyScript.new()
+	foe.max_hp = 100
+	for remaining in [100, 71, 70, 36, 35, 1]:
+		foe.hp = remaining
+		assert(foe.phase() == (1 if remaining > 70 else (2 if remaining > 35 else 3)), "Boss phase threshold")
+	foe.free()
+	for pair: Array in Arena.PAIRS:
+		var picks := {}
+		picks[pair[0]] = 1
+		assert(Arena.pair_hint(pair[1], picks).contains(pair[2]), "Offer previews the pair")
+		picks[pair[1]] = 1
+		assert(Arena.pair_hint(pair[0], picks) == "", "Cannot activate a pair twice")
 	var arena := Arena.new()
 	for back in [Vector3.BACK, Vector3.LEFT, Vector3.BACK.rotated(Vector3.UP, PI / 4)]:
 		var focus := Arena.safe_focus(-back * 10, Vector3.ZERO, back, 1.0)

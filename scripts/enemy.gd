@@ -171,6 +171,13 @@ func center() -> Vector3:
 	return global_position + Vector3(0.0, minf(center_y, 1.6), 0.0)
 
 
+## Later phases change attack patterns without shortening the dodge warnings.
+func phase() -> int:
+	if hp <= max_hp * 0.35:
+		return 3
+	return 2 if hp <= max_hp * 0.7 else 1
+
+
 func _physics_process(delta: float) -> void:
 	if dead:
 		return
@@ -195,6 +202,8 @@ func _physics_process(delta: float) -> void:
 		dir = to / dist
 	var move := dir
 	var spd := speed
+	if is_boss and phase() == 3:
+		spd *= 1.18
 	if slow_t > 0.0:
 		slow_t -= delta
 		spd *= 0.5
@@ -264,13 +273,13 @@ func _physics_process(delta: float) -> void:
 			_bomber_logic(delta, dist)
 		"boss":
 			_slam_logic(delta, dist, 7.0, 4.5)
-			_summon_logic(delta, "slime", 4, 8.0)
+			_summon_logic(delta, "runner" if phase() >= 2 else "slime", 4, 8.0)
 		"golem":
 			_slam_logic(delta, dist, 6.0, 5.0)
 			_golem_volley(delta, p)
 		"beetle":
 			_beetle_charge(delta, p)
-			_summon_logic(delta, "runner", 3, 9.0)
+			_summon_logic(delta, "bomber" if phase() >= 2 else "runner", 3, 9.0)
 
 
 ## Spread out from neighbours. Blight that is not among the nearest few waits at its hold
@@ -338,7 +347,7 @@ func _slam_logic(delta: float, dist: float, slam_radius: float, interval: float)
 	if slam_timer <= 0.0:
 		slam_timer = interval / (1.0 + (power - 1.0) * 0.5)
 		telegraphed = false
-		if kind == "boss" and power >= GameData.RETURNING_POWER:
+		if kind == "boss" and (power >= GameData.RETURNING_POWER or phase() == 3):
 			# A returning Rot King alternates: a wider, delayed shockwave, then a scatter of small strikes.
 			slams += 1
 			if slams % 2 == 1:
@@ -407,8 +416,12 @@ func _golem_volley(delta: float, p) -> void:
 		return
 	volley_timer = 6.0 / (1.0 + (power - 1.0) * 0.5)
 	var center_t: Vector3 = p.global_position
-	for i in 3:
+	var volley := 3 if phase() == 1 else 5
+	for i in volley:
 		var off := Vector3.ZERO if i == 0 else Vector3(randf_range(-3.0, 3.0), 0.0, randf_range(-3.0, 3.0))
+		if volley == 5 and i > 0:
+			var angle := PI / 4 if phase() == 3 else 0.0
+			off = Vector3.RIGHT.rotated(Vector3.UP, angle + i * PI / 2) * 4.2
 		var target := center_t + off
 		target.y = world.ground_height_at(target)
 		var shot := ShotScript.new()
@@ -455,7 +468,7 @@ func _beetle_charge(delta: float, p) -> void:
 			if charge_timer <= 0.0:
 				charge_state = ""
 				collision_mask = 2 | 8
-				follow_up = power >= GameData.RETURNING_POWER and not follow_up
+				follow_up = (power >= GameData.RETURNING_POWER or phase() == 3) and not follow_up
 				charge_timer = 0.35 if follow_up else 8.0 / (1.0 + (power - 1.0) * 0.5)
 				if not follow_up:
 					_daze(DAZE_TIME)
@@ -509,7 +522,11 @@ func take_damage(amount: float, heavy: bool = false) -> void:
 		amount *= 0.25
 	if dazed > 0.0:
 		amount *= DAZE_BONUS
+	var previous := phase() if is_boss else 1
 	hp -= amount
+	if is_boss and hp > 0 and phase() != previous:
+		world.burst(center(), Color("ffa34a"), 18, 4.0)
+		Sfx.play("roar", -8.0, 0.0, 1.0 + phase() * 0.1)
 	pop = 1.0
 	Sfx.play("hit", -13.0, 0.15)
 	# Hits on a dazed boss show big and gold, so the opening visibly pays off.
