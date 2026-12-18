@@ -37,6 +37,7 @@ var boss_spawned := false
 ## This run's boss schedule: [{kind, time, power, spawned}].
 var boss_schedule: Array = []
 var bosses_defeated := 0
+var mode := "Survival"
 var map_index := 0
 var map_data: Dictionary
 var theme_id := "garden"
@@ -124,6 +125,8 @@ func start(data: Dictionary, level_idx: int = 0, difficulty: String = "medium") 
 		var entry: Dictionary = (b as Dictionary).duplicate()
 		entry["spawned"] = false
 		boss_schedule.append(entry)
+	if mode != "Survival":
+		boss_schedule = [GameData.challenger(0, 8.0 if mode == "Boss Rush" else 60.0)]
 	rng.randomize()
 	Scenery.add_sky_and_sun(self, theme_id)
 	soil = Scenery.add_island(self, ARENA_RADIUS, rng, theme_id)
@@ -349,8 +352,9 @@ func _physics_process(delta: float) -> void:
 		return
 	time_alive += delta
 	_move_lifts()
-	_spawning(delta)
-	_swarms()
+	if mode != "Boss Rush":
+		_spawning(delta)
+		_swarms()
 	_meteors(delta)
 	for entry in boss_schedule:
 		if not entry["spawned"] and time_alive >= float(entry["time"]):
@@ -571,7 +575,7 @@ func _spawning(delta: float) -> void:
 	last_spawn_interval = interval
 	if enemies_cache.size() >= MAX_ENEMIES:
 		return
-	var count := 1 + int(t / 55.0)
+	var count := mini(1 + int(t / 55.0), MAX_ENEMIES - enemies_cache.size())
 	for i in count:
 		spawn_enemy(_pick_kind(t), _spawn_point())
 
@@ -843,6 +847,12 @@ func on_enemy_killed(e) -> void:
 		burst(pos + Vector3(0, 2, 0), Color(1.0, 0.85, 0.3), 40, 9.0)
 		shake(0.8)
 		hitstop(0.15)
+		if mode == "Endless" or (mode == "Boss Rush" and bosses_defeated < 3):
+			var delay := 8.0 if mode == "Boss Rush" else 45.0
+			boss_schedule = [GameData.challenger(bosses_defeated, time_alive + delay)]
+			if mode == "Boss Rush":
+				player.heal(15.0)
+				add_xp(xp_next - xp)
 		var all_done := next_boss_info().is_empty()
 		for other in enemies_cache:
 			if is_instance_valid(other) and other != e and other.is_boss and not other.dead:

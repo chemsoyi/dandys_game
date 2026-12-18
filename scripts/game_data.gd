@@ -123,6 +123,7 @@ const WEAPONS := {
 	"feather": {"name": "Feather Fan", "evolved": "Feather Tempest"},
 }
 
+const MODES := ["Survival", "Boss Rush", "Endless"]
 const DIFFICULTY_ORDER := ["easy", "medium", "hard"]
 const DIFFICULTIES := {
 	"easy": {"name": "Easy", "enemy_hp": 0.65, "enemy_dmg": 0.5, "spawn": 0.65, "player_hp": 1.5, "boss_hp": 0.65,
@@ -158,6 +159,12 @@ const ENEMY_NAMES := {
 	"slime": "Blightling", "runner": "Thorn Beetle", "spitter": "Spore Spitter", "brute": "Bramble Ogre",
 	"bomber": "Puffbomb", "shielder": "Barkback", "wisp": "Gloomwisp", "splitter": "Gloop",
 }
+
+## The next challenger is scheduled only after the previous one falls.
+static func challenger(index: int, start: float) -> Dictionary:
+	return {"kind": ["boss", "golem", "beetle"][index % 3], "spawned": false,
+		"time": start, "power": minf(1.6, 1.0 + 0.15 * index), "hp_scale": minf(1.0, 0.25 + 0.15 * index)}
+
 
 ## Each map: look (theme), hazard, obstacles, enemy pool [kind, appears_at_seconds, weight],
 ## boss schedule, and an overall toughness scale.

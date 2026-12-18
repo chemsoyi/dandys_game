@@ -24,6 +24,16 @@ func _initialize() -> void:
 	plots.set_value("clears", "2_medium", 1)
 	assert(Progress.garden(plots) == [2, 0, 1, 0, 0, 0], "One bloom per difficulty including legacy saves")
 	assert(Scenery.ground_tint(0) != Color.WHITE and Scenery.ground_tint(100) == Color.WHITE, "Blight fades")
+	assert(GameData.challenger(0, 8.0)["kind"] == "boss" and GameData.challenger(3, 99.0)["kind"] == "boss", "Endless repeats")
+	assert(GameData.challenger(2, 30.0)["time"] == 30.0, "Respect the recovery interval")
+	Progress.path = "user://mode_test_%s.cfg" % Time.get_ticks_usec()
+	assert(Progress.best_time("Boss Rush", 0, "easy", 60) == 60)
+	assert(Progress.best_time("Boss Rush", 0, "easy", 80) == 60, "Faster wins rush")
+	assert(Progress.best_time("Endless", 0, "easy", 90) == 90)
+	assert(Progress.best_time("Endless", 0, "easy", 95) == 95, "Longer wins endless")
+	assert(Progress.best_time("Endless", 0, "hard") == -1 and Progress.clears(0, "any") == 0, "Records isolated")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Progress.path))
+	Progress.path = Progress.DEFAULT_PATH
 	var arena := Arena.new()
 	var flowers := Scenery.flower_bed(arena)
 	for i in 80:

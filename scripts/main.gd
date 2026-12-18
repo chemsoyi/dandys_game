@@ -230,6 +230,10 @@ func _parse_args() -> void:
 				auto_char = clampi(int(parts[1]), 0, GameData.CHARACTERS.size() - 1)
 		elif a.begins_with("--seconds="):
 			auto_seconds = float(a.split("=")[1])
+		elif a == "--rush":
+			mode = "Boss Rush"
+		elif a == "--endless":
+			mode = "Endless"
 		elif a == "--boss":
 			auto_boss = true
 		elif a == "--ui":
@@ -823,6 +827,7 @@ var selected_level := 0
 var selected_difficulty := "medium"
 var level_buttons: Array[Button] = []
 var map_desc_label: Label
+var mode := "Survival"
 
 
 ## Counts the clear and returns the names of any guardians it unlocked.
@@ -870,6 +875,14 @@ func _show_level_select() -> void:
 			selected_difficulty = d
 			_refresh_level_buttons())
 		diff_row.add_child(b)
+	var mode_button := _button("Mode: " + mode, Callable(), Vector2(244, 50))
+	mode_button.add_theme_font_size_override("font_size", 20)
+	mode_button.pressed.connect(func() -> void:
+		mode = GameData.MODES[(GameData.MODES.find(mode) + 1) % GameData.MODES.size()]
+		mode_button.text = "Mode: " + mode
+		_refresh_level_buttons()
+		_select_level(selected_level))
+	diff_row.add_child(mode_button)
 	var grid: Container
 	if compact:
 		grid = _card_strip(v)
@@ -927,6 +940,10 @@ func _refresh_level_buttons() -> void:
 				cleared.append("%s x%d" % [GameData.DIFFICULTIES[d]["name"], n])
 		level_buttons[i].text = "%d. %s\nBoss: %s\n%s" % [i + 1, lv["name"], ", ".join(bosses),
 			("Cleared: " + ", ".join(cleared)) if not cleared.is_empty() else "Not cleared yet"]
+		if mode != "Survival":
+			var best := Progress.best_time(mode, i, selected_difficulty)
+			var record := "No record" if best < 0 else "Best %02d:%02d" % [best / 60, best % 60]
+			level_buttons[i].text = "%d. %s\n%s\n%s" % [i + 1, lv["name"], GameData.HAZARD_NAMES[lv["hazard"]], record]
 
 
 func _select_level(i: int) -> void:
@@ -939,6 +956,10 @@ func _select_level(i: int) -> void:
 		kinds.append(String(GameData.ENEMY_NAMES[e[0]]))
 	if map_desc_label:
 		map_desc_label.text = "%s\nHazard: %s     Enemies: %s" % [lv["desc"], GameData.HAZARD_NAMES[lv["hazard"]], ", ".join(kinds)] + GameData.returning_note(lv)
+		if mode == "Boss Rush":
+			map_desc_label.text = "Beat three bosses in the shortest time. Heal 15 HP and level up between fights."
+		elif mode == "Endless":
+			map_desc_label.text = "Survive escalating waves and recurring bosses for as long as possible."
 
 
 func _start_game(idx: int) -> void:
@@ -950,6 +971,7 @@ func _start_game(idx: int) -> void:
 	get_tree().paused = false
 	Engine.time_scale = 1.0
 	world = WorldScript.new()
+	world.mode = mode
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world)
 	Sfx.music("battle")
@@ -1361,7 +1383,7 @@ func _on_game_over(victory: bool) -> void:
 	var map_name: String = world.map_data["name"]
 	var diff_name: String = GameData.DIFFICULTIES[world.difficulty_id]["name"]
 	if victory:
-		var fresh := _mark_cleared(selected_level, selected_difficulty)
+		var fresh: Array = _mark_cleared(selected_level, selected_difficulty) if mode == "Survival" else []
 		v.add_child(_label("VICTORY!", 64 if compact else 84, GOLD, 16))
 		v.add_child(_label("%s cleared on %s!" % [map_name, diff_name], 28))
 		for n in fresh:
@@ -1372,6 +1394,9 @@ func _on_game_over(victory: bool) -> void:
 		if world.player.last_hit != "":
 			v.add_child(_label("Final hit: " + world.player.last_hit, 22, Color(1.0, 0.7, 0.6)))
 	var t: float = world.time_alive
+	if not autotest and (mode == "Endless" or (mode == "Boss Rush" and victory)):
+		var best := Progress.best_time(mode, selected_level, selected_difficulty, int(t))
+		v.add_child(_label("%s best   %02d:%02d" % [mode, best / 60, best % 60], 22, GOLD))
 	v.add_child(_label("Survived %02d:%02d     Level %d     Blight cleared: %d" % [int(t) / 60, int(t) % 60, world.level, world.kills], 26))
 	var build := _label("%s build:   %s" % [world.char_data["name"], world.build_summary(world.weapon.display_name(), world.weapon.level, world.chosen)], 18 if compact else 20)
 	build.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

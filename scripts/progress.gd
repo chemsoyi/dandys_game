@@ -55,6 +55,17 @@ static func garden(cfg: ConfigFile = null) -> Array[int]:
 	return plots
 
 
+static func best_time(mode: String, level: int, diff: String, seconds := -1) -> int:
+	var cfg := _load()
+	var key := "%s_%d_%s" % [mode.replace(" ", "_"), level, diff]
+	var best := int(cfg.get_value("records", key, -1))
+	if seconds >= 0 and (best < 0 or (seconds < best if mode == "Boss Rush" else seconds > best)):
+		cfg.set_value("records", key, seconds)
+		cfg.save(path)
+		return seconds
+	return best
+
+
 static func starter(cfg: ConfigFile = null) -> String:
 	if cfg == null:
 		cfg = _load()
