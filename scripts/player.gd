@@ -708,7 +708,7 @@ func _giant_crush() -> void:
 
 ## `by` names the source, so the results screen can say what landed the final hit.
 func hurt(amount: float, by := "") -> void:
-	if is_dead or invuln > 0.0 or giant or shielded:
+	if is_dead or world.finished or invuln > 0.0 or giant or shielded:
 		return
 	if by != "":
 		last_hit = by

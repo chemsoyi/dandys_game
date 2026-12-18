@@ -7,6 +7,17 @@ const Arena := preload("res://scripts/game_world.gd")
 
 func _initialize() -> void:
 	var arena := Arena.new()
+	for back in [Vector3.BACK, Vector3.LEFT, Vector3.BACK.rotated(Vector3.UP, PI / 4)]:
+		var focus := Arena.safe_focus(-back * 10, Vector3.ZERO, back, 1.0)
+		assert(is_equal_approx(focus.dot(back), -2.1), "Keep the guardian clear of the lower HUD")
+		assert(is_equal_approx(Arena.safe_focus(back, Vector3.ZERO, back, 1.0).dot(back), 1.0), "Leave small shifts alone")
+	var protected := Guardian.new()
+	protected.world = arena
+	arena.finished = true
+	protected.hurt(10, "late projectile")
+	assert(protected.damage_taken == 0 and protected.last_hit == "", "No hits after victory")
+	protected.free()
+	arena.finished = false
 	assert(Arena.encounter_fov(-1) == 50.0, "Normal camera without a boss")
 	assert(Arena.encounter_fov(0) > 50.0, "Keep close-range attacks visible")
 	assert(Arena.encounter_fov(12) == Arena.encounter_fov(40), "Limit zoom at long range")
@@ -124,6 +135,10 @@ func _initialize() -> void:
 		var early: Array = lv["enemies"].filter(func(e: Array) -> bool: return not e[0] in ["slime", "runner"] and e[1] <= 10)
 		assert(not early.is_empty(), "%s shows its own kind of enemy early" % lv["name"])
 	var danger := Arena.new()
+	danger.dangers.append([Vector3.ZERO, Vector2(7, 7), 0.0, 1.0, 7.0])
+	assert(danger.in_danger(Vector3(6.9, 0, 0)), "Outer edge of a slam")
+	assert(not danger.in_danger(Vector3(5, 0, 5)), "Safe outside the circle")
+	danger.dangers.clear()
 	danger.dangers.append([Vector3.ZERO, Vector2(1, 8), 0.0, 5.0])
 	assert(danger._covers_danger({"pos": Vector3(0, 0, 7), "r": 1.0}), "Scenery on a lane")
 	assert(not danger._covers_danger({"pos": Vector3(5, 0, 0), "r": 1.0}), "Scenery beside a lane")

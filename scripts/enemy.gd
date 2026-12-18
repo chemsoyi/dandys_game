@@ -496,7 +496,7 @@ func _daze(time: float) -> void:
 	if not is_boss or dead:
 		return
 	dazed = time
-	world.show_damage(global_position + Vector3(0.0, top_height + 0.9, 0.0), 0.0, true, "DAZED!  x%.1f DAMAGE" % DAZE_BONUS)
+	world.impact_burst(global_position, radius, 0.25)
 
 
 # ---------------------------------------------------------------- damage

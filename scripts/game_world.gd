@@ -408,6 +408,15 @@ static func encounter_fov(distance: float) -> float:
 	return 50.0 if distance < 0.0 else 56.0 + 9.0 * smoothstep(3.0, 12.0, distance)
 
 
+## Clamp the combined rim, tracking and boss offsets in camera space, including follow lag.
+static func safe_focus(focus: Vector3, guardian: Vector3, back: Vector3, zoom: float) -> Vector3:
+	var side := Vector3.UP.cross(back)
+	var offset := focus - guardian
+	var x := clampf(offset.dot(side), -4.0 * zoom, 4.0 * zoom)
+	var z := clampf(offset.dot(back), -2.1 * zoom, 3.5 * zoom)
+	return Vector3(guardian.x, focus.y, guardian.z) + side * x + back * z
+
+
 func _process(delta: float) -> void:
 	if player == null:
 		return
@@ -434,6 +443,10 @@ func _process(delta: float) -> void:
 	camera.fov = lerpf(camera.fov, encounter_fov(distance), 1.0 - exp(-3.0 * delta))
 	cam_focus = cam_focus.lerp(target, minf(1.0, 5.0 * delta))
 	var zoom := 1.0 + clampf((ppos.y - ground_height_at(ppos)) * 0.06, 0.0, 0.45) + boss_pullback(distance) + 0.25 * behind
+	cam_focus = safe_focus(cam_focus, ppos, back, zoom)
+	if player.guide.visible:
+		cam_focus = safe_focus(cam_focus, player.landing_ring.global_position, back, zoom)
+		cam_focus = safe_focus(cam_focus, ppos, back, zoom)
 	shake_amt = maxf(shake_amt - delta * 1.5, 0.0)
 	var jitter := Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * shake_amt * 0.4
 	camera.global_position = cam_focus + CAM_OFFSET.rotated(Vector3.UP, cam_yaw) * zoom + jitter
@@ -459,6 +472,10 @@ func _covers_danger(o: Dictionary) -> bool:
 		if time_alive > float(d[3]):
 			continue
 		var local := (op - (d[0] as Vector3)).rotated(Vector3.UP, -float(d[2]))
+		if d.size() > 4:
+			if Vector2(local.x, local.z).length() < float(d[4]) + float(o["r"]):
+				return true
+			continue
 		var half: Vector2 = d[1]
 		if absf(local.x) < half.x + float(o["r"]) and absf(local.z) < half.y + float(o["r"]):
 			return true
@@ -512,7 +529,7 @@ func _fade_boss(delta: float, cam: Vector2, pl: Vector2) -> void:
 		return
 	var center := Vector2(b.global_position.x, b.global_position.z)
 	# The pale Frost Golem fades less, so it still stands out against ice.
-	var target := (0.35 if b.kind == "golem" else 0.55) if _blocks_view(cam, pl, center, b.radius + VIEW_MARGIN) else 0.0
+	var target := (0.64 if b.kind == "golem" else 0.78) if _blocks_view(cam, pl, center, b.radius + VIEW_MARGIN) else 0.0
 	var fade: float = b.get_meta("fade", 0.0)
 	if absf(fade - target) < 0.01:
 		return
@@ -1403,7 +1420,7 @@ func warn_area(owner_node: Node3D, radius: float, duration: float) -> void:
 	mi.position = Vector3(0.0, 0.06, 0.0)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	owner_node.add_child(mi)
-	dangers.append([owner_node.global_position, Vector2(radius, radius) * 0.75, 0.0, time_alive + duration])
+	dangers.append([owner_node.global_position, Vector2(radius, radius), 0.0, time_alive + duration, radius])
 	# Keep the danger boundary visible from frame one. The inner ring
 	# reaches it as the attack lands, even on bright ground.
 	var edge := TorusMesh.new()

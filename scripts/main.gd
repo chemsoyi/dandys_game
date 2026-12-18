@@ -1183,7 +1183,11 @@ func _update_hud() -> void:
 	var b = world._alive_boss()
 	if b != null:
 		boss_box.visible = true
-		boss_name_label.text = GameData.BOSS_NAMES[b.kind]
+		var opening: bool = b.dazed > 0.0
+		boss_name_label.text = "%s   %d%%" % [GameData.BOSS_NAMES[b.kind], ceili(100.0 * b.hp / b.max_hp)]
+		if opening:
+			boss_name_label.text += "   ×%.1f  %.1fs" % [b.DAZE_BONUS, ceilf(b.dazed * 10.0) / 10.0]
+		boss_name_label.add_theme_color_override("font_color", GOLD if opening else Color("ff9999"))
 		boss_bar.max_value = b.max_hp
 		boss_bar.value = b.hp
 	else:
