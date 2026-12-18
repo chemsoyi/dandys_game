@@ -5,7 +5,30 @@ extends RefCounted
 
 const DEFAULT_PATH := "user://progress.cfg"
 
+const MILESTONES := [0, 40, 120, 260, 500]
+const TITLES := ["Seedling", "Sprout", "Bud", "Bloom", "Garden Champion"]
+
 static var path := DEFAULT_PATH
+
+
+static func mastery(id: String, earned := 0) -> Dictionary:
+	var cfg := _load()
+	var points := int(cfg.get_value("mastery", id, 0))
+	var old_rank := MILESTONES.bsearch(points, false) - 1
+	if earned > 0:
+		points += earned
+		cfg.set_value("mastery", id, points)
+		if cfg.save(path) != OK:
+			points -= earned
+	var rank := MILESTONES.bsearch(points, false) - 1
+	var summary := "%s  %d" % [TITLES[rank], points]
+	if rank + 1 < TITLES.size():
+		summary += "/%d to %s" % [MILESTONES[rank + 1], TITLES[rank + 1]]
+	return {"points": points, "summary": summary, "promoted": rank > old_rank}
+
+
+static func reward(kills: int, perfects: int, victory: bool) -> int:
+	return kills + 5 * perfects + (30 if victory else 0)
 
 
 static func _load() -> ConfigFile:

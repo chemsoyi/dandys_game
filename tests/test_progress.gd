@@ -1,5 +1,7 @@
 extends SceneTree
 
+const RunUI := preload("res://scripts/run_ui.gd")
+
 const Progress := preload("res://scripts/progress.gd")
 const Guardian := preload("res://scripts/player.gd")
 const Arena := preload("res://scripts/game_world.gd")
@@ -27,6 +29,18 @@ func _initialize() -> void:
 	assert(GameData.challenger(0, 8.0)["kind"] == "boss" and GameData.challenger(3, 99.0)["kind"] == "boss", "Endless repeats")
 	assert(GameData.challenger(2, 30.0)["time"] == 30.0, "Respect the recovery interval")
 	Progress.path = "user://mode_test_%s.cfg" % Time.get_ticks_usec()
+	var coach := RunUI.new()
+	assert(coach.hint(1, true, 0, 0, 0, 0).contains("Drag"))
+	assert(coach.hint(2, true, 0, 0, 1, 0) == "")
+	assert(coach.hint(5, false, 1, 0, 10, 0) == "")
+	assert(coach.hint(10, false, 1, 0, 20, 0).contains("Shift"))
+	assert(coach.hint(20, true, 1, 1, 100, 0).contains("CAST"))
+	assert(Progress.reward(5, 1, true) == 40)
+	assert(Progress.mastery("glim", 39).points == 39)
+	assert(Progress.mastery("glim", 1).promoted)
+	assert(Progress.mastery("glim").summary.contains("Sprout"))
+	assert(Progress.mastery("glim", 460).summary.contains("Champion"))
+	assert(Progress.mastery("munch").points == 0)
 	assert(Progress.best_time("Boss Rush", 0, "easy", 60) == 60)
 	assert(Progress.best_time("Boss Rush", 0, "easy", 80) == 60, "Faster wins rush")
 	assert(Progress.best_time("Endless", 0, "easy", 90) == 90)
@@ -61,7 +75,7 @@ func _initialize() -> void:
 	for id in replacements:
 		assert(not previous_cards.has(id))
 	for id in Arena.BLESSINGS:
-		assert(preload("res://scripts/run_ui.gd").TONES.has(id))
+		assert(RunUI.TONES.has(id))
 	chooser._reroll()
 	assert(chooser.last_offer == replacements and chooser.pending_levels == 1)
 	chooser.weapon.free()

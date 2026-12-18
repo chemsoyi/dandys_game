@@ -46,6 +46,7 @@ var weapon_label: Label
 var boss_box: VBoxContainer
 var boss_bar: ProgressBar
 var msg_label: Label
+var coach := RunUI.new()
 var msg_tween: Tween
 var ultimate_label: Label
 var dash_bar: ProgressBar
@@ -814,6 +815,8 @@ func _select_char(i: int) -> void:
 	var open := _can_pick(i)
 	if not open:
 		text = "LOCKED - %s\n%s" % [Progress.requirement_text(c), text]
+	elif not starter_mode:
+		text += "\nMastery   " + String(Progress.mastery(c["id"]).summary)
 	desc_label.text = text
 	if next_button:
 		next_button.disabled = not open
@@ -988,6 +991,8 @@ func _start_game(idx: int) -> void:
 	world.message.connect(_show_message)
 	world.combo.connect(_show_combo)
 	_build_hud()
+	coach = RunUI.new()
+	coach.active = not autotest and Progress.mastery(GameData.CHARACTERS[idx]["id"]).points == 0
 	world.start(GameData.CHARACTERS[idx], selected_level, selected_difficulty)
 	touch = TouchControls.new()
 	_apply_touch_settings()
@@ -1201,6 +1206,10 @@ func _update_hud() -> void:
 	xp_bar.max_value = world.xp_next
 	xp_bar.value = world.xp
 	var t: float = world.time_alive
+	if coach.active and msg_label.modulate.a == 0 and not world.boss_spawned:
+		var tip := coach.hint(t, touch_mode, p.stomps, p.dashes, p.power.charge, p.power.uses)
+		if tip != "":
+			_show_message(tip)
 	var line := "%02d:%02d" % [int(t) / 60, int(t) % 60]
 	var nb: Dictionary = world.next_boss_info()
 	if not nb.is_empty() and world._alive_boss() == null:
@@ -1417,6 +1426,11 @@ func _on_game_over(victory: bool) -> void:
 	build.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	build.custom_minimum_size.x = 700 if compact else 900
 	v.add_child(build)
+	if not autotest:
+		var earned := Progress.reward(world.kills, world.player.power.perfects, victory)
+		var result := Progress.mastery(world.char_data["id"], earned)
+		var prefix := "Rank up!" if result.promoted else "Mastery"
+		v.add_child(_label("%s   +%d    ·    %s" % [prefix, earned, result.summary], 21, GOLD))
 	var r := _row(v, 16)
 	var first: Button
 	if victory and selected_level < GameData.LEVELS.size() - 1:

@@ -7,6 +7,28 @@ const TONES := {
 }
 
 
+var active := false
+var shown := {}
+
+
+func hint(t: float, touch: bool, stomps: int, dashes: int, charge: float, casts: int) -> String:
+	var tip := ""
+	if casts > 0:
+		active = false
+	elif charge >= 100:
+		tip = "Power ready! Tap CAST near enemies." if touch else "Power ready! Press F or Y near enemies."
+	elif t < 4:
+		tip = "Drag left to move. Attacks fire automatically." if touch else "Move with WASD or the stick. Attacks fire automatically."
+	elif t < 9 and stomps == 0:
+		tip = "Tap JUMP and land on a foe to stomp." if touch else "Jump with Space or A. Land on a foe to stomp."
+	elif t >= 9 and t < 15 and dashes == 0:
+		tip = "Tap DASH to evade a hit." if touch else "Dash with Shift or B to evade a hit."
+	if shown.has(tip):
+		return ""
+	shown[tip] = true
+	return tip
+
+
 class Badge extends Control:
 	var kind: String
 	var ink: Color

@@ -4,7 +4,7 @@ const MOVES := {
 	"wriggle": ["Earthsplit", "A quake hits nearby enemies harder up close."],
 	"munch": ["Silk Snare", "Slow a wide circle of enemies for 5s."],
 	"thistle": ["Briar Rush", "Blast enemies back and refresh Dash."],
-	"glim": ["Starfall", "Strike the boss or nearest target and its neighbours."],
+	"glim": ["Comet Strike", "Strike the boss or nearest target and its neighbours."],
 	"cobble": ["Stoneguard", "Repel enemies and block hits for 3s."],
 	"lilypip": ["Lily Feast", "Drain nearby enemies for up to 30 HP."],
 	"puffcap": ["Spore Bloom", "Slow nearby enemies and heal 20 HP."],
