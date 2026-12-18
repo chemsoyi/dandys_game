@@ -27,7 +27,22 @@ func _initialize() -> void:
 	plots.set_value("clears", "2_medium", 1)
 	assert(Progress.garden(plots) == [2, 0, 1, 0, 0, 0], "One bloom per difficulty including legacy saves")
 	assert(Scenery.ground_tint(0) != Color.WHITE and Scenery.ground_tint(100) == Color.WHITE, "Blight fades")
-	assert(GameData.challenger(0, 8.0)["kind"] == "boss" and GameData.challenger(3, 99.0)["kind"] == "boss", "Endless repeats")
+	var roster := {}
+	for i in GameData.LEVELS.size():
+		var kind: String = GameData.LEVELS[i].bosses[0].kind
+		assert(GameData.LEVELS[i].bosses.size() == 1 and not roster.has(kind))
+		roster[kind] = true
+		assert(Arena.BOSS_HINTS.has(kind) and GameData.BOSS_NAMES.has(kind))
+		assert(GameData.challenger(0, 8.0, i).kind == kind and GameData.challenger(i + 6, 99.0).kind == kind)
+	var line := Arena.EnemyScript.strike_pattern("scorpion", 3, 0, Vector3.RIGHT)
+	assert(line.size() == 5 and line.has(Vector3.ZERO))
+	for spot in line:
+		assert(spot.z == 0.0, "A sidestep avoids the stinger")
+	for spot in Arena.EnemyScript.strike_pattern("moth", 3, 0, Vector3.RIGHT):
+		assert(spot.length() > Arena.EnemyScript.STRIKE_RADIUS, "Moth leaves a safe centre")
+	var cross := Arena.EnemyScript.strike_pattern("eye", 1, 0, Vector3.RIGHT)
+	var rotated := Arena.EnemyScript.strike_pattern("eye", 3, 1, Vector3.RIGHT)
+	assert(cross.size() == 5 and rotated.size() == 9 and not rotated.has(cross[1]))
 	assert(GameData.challenger(2, 30.0)["time"] == 30.0, "Respect the recovery interval")
 	Progress.path = "user://mode_test_%s.cfg" % Time.get_ticks_usec()
 	var coach := RunUI.new()

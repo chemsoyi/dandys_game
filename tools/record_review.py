@@ -25,7 +25,7 @@ SCENARIOS = {
     "map3": (5, 2, 38, [], [*PLAY, "--fullsave"]),
     "map4": (9, 3, 38, [], [*PLAY, "--fullsave"]),
     "map5": (12, 4, 38, [], [*PLAY, "--fullsave"]),
-    # All three bosses in turn, weakened so the run ends in a victory.
+    # The Blight Eye, weakened so the run ends in a victory.
     "map6": (10, 5, 80, [], [*PLAY, "--fullsave", "--weakboss"]),
 }
 # The movie writer records at the project's window size, ignoring --resolution, so a phone-shaped

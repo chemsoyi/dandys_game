@@ -137,7 +137,7 @@ const RETURNING_POWER := 1.3
 ## The extra move of a returning boss, for the map screen and its arrival message.
 const RETURNING_MOVES := {
 	"boss": "Its slams now send a second, wider shockwave or rain small strikes - keep moving!",
-	"beetle": "It now charges twice in a row - watch for the second lane!",
+	"beetle": "It charges twice in a row - watch for the second lane!",
 }
 
 
@@ -146,11 +146,12 @@ static func returning_note(level: Dictionary) -> String:
 	var notes := []
 	for b: Dictionary in level["bosses"]:
 		if float(b["power"]) >= RETURNING_POWER and RETURNING_MOVES.has(b["kind"]):
-			notes.append("Returning %s: %s" % [BOSS_NAMES[b["kind"]].capitalize(), RETURNING_MOVES[b["kind"]]])
+			notes.append("%s: %s" % [BOSS_NAMES[b["kind"]].capitalize(), RETURNING_MOVES[b["kind"]]])
 	return "" if notes.is_empty() else "\n" + "\n".join(notes)
 
 
-const BOSS_NAMES := {"boss": "ROT KING", "golem": "FROST GOLEM", "beetle": "MAGMA BEETLE"}
+const BOSS_NAMES := {"boss": "ROT KING", "golem": "FROST GOLEM", "beetle": "MAGMA BEETLE",
+	"scorpion": "DUNE SCORPION", "moth": "LUNA MOTH", "eye": "BLIGHT EYE"}
 
 const ENEMY_NAMES := {
 	"slime": "Blightling", "runner": "Thorn Beetle", "spitter": "Spore Spitter", "brute": "Bramble Ogre",
@@ -159,8 +160,8 @@ const ENEMY_NAMES := {
 }
 
 ## The next challenger is scheduled only after the previous one falls.
-static func challenger(index: int, start: float) -> Dictionary:
-	return {"kind": ["boss", "golem", "beetle"][index % 3], "spawned": false,
+static func challenger(index: int, start: float, first_map := 0) -> Dictionary:
+	return {"kind": LEVELS[(first_map + index) % LEVELS.size()].bosses[0].kind, "spawned": false,
 		"time": start, "power": minf(1.6, 1.0 + 0.15 * index), "hp_scale": minf(1.0, 0.25 + 0.15 * index)}
 
 
@@ -186,14 +187,14 @@ const LEVELS := [
 		"desc": "Quicksand pits, Puffbombs, and Sand Burrowers that erupt from below.",
 		"pillars": 5, "mushrooms": 2, "scale": 1.24,
 		"enemies": [["slime", 0, 10.0], ["burrower", 4, 3.5], ["runner", 10, 4.0], ["bomber", 6, 3.0], ["spitter", 35, 2.0], ["splitter", 50, 2.0]],
-		"bosses": [{"kind": "beetle", "time": 180.0, "power": 1.0}],
+		"bosses": [{"kind": "scorpion", "time": 180.0, "power": 1.0}],
 	},
 	{
 		"name": "Moonlit Grove", "theme": "night", "hazard": "",
 		"desc": "A night forest of bounce mushrooms and ghosts. Fight inside the moonbeam for extra damage.",
 		"pillars": 4, "mushrooms": 7, "scale": 1.36,
 		"enemies": [["slime", 0, 10.0], ["wisp", 3, 4.0], ["splitter", 15, 2.0], ["spitter", 40, 2.0], ["shielder", 50, 2.0], ["brute", 70, 1.0]],
-		"bosses": [{"kind": "boss", "time": 180.0, "power": 1.5}],
+		"bosses": [{"kind": "moth", "time": 180.0, "power": 1.3}],
 	},
 	{
 		"name": "Ember Volcano", "theme": "volcano", "hazard": "volcano",
@@ -204,12 +205,11 @@ const LEVELS := [
 	},
 	{
 		"name": "Blight Core", "theme": "core", "hazard": "meteor",
-		"desc": "The heart of the Blight. Break the Pylons, dodge meteors, and face all three bosses.",
+		"desc": "The heart of the Blight. Break the Pylons, dodge meteors, and dodge the Blight Eye’s rotating cross.",
 		"pillars": 6, "mushrooms": 3, "scale": 1.6,
 		"enemies": [["slime", 0, 10.0], ["runner", 10, 4.0], ["wisp", 20, 3.0], ["bomber", 30, 3.0], ["burrower", 35, 1.5], ["spitter", 40, 2.0],
 			["splitter", 50, 2.0], ["shielder", 60, 2.0], ["brute", 70, 1.5]],
-		"bosses": [{"kind": "golem", "time": 150.0, "power": 1.3}, {"kind": "beetle", "time": 210.0, "power": 1.3},
-			{"kind": "boss", "time": 270.0, "power": 1.6}],
+		"bosses": [{"kind": "eye", "time": 150.0, "power": 1.6}],
 	},
 ]
 
