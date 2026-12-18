@@ -8,6 +8,7 @@ const DAZE_BONUS := 1.5
 const LIGHT_OUTLINE := ["night", "volcano", "core"]
 const ShotScript := preload("res://scripts/enemy_shot.gd")
 const ZoneScript := preload("res://scripts/zone.gd")
+const CrowdNav := preload("res://scripts/crowd_nav.gd")
 const BOSSES := ["boss", "golem", "beetle"]
 
 var kind := "slime"
@@ -231,6 +232,8 @@ func _physics_process(delta: float) -> void:
 				move = charge_dir
 				spd = CHARGE_SPEED
 	if not is_boss and kind != "wisp" and emerge <= 0.0:
+		if kind != "spitter":
+			move = CrowdNav.detour(global_position, p.global_position, move, world.obstacles, radius, strafe)
 		move = _crowd_steer(move, dir, dist)
 	if dazed > 0.0:
 		dazed -= delta

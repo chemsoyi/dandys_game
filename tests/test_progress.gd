@@ -184,6 +184,16 @@ func _initialize() -> void:
 	for t: float in [0.0, 0.3, 1.1]:
 		var warned := Guardian.footprint_color(true, t)
 		assert(warned.r > 0.9 and warned.g < 0.2 and warned.a >= 0.75, "Red footprint inside a warned attack")
+	var Nav := load("res://scripts/crowd_nav.gd")
+	var pillar := [{"pos": Vector3.ZERO, "r": 2.0}]
+	var straight := Vector3.RIGHT
+	assert(Nav.detour(Vector3(-20, 0, 0), Vector3(20, 0, 0), straight, pillar, 0.5, 1.0) == straight, "Far platforms do not bend the path")
+	var bent: Vector3 = Nav.detour(Vector3(-4, 0, 0.3), Vector3(6, 0, 0), straight, pillar, 0.5, 1.0)
+	assert(bent.z > 0.3 and bent.x > 0.0 and is_equal_approx(bent.length(), 1.0), "Pass a platform on the near side, still moving on")
+	assert(Nav.detour(Vector3(-4, 0, 6), Vector3(6, 0, 0), straight, pillar, 0.5, 1.0) == straight, "A clear path stays straight")
+	var circling: Vector3 = Nav.detour(Vector3(-3, 0, 0), Vector3(0.5, 1.5, 0), straight, pillar, 0.5, 1.0)
+	assert(absf(circling.x) < 0.6 and absf(circling.z) > 0.7, "Circle a platform the guardian stands on")
+	assert(Nav.detour(Vector3(-3, 0, 0), Vector3(0.5, 1.5, 0), straight, pillar, 0.5, -1.0).z * circling.z < 0.0, "Each Blight circles its own way")
 	var Shot := load("res://scripts/enemy_shot.gd")
 	assert(is_equal_approx(Shot.reticle_scale(0.0, 1.2), 1.0), "The reticle meets the landing ring on impact")
 	assert(Shot.reticle_scale(1.2, 1.2) > Shot.reticle_scale(0.6, 1.2) and Shot.reticle_scale(9.0, 1.2) <= 2.2, "The reticle closes in")
