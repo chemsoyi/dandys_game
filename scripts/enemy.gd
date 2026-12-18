@@ -56,6 +56,8 @@ var burst_color := Color(0.45, 0.3, 0.5)
 var power := 1.0
 ## A boss is dazed after a slam or a charge: it stands still and takes extra damage.
 var dazed := 0.0
+## Set by the world each tick: 0 when free to attack, else the distance to wait at while circling.
+var hold_r := 0.0
 # bomber
 var fuse := -1.0
 # wisp
@@ -216,6 +218,8 @@ func _physics_process(delta: float) -> void:
 			elif charge_state == "charge":
 				move = charge_dir
 				spd = CHARGE_SPEED
+	if not is_boss and kind != "wisp" and emerge <= 0.0:
+		move = _crowd_steer(move, dir, dist)
 	if dazed > 0.0:
 		dazed -= delta
 		spd = 0.0
@@ -267,6 +271,14 @@ func _physics_process(delta: float) -> void:
 		"beetle":
 			_beetle_charge(delta, p)
 			_summon_logic(delta, "runner", 3, 9.0)
+
+
+## Spread out from neighbours. Blight that is not among the nearest few waits at its hold
+## distance and circles there until its turn, instead of piling on.
+func _crowd_steer(move: Vector3, dir: Vector3, dist: float) -> Vector3:
+	if hold_r > 0.0 and kind != "spitter" and dist < hold_r + 1.5:
+		move = dir.cross(Vector3.UP) * strafe * 0.6 - dir * clampf((hold_r - dist) * 0.6, -0.4, 1.0)
+	return (move + world.separation(self) * 1.6).limit_length(1.0)
 
 
 # ---------------------------------------------------------------- special behaviour

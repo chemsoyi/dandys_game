@@ -83,6 +83,17 @@ var powerups_used := 0
 var gem_chain := 0
 var gem_chain_time := 0.0
 var hitstop_ready_at := 0.0
+## Crowd steering: grid cell size, the room kept between Blight, and how many may press in at once.
+const CROWD_CELL := 2.0
+const CROWD_GAP := 0.35
+const CLOSE_RADIUS := 2.4
+const CLOSE_LIMIT := 8
+const HOLD_START := 2.5
+const HOLD_STEP := 1.15
+## Scenery this close to the camera-to-guardian line fades (a wide band, not a thin ray).
+const VIEW_MARGIN := 1.6
+var crowd_grid := {}
+var close_count := 0
 var pollen: GPUParticles3D
 var _burst_mats := {}
 var _burst_meshes := {}
@@ -313,6 +324,7 @@ func _add_pollen() -> void:
 
 func _physics_process(delta: float) -> void:
 	enemies_cache = get_tree().get_nodes_in_group("enemies")
+	_bucket_enemies()
 	if finished:
 		return
 	time_alive += delta
@@ -353,8 +365,20 @@ func charge_reach(from: Vector3, dir: Vector3, most: float, body_radius: float) 
 
 
 ## Shift the camera toward a boss so it stays in view, without losing the guardian.
-static func boss_framing(toward: Vector3) -> Vector3:
-	return toward.limit_length(16.0) * 0.32
+## A boss on the camera's side (`back` points at the camera) would drop out of the bottom
+## of the screen, so it gets a stronger shift.
+static func boss_framing(toward: Vector3, back := Vector3.ZERO) -> Vector3:
+	var behind := clampf(toward.normalized().dot(back), 0.0, 1.0) if toward.length() > 0.01 else 0.0
+	return toward.limit_length(16.0) * (0.32 + 0.1 * behind)
+
+
+## Near the rim, look back toward the middle so the view shows the arena rather than the water.
+static func _rim_bias(pos: Vector3) -> Vector3:
+	var flat := Vector3(pos.x, 0.0, pos.z)
+	var d := flat.length()
+	if d < 0.01:
+		return Vector3.ZERO
+	return -flat / d * 4.0 * smoothstep(12.0, ARENA_RADIUS - 2.0, d)
 
 
 ## Pull the camera back a little while a boss is a few steps away (none without a boss).
@@ -380,18 +404,21 @@ func _process(delta: float) -> void:
 	var ppos: Vector3 = player.global_position
 	var pvel: Vector3 = player.velocity
 	# Follow height partly, look a little ahead of movement, and pull back when airborne.
-	var target := Vector3(ppos.x, ppos.y * 0.5, ppos.z) + Vector3(pvel.x, 0.0, pvel.z) * 0.12
+	var target := Vector3(ppos.x, ppos.y * 0.5, ppos.z) + Vector3(pvel.x, 0.0, pvel.z) * 0.12 + _rim_bias(ppos)
 	var distance := -1.0
+	var behind := 0.0
+	var back := Vector3.BACK.rotated(Vector3.UP, cam_yaw)
 	if boss_spawned:
 		var active = _alive_boss()
 		if active != null:
 			var toward: Vector3 = active.global_position - ppos
 			toward.y = 0.0
 			distance = toward.length()
-			target += boss_framing(toward)
+			target += boss_framing(toward, back)
+			behind = clampf(toward.normalized().dot(back), 0.0, 1.0) if distance > 0.01 else 0.0
 	camera.fov = lerpf(camera.fov, encounter_fov(distance), 1.0 - exp(-3.0 * delta))
 	cam_focus = cam_focus.lerp(target, minf(1.0, 5.0 * delta))
-	var zoom := 1.0 + clampf((ppos.y - ground_height_at(ppos)) * 0.06, 0.0, 0.45) + boss_pullback(distance)
+	var zoom := 1.0 + clampf((ppos.y - ground_height_at(ppos)) * 0.06, 0.0, 0.45) + boss_pullback(distance) + 0.25 * behind
 	shake_amt = maxf(shake_amt - delta * 1.5, 0.0)
 	var jitter := Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * shake_amt * 0.4
 	camera.global_position = cam_focus + CAM_OFFSET.rotated(Vector3.UP, cam_yaw) * zoom + jitter
@@ -435,7 +462,7 @@ func _fade_occluders(delta: float) -> void:
 		var c := Vector2(op.x, op.z)
 		var t := clampf((c - cam).dot(seg) / seg_len_sq, 0.0, 1.0)
 		var closest := cam + seg * t
-		var blocking := t < 0.97 and c.distance_to(closest) < float(o["r"]) + 0.8
+		var blocking := t < 0.97 and c.distance_to(closest) < float(o["r"]) + VIEW_MARGIN
 		blocking = blocking or (float(o.get("h", 0.0)) > 0.6 and _covers_danger(o))
 		var target := 0.7 if blocking else 0.0
 		var fade: float = o["fade"]
@@ -455,7 +482,7 @@ func _fade_boss(delta: float, cam: Vector2, pl: Vector2) -> void:
 		return
 	var center := Vector2(b.global_position.x, b.global_position.z)
 	# The pale Frost Golem fades less, so it still stands out against ice.
-	var target := (0.35 if b.kind == "golem" else 0.55) if _blocks_view(cam, pl, center, b.radius + 1.0) else 0.0
+	var target := (0.35 if b.kind == "golem" else 0.55) if _blocks_view(cam, pl, center, b.radius + VIEW_MARGIN) else 0.0
 	var fade: float = b.get_meta("fade", 0.0)
 	if absf(fade - target) < 0.01:
 		return
@@ -662,6 +689,61 @@ func nearest_enemy(pos: Vector3, max_dist: float, prefer_boss := false):
 			best_d = d
 			best = e
 	return best
+
+
+## Sorts the Blight into a coarse grid once per tick. Only the nearest few press in on the
+## guardian; the rest wait on a ring around it, so a crowd reads as a crowd, not a heap.
+func _bucket_enemies() -> void:
+	crowd_grid.clear()
+	close_count = 0
+	var pp: Vector3 = player.global_position if player != null else Vector3.ZERO
+	var queue: Array = []
+	for e in enemies_cache:
+		if not is_instance_valid(e) or e.dead or e.is_boss:
+			continue
+		var at: Vector3 = e.global_position
+		var cell := Vector2i(floori(at.x / CROWD_CELL), floori(at.z / CROWD_CELL))
+		if crowd_grid.has(cell):
+			crowd_grid[cell].append(e)
+		else:
+			crowd_grid[cell] = [e]
+		var d := Vector2(at.x - pp.x, at.z - pp.z).length()
+		if d < CLOSE_RADIUS:
+			close_count += 1
+		queue.append([d, e])
+	queue.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for i in queue.size():
+		queue[i][1].hold_r = _hold_radius(i)
+
+
+## Where the `rank`-th nearest Blight waits (0 = free to attack). The radius grows with the
+## square root of the rank, so waiting Blight spreads evenly over a disc instead of a thin band.
+static func _hold_radius(rank: int) -> float:
+	return 0.0 if rank < CLOSE_LIMIT else HOLD_START + sqrt(rank - CLOSE_LIMIT + 1.0) * HOLD_STEP
+
+
+## A push away from neighbours that stand too close, so a crowd spreads out instead of stacking.
+func separation(e) -> Vector3:
+	var at: Vector3 = e.global_position
+	var cell := Vector2i(floori(at.x / CROWD_CELL), floori(at.z / CROWD_CELL))
+	var push := Vector3.ZERO
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			for o in crowd_grid.get(cell + Vector2i(dx, dz), []):
+				if o != e:
+					push += _spread(at - (o.global_position as Vector3), e.radius + o.radius + CROWD_GAP)
+	return push
+
+
+## How hard one neighbour at offset `off` pushes: nothing beyond `min_d`, up to 1 when touching.
+static func _spread(off: Vector3, min_d: float) -> Vector3:
+	off.y = 0.0
+	var d := off.length()
+	if d >= min_d:
+		return Vector3.ZERO
+	if d < 0.001:
+		return Vector3.RIGHT
+	return off / d * (min_d - d) / min_d
 
 
 func enemies_near(pos: Vector3, max_dist: float) -> Array:
