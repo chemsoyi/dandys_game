@@ -1465,13 +1465,19 @@ func dust(pos: Vector3) -> void:
 	ring_effect(pos, 1.0, Color(0.9, 0.85, 0.7), 0.25)
 
 
+## Effect meshes shared by every afterimage and ring; only their fading materials are new.
+static var _afterimage_mesh: SphereMesh
+static var _ring_mesh: TorusMesh
+
+
 ## A fading ghost of the guardian, left behind while dashing.
 func afterimage(pos: Vector3, color: Color) -> void:
 	var mi := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.45
-	sm.height = 0.9
-	mi.mesh = sm
+	if _afterimage_mesh == null:
+		_afterimage_mesh = SphereMesh.new()
+		_afterimage_mesh.radius = 0.45
+		_afterimage_mesh.height = 0.9
+	mi.mesh = _afterimage_mesh
 	var m := CharacterModel.mat(color, 1.0, 0.45)
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mi.material_override = m
@@ -1487,12 +1493,13 @@ func afterimage(pos: Vector3, color: Color) -> void:
 
 func ring_effect(pos: Vector3, radius: float, color: Color, duration: float) -> void:
 	var mi := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.88
-	tm.outer_radius = 1.0
-	tm.rings = 48
-	tm.ring_segments = 6
-	mi.mesh = tm
+	if _ring_mesh == null:
+		_ring_mesh = TorusMesh.new()
+		_ring_mesh.inner_radius = 0.88
+		_ring_mesh.outer_radius = 1.0
+		_ring_mesh.rings = 48
+		_ring_mesh.ring_segments = 6
+	mi.mesh = _ring_mesh
 	var m := CharacterModel.mat(color, 1.5, 0.85)
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

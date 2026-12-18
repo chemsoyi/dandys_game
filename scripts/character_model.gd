@@ -343,7 +343,9 @@ static func overlay_mat(color: Color, alpha: float = 0.9) -> StandardMaterial3D:
 	return m
 
 
-static func build_enemy(kind: String, r: float) -> Node3D:
+## merge bakes the loose parts of a regular enemy together (see _merge_parts); the
+## cover render turns it off so it can smooth each part.
+static func build_enemy(kind: String, r: float, merge: bool = true) -> Node3D:
 	var parts := _new_root()
 	var root: Node3D = parts[0]
 	var b: Node3D = parts[1]
@@ -395,7 +397,140 @@ static func build_enemy(kind: String, r: float) -> Node3D:
 			_magma_beetle(b, r)
 			torus(root, r * 1.8, Color(1.0, 0.55, 0.1), Vector3(0, 0.06, 0), 2.0, 0.8).name = "Aura"
 			_boss_tag(root, r, "beetle", Color(1.0, 0.65, 0.3))
+	# Bosses stay as separate parts: there is only one at a time, and it fades when it
+	# blocks the view, which one self-overlapping merged mesh cannot draw in order.
+	if merge and root.get_node_or_null("Tag") == null:
+		_merge_parts(b, "%s|%.3f" % [kind, r])
 	return root
+
+
+## Merged enemy bodies, keyed by kind and size: Array of [mesh, casts_shadow].
+static var _merged_cache := {}
+static var _vertex_color_mat: StandardMaterial3D
+
+
+## Bakes a body's loose parts into at most two meshes (shadow casters and the rest).
+## Each part used to cost its own draw call, its outline and its shadow, so a crowd of
+## 80 enemies sent thousands of draw calls and stalled weaker GPUs and browsers.
+## Named parts stay separate because scripts animate them, and see-through parts stay
+## separate so Godot can still sort them back to front.
+static func _merge_parts(body: Node3D, key: String) -> void:
+	var parts: Array[MeshInstance3D] = []
+	var xforms: Array[Transform3D] = []
+	_collect_parts(body, Transform3D.IDENTITY, parts, xforms)
+	if parts.size() < 2:
+		return
+	if not _merged_cache.has(key):
+		_merged_cache[key] = _bake(parts, xforms)
+	for mi in parts:
+		mi.get_parent().remove_child(mi)
+		mi.free()
+	_drop_empty_groups(body)
+	for entry: Array in _merged_cache[key]:
+		var merged := MeshInstance3D.new()
+		merged.name = "MergedParts" if entry[1] else "MergedDetails"
+		merged.mesh = entry[0]
+		if not entry[1]:
+			merged.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		body.add_child(merged)
+
+
+## Unnamed leaf meshes under the body, through unnamed plain groups, with their transform
+## relative to the body.
+static func _collect_parts(node: Node3D, xform: Transform3D, parts: Array[MeshInstance3D], xforms: Array[Transform3D]) -> void:
+	for c in node.get_children():
+		if not String(c.name).begins_with("@"):
+			continue
+		if c is MeshInstance3D and c.get_child_count() == 0 and (c as MeshInstance3D).mesh != null \
+				and (c as MeshInstance3D).mesh.get_surface_count() == 1 and _opaque((c as MeshInstance3D).material_override):
+			parts.append(c)
+			xforms.append(xform * (c as Node3D).transform)
+		elif c.get_class() == "Node3D":
+			_collect_parts(c, xform * (c as Node3D).transform, parts, xforms)
+
+
+static func _opaque(m: Material) -> bool:
+	return m is StandardMaterial3D and (m as StandardMaterial3D).transparency == BaseMaterial3D.TRANSPARENCY_DISABLED
+
+
+static func _drop_empty_groups(node: Node) -> void:
+	for c in node.get_children():
+		if c.get_class() == "Node3D" and String(c.name).begins_with("@"):
+			_drop_empty_groups(c)
+			if c.get_child_count() == 0:
+				node.remove_child(c)
+				c.free()
+
+
+## Plain parts share one vertex-coloured surface; glowing parts get one surface per
+## material, since their emission lives in the material.
+static func _bake(parts: Array[MeshInstance3D], xforms: Array[Transform3D]) -> Array:
+	var groups := {}  # [casts_shadow, material or null] -> Array of part indexes
+	for i in parts.size():
+		var m := parts[i].material_override as StandardMaterial3D
+		var plain := not m.emission_enabled
+		var gkey := [parts[i].cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, null if plain else m]
+		if not groups.has(gkey):
+			groups[gkey] = []
+		(groups[gkey] as Array).append(i)
+	var result := []
+	for shadow: bool in [true, false]:
+		var mesh := ArrayMesh.new()
+		for gkey: Array in groups:
+			if gkey[0] != shadow:
+				continue
+			var arrays := _join(parts, xforms, groups[gkey], gkey[1] == null)
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			var surface_mat: Material = _vertex_colors() if gkey[1] == null else gkey[1]
+			mesh.surface_set_material(mesh.get_surface_count() - 1, surface_mat)
+		if mesh.get_surface_count() > 0:
+			result.append([mesh, shadow])
+	return result
+
+
+static func _join(parts: Array[MeshInstance3D], xforms: Array[Transform3D], picks: Array, colored: bool) -> Array:
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	for i: int in picks:
+		var src := parts[i].mesh.surface_get_arrays(0)
+		var x := xforms[i]
+		var nbasis := x.basis.inverse().transposed()
+		var base := verts.size()
+		var pv: PackedVector3Array = src[Mesh.ARRAY_VERTEX]
+		var pn: PackedVector3Array = src[Mesh.ARRAY_NORMAL]
+		var color := (parts[i].material_override as StandardMaterial3D).albedo_color
+		for v in pv.size():
+			verts.append(x * pv[v])
+			normals.append((nbasis * pn[v]).normalized())
+			if colored:
+				colors.append(color)
+		var idx: PackedInt32Array = src[Mesh.ARRAY_INDEX]
+		if idx.is_empty():
+			idx = PackedInt32Array(range(pv.size()))
+		# A mirrored part turns its triangles inside out; flip them back.
+		var mirrored := x.basis.determinant() < 0.0
+		for t in range(0, idx.size(), 3):
+			indices.append(base + idx[t])
+			indices.append(base + (idx[t + 2] if mirrored else idx[t + 1]))
+			indices.append(base + (idx[t + 1] if mirrored else idx[t + 2]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = indices
+	if colored:
+		arrays[Mesh.ARRAY_COLOR] = colors
+	return arrays
+
+
+static func _vertex_colors() -> StandardMaterial3D:
+	if _vertex_color_mat == null:
+		_vertex_color_mat = mat(Color.WHITE)
+		_vertex_color_mat.vertex_color_use_as_albedo = true
+		_vertex_color_mat.vertex_color_is_srgb = true
+	return _vertex_color_mat
 
 
 ## Sand Burrower: a squat, sandy mole-beetle with digging claws and a spiked back.

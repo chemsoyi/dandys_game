@@ -55,13 +55,13 @@ func _render() -> void:
 		body.position.y = g.x
 		body.rotation.z = g.y
 
-	var king := CharacterModel.build_enemy("boss", 1.85)
+	var king := CharacterModel.build_enemy("boss", 1.85, false)
 	king.position = Vector3(0.0, 0.35, -2.6)
 	king.rotation.x = -0.24
 	world.add_child(king)
 	_hide_extras(king)
 	for f: Array in FOES:
-		var e := CharacterModel.build_enemy(f[0], f[2])
+		var e := CharacterModel.build_enemy(f[0], f[2], false)
 		e.position = f[1]
 		world.add_child(e)
 

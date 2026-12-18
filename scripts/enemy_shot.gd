@@ -127,14 +127,21 @@ func _physics_process(delta: float) -> void:
 		_explode()
 
 
+## One small sphere shared by every trail puff; each puff sizes it with its scale.
+static var _puff_mesh: SphereMesh
+
+
 func _trail_puff() -> void:
 	var puff := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.12 * blast_radius / 1.4
-	sm.height = sm.radius * 2.0
-	sm.radial_segments = 6
-	sm.rings = 3
-	puff.mesh = sm
+	if _puff_mesh == null:
+		_puff_mesh = SphereMesh.new()
+		_puff_mesh.radius = 1.0
+		_puff_mesh.height = 2.0
+		_puff_mesh.radial_segments = 6
+		_puff_mesh.rings = 3
+	puff.mesh = _puff_mesh
+	var size := 0.12 * blast_radius / 1.4
+	puff.scale = Vector3.ONE * size
 	var m := CharacterModel.mat(color, 1.2, 0.7)
 	puff.material_override = m
 	puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -142,7 +149,7 @@ func _trail_puff() -> void:
 	puff.global_position = global_position
 	var tw := puff.create_tween().set_parallel(true)
 	tw.tween_property(m, "albedo_color:a", 0.0, 0.3)
-	tw.tween_property(puff, "scale", Vector3.ONE * 0.3, 0.3)
+	tw.tween_property(puff, "scale", Vector3.ONE * size * 0.3, 0.3)
 	tw.chain().tween_callback(puff.queue_free)
 
 

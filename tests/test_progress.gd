@@ -309,6 +309,8 @@ func _initialize() -> void:
 	var frost: StandardMaterial3D = Enemy.outline_for("frost")
 	assert(night.albedo_color.v > 0.8 and frost.albedo_color.v < 0.2, "Light outlines on dark maps, dark ink on pale ones")
 	assert(night.cull_mode == BaseMaterial3D.CULL_FRONT and night.grow and Enemy.outline_for("night") == night, "Outline shells are shared")
+	assert(is_equal_approx(Arena.EnemyScript.outline_for("night", 0.5).grow_amount, night.grow_amount * 0.5),
+		"A baked body sized in world units gets the same outline width as its unit-sized parts did")
 	var lines: Array[String] = Weapon.compare_stats({"damage": 15.0, "cooldown": 2.0, "count": 3}, {"damage": 20.0, "cooldown": 1.8, "count": 3})
 	assert(lines == ["Damage 15 → 20", "Every 2 s → 1.8 s"], "Upgrade cards show the numbers that change")
 	var area := Rect2(0, 0, 200, 100)
@@ -401,5 +403,75 @@ func _initialize() -> void:
 		"Review recordings use a scratch save with every guardian")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Progress.path))
 	Progress.path = Progress.DEFAULT_PATH
+	_test_merged_enemy_parts()
 	print("UNIT_TESTS_PASSED")
 	quit()
+
+
+## Enemy bodies are baked into a few meshes so big crowds stay cheap to draw.
+func _test_merged_enemy_parts() -> void:
+	var bosses := ["boss", "golem", "scorpion", "moth", "eye", "beetle"]
+	for kind: String in ["slime", "runner", "spitter", "brute", "wisp", "shielder", "bomber", "splitter",
+			"burrower", "pylon"] + bosses:
+		var m: Node3D = CharacterModel.build_enemy(kind, 0.6)
+		var body := m.get_node("Body")
+		var see_through := 0
+		var opaque_loose := 0
+		for c in body.get_children():
+			if c is MeshInstance3D and String(c.name).begins_with("@"):
+				if CharacterModel._opaque((c as MeshInstance3D).material_override):
+					opaque_loose += 1
+				else:
+					see_through += 1
+		if kind in bosses:
+			# A boss fades when it blocks the view, so its parts must stay separately sortable.
+			assert(body.get_node_or_null("MergedParts") == null, "The %s boss keeps separate parts" % kind)
+		else:
+			assert(opaque_loose == 0 and body.get_node_or_null("MergedParts") != null, "Every solid %s part is merged" % kind)
+			var again: Node3D = CharacterModel.build_enemy(kind, 0.6)
+			assert((again.get_node("Body/MergedParts") as MeshInstance3D).mesh == (body.get_node("MergedParts") as MeshInstance3D).mesh,
+				"Enemies of one kind share their merged mesh")
+			again.free()
+		if kind == "wisp":
+			assert(see_through > 0, "See-through wisp parts stay separate so they still sort back to front")
+		m.free()
+	var plain: Node3D = CharacterModel.build_enemy("slime", 0.6, false)
+	assert(plain.get_node_or_null("Body/MergedParts") == null, "The cover render can still build enemies from parts")
+	plain.free()
+	var bomber: Node3D = CharacterModel.build_enemy("bomber", 0.6)
+	assert(bomber.get_node_or_null("Body/Spark") != null, "Named parts stay separate")
+	bomber.free()
+	# Placement, colour, glow and shadows survive the merge.
+	var b := Node3D.new()
+	CharacterModel.sphere(b, 0.5, Color.RED, Vector3(2, 0, 0))
+	CharacterModel.sphere(b, 0.5, Color.BLUE, Vector3(-2, 0, 0), Vector3(-1, 1, 1))
+	CharacterModel.sphere(b, 0.1, Color.YELLOW, Vector3(0, 1, 0), Vector3.ONE, 3.0)
+	CharacterModel._merge_parts(b, "unit-test")
+	var big := b.get_node("MergedParts") as MeshInstance3D
+	var small := b.get_node("MergedDetails") as MeshInstance3D
+	assert(b.get_child_count() == 2, "Three parts become a shadow mesh and a detail mesh")
+	assert(big.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and small.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	var box := big.mesh.get_aabb()
+	assert(box.position.distance_to(Vector3(-2.5, -0.5, -0.5)) < 0.05 and box.end.distance_to(Vector3(2.5, 0.5, 0.5)) < 0.05,
+		"Merged parts keep their positions")
+	var colors: PackedColorArray = big.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	assert(colors.has(Color.RED) and colors.has(Color.BLUE), "Plain parts keep their colours as vertex colours")
+	var glow := small.mesh.surface_get_material(0) as StandardMaterial3D
+	assert(glow.emission_enabled and glow.emission == Color.YELLOW, "Glowing parts keep their glowing material")
+	# The mirrored sphere still faces outward: its first triangle's normal points away from its centre.
+	var arrays := big.mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var outward := 0
+	var inward := 0
+	for t in range(0, idx.size(), 3):
+		var a := verts[idx[t]]
+		var n := (verts[idx[t + 2]] - a).cross(verts[idx[t + 1]] - a)
+		var centre := Vector3(2, 0, 0) if a.x > 0.0 else Vector3(-2, 0, 0)
+		if n.length() > 0.0001:
+			if n.dot(a - centre) > 0.0:
+				outward += 1
+			else:
+				inward += 1
+	assert(inward == 0 and outward > 0, "Merged triangles, mirrored ones too, keep facing outward")
+	b.free()
