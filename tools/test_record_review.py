@@ -18,7 +18,7 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(record[record.index("--write-movie") + 1], str(out / "map4.avi"))
         self.assertEqual(record[record.index("--fixed-fps") + 1], str(rec.FPS))
         game = record[record.index("--") + 1:]
-        for option in ("--autotest=9", "--level=3", "--ui", "--boss", "--review", "--fullsave", "--seconds=50",
+        for option in ("--autotest=9", "--level=3", "--ui", "--boss", "--review", "--fullsave", "--seconds=42",
                        f"--shots={out / 'map4'}"):
             self.assertIn(option, game)
         self.assertEqual(compress[-1], str(out / "map4-review.mp4"))

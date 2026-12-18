@@ -21,10 +21,10 @@ SCENARIOS = {
     # A new player's first visit: starter choice, locked guardians, and a weapon about to evolve.
     "garden": (0, 0, 75, [], [*PLAY, "--lockview", "--evolve"]),
     "phone": (1, 0, 0, [], ["--touch", "--phone", "--fullsave"]),
-    "map2": (3, 1, 50, [], [*PLAY, "--fullsave"]),
-    "map3": (5, 2, 50, [], [*PLAY, "--fullsave"]),
-    "map4": (9, 3, 50, [], [*PLAY, "--fullsave"]),
-    "map5": (12, 4, 50, [], [*PLAY, "--fullsave"]),
+    "map2": (3, 1, 42, [], [*PLAY, "--fullsave"]),
+    "map3": (5, 2, 42, [], [*PLAY, "--fullsave"]),
+    "map4": (9, 3, 42, [], [*PLAY, "--fullsave"]),
+    "map5": (12, 4, 42, [], [*PLAY, "--fullsave"]),
     # All three bosses in turn, weakened so the run ends in a victory.
     "map6": (10, 5, 75, [], [*PLAY, "--fullsave", "--weakboss"]),
 }

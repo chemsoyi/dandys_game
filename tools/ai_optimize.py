@@ -29,6 +29,10 @@ CLIPS = ("garden", "phone", "map2", "map3", "map4", "map5", "map6")
 SHOTS = ("garden/2_select", "garden/2b_maps", "garden/3_gameplay",
          "garden/4_levelup", "phone/13_touch_pause", "phone/15_touch_play",
          "garden/7_jump_guide", "map4/3_gameplay")
+# OpenAI refuses a request over 1500 images. 366 s of clips and 8 screenshots made 1507,
+# so plan for a little over four frames a second and keep a margin.
+FRAMES_PER_SECOND = 4.2
+MAX_IMAGES = 1450
 # A new review needs a change in at least one of these since the last one.
 GAME_PATHS = ("audio", "scenes", "scripts", "project.godot", "export_presets.cfg")
 TEXT_FIELDS = ("evidence", "strengths", "plan", "verification", "confidence")
@@ -151,8 +155,24 @@ def decide(cfg, state, scores, confirmation):
     return "edit"
 
 
+def clip_seconds(file):
+    """Length of a clip in seconds, read with ffprobe."""
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(file)],
+                         capture_output=True, text=True, check=True).stdout
+    return float(out.strip())
+
+
+def images(source):
+    """How many images the evidence becomes: the video tool samples clips at about four frames a second."""
+    frames = sum(math.ceil(clip_seconds(source / f"{c}-review.mp4") * FRAMES_PER_SECOND) for c in CLIPS)
+    return frames + sum((source / f"{s}.png").exists() for s in SHOTS)
+
+
 def collect(source, dest):
     """Copy the evidence into the run folder and return it as (name, bytes)."""
+    count = images(source)
+    if count > MAX_IMAGES:
+        raise ValueError(f"The evidence becomes about {count} images; the limit is {MAX_IMAGES}. Shorten the clips")
     files = []
     for name in [f"{c}-review.mp4" for c in CLIPS] + [f"{s}.png" for s in SHOTS]:
         file = source / name

@@ -33,6 +33,25 @@ class ReviewTests(unittest.TestCase):
         self.path = self.root / "settings.toml"
         for name in ai.CLIPS:
             (self.root / (name + "-review.mp4")).write_bytes(b"test")
+        # The fake clips are not real videos; call them 10 s long unless a test says otherwise.
+        seconds = patch.object(ai, "clip_seconds", return_value=10.0)
+        seconds.start()
+        self.addCleanup(seconds.stop)
+
+    def test_too_many_images_stops_before_any_upload(self):
+        dest = self.root / "copy"
+        with patch.object(ai, "clip_seconds", return_value=60.0):
+            self.assertGreater(ai.images(self.root), ai.MAX_IMAGES)
+            with self.assertRaisesRegex(ValueError, "Shorten the clips"):
+                ai.collect(self.root, dest)
+        self.assertFalse(dest.exists())
+        self.assertEqual(ai.images(self.root), len(ai.CLIPS) * 42)
+
+    def test_the_rejected_evidence_counts_over_the_limit(self):
+        # 366 s of clips and 8 screenshots were refused as 1507 images.
+        with patch.object(ai, "clip_seconds", return_value=366 / len(ai.CLIPS)):
+            self.assertGreater(ai.images(self.root), 1500 - 8 - 20)
+            self.assertGreater(ai.images(self.root), ai.MAX_IMAGES)
 
     def init_repo(self, repo):
         # Git hooks set GIT_* variables that would point these commands at the real repository.
