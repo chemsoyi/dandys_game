@@ -14,7 +14,7 @@ const POOL_SIZE := 16
 const DUCKED := ["jump", "stomp", "hit", "pop", "gem", "zap", "whoosh", "dash", "boing", "splat", "spit"]
 const DUCK_DB := -9.0
 const MUSIC_BUS := "Music"
-const MIN_GAP := {"hit": 0.05, "pop": 0.04, "gem": 0.03, "zap": 0.06, "spawn": 0.15, "whoosh": 0.08}
+const MIN_GAP := {"hit": 0.09, "pop": 0.07, "gem": 0.05, "zap": 0.1, "spawn": 0.15, "whoosh": 0.1, "splat": 0.08}
 
 static var inst: Sfx
 

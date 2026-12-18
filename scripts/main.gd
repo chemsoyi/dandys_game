@@ -1011,6 +1011,9 @@ func _build_hud() -> void:
 	hud.add_child(xp_bar)
 	xp_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	xp_bar.offset_bottom = 14
+	var xp_tag := _label("XP", 12, Color(0.85, 0.97, 1.0))
+	xp_tag.position = Vector2(8, -3)
+	xp_bar.add_child(xp_tag)
 
 	var tl := VBoxContainer.new()
 	tl.position = Vector2(20, 24)
@@ -1168,7 +1171,7 @@ func _update_hud() -> void:
 	var nb: Dictionary = world.next_boss_info()
 	if not nb.is_empty() and world._alive_boss() == null:
 		var left := maxf(float(nb["time"]) - t, 0.0)
-		line += "   |   %s  %02d:%02d" % [nb["name"], int(left) / 60, int(left) % 60]
+		line += "     %s ARRIVES IN %d:%02d" % [nb["name"], int(left) / 60, int(left) % 60]
 	time_label.text = line
 	info_label.text = "Lv %d   ·   %d cleared" % [world.level, world.kills]
 	fly_row.visible = p.can_fly

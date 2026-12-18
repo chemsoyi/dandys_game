@@ -610,9 +610,10 @@ func _spawn_boss(entry: Dictionary) -> void:
 	if float(entry["power"]) >= GameData.RETURNING_POWER and GameData.RETURNING_MOVES.has(kind):
 		hint = GameData.RETURNING_MOVES[kind]
 	message.emit("The %s has awoken!\n%s" % [GameData.BOSS_NAMES[kind], hint])
-	Sfx.play("roar", 0.0, 0.0)
+	# A shorter, softer roar: the banner and the music change already announce the boss.
+	Sfx.play("roar", -7.0, 0.0, 1.3)
 	Sfx.music("boss")
-	Sfx.duck(3.0)
+	Sfx.duck(1.5)
 	shake(0.6)
 
 
@@ -681,6 +682,8 @@ func on_enemy_killed(e) -> void:
 	burst(pos + Vector3(0, e.center_y, 0), e.burst_color, 14 if e.kind != "brute" else 24, 5.0)
 	if e.is_boss:
 		bosses_defeated += 1
+		# Clear the boss bar on the killing blow itself, before the banner and any results screen.
+		hud_changed.emit()
 		ring_effect(pos, 12.0, Color(1.0, 0.85, 0.3), 1.0)
 		burst(pos + Vector3(0, 2, 0), Color(1.0, 0.85, 0.3), 40, 9.0)
 		shake(0.8)

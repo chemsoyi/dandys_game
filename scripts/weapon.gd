@@ -53,7 +53,8 @@ func evolve_desc() -> String:
 	level += 1
 	var next := stats()
 	level -= 1
-	return "Ultimate form:\n" + "\n".join(compare_stats(now, next))
+	# Two lines: the card title already takes two (EVOLVE! and the new name).
+	return "\n".join(compare_stats(now, next, 2))
 
 
 const STAT_NAMES := {"damage": "Damage", "cooldown": "Every", "count": "Count", "radius": "Size",

@@ -5,6 +5,7 @@ extends CharacterBody3D
 
 const DAZE_TIME := 1.8
 const DAZE_BONUS := 1.5
+const LIGHT_OUTLINE := ["night", "volcano", "core"]
 const ShotScript := preload("res://scripts/enemy_shot.gd")
 const ZoneScript := preload("res://scripts/zone.gd")
 const BOSSES := ["boss", "golem", "beetle"]
@@ -125,10 +126,34 @@ func setup(k: String, w, difficulty: float, boss_power: float = 1.0) -> void:
 	model = CharacterModel.build_enemy(k, radius)
 	body = model.get_node("Body")
 	aura = model.get_node_or_null("Aura")
+	_outline(model, outline_for(String(w.map_data.get("theme", ""))))
 	add_child(model)
 	emerge_total = 1.6 if is_boss else 0.7
 	emerge = emerge_total
 	model.scale = Vector3.ONE * 0.05
+
+
+## An outline shell that lifts the Blight off the ground: light on dark maps, dark ink on pale ones.
+static func outline_for(theme: String) -> StandardMaterial3D:
+	var key := "outline_" + theme
+	if not CharacterModel._mat_cache.has(key):
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.cull_mode = BaseMaterial3D.CULL_FRONT
+		m.grow = true
+		m.grow_amount = 0.045
+		m.albedo_color = Color(0.93, 0.85, 1.0) if theme in LIGHT_OUTLINE else Color(0.1, 0.06, 0.14)
+		CharacterModel._mat_cache[key] = m
+	return CharacterModel._mat_cache[key]
+
+
+func _outline(node: Node, m: Material) -> void:
+	for c in node.get_children():
+		if c.name == "Aura":
+			continue
+		if c is MeshInstance3D:
+			(c as MeshInstance3D).material_overlay = m
+		_outline(c, m)
 
 
 func _stats(h: float, s: float, d: float, r: float, xp: int, col: Color) -> void:

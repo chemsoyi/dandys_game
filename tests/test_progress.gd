@@ -47,9 +47,14 @@ func _initialize() -> void:
 	mud.kind = "mud"
 	mud.level = GameData.MAX_WEAPON_LEVEL - 1
 	var evolve: String = mud.evolve_desc()
-	assert(evolve.begins_with("Ultimate form") and evolve.contains("Damage") and evolve.contains("→"), "The evolution card lists what changes")
+	assert(evolve.begins_with("Damage") and evolve.contains("→") and evolve.count("\n") == 1, "The evolution card lists two changes, so it fits its card")
 	assert(mud.level == GameData.MAX_WEAPON_LEVEL - 1, "Describing the evolution leaves the weapon as it was")
 	mud.free()
+	var Enemy := load("res://scripts/enemy.gd")
+	var night: StandardMaterial3D = Enemy.outline_for("night")
+	var frost: StandardMaterial3D = Enemy.outline_for("frost")
+	assert(night.albedo_color.v > 0.8 and frost.albedo_color.v < 0.2, "Light outlines on dark maps, dark ink on pale ones")
+	assert(night.cull_mode == BaseMaterial3D.CULL_FRONT and night.grow and Enemy.outline_for("night") == night, "Outline shells are shared")
 	var lines: Array[String] = Weapon.compare_stats({"damage": 15.0, "cooldown": 2.0, "count": 3}, {"damage": 20.0, "cooldown": 1.8, "count": 3})
 	assert(lines == ["Damage 15 → 20", "Every 2 s → 1.8 s"], "Upgrade cards show the numbers that change")
 	var area := Rect2(0, 0, 200, 100)
