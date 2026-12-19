@@ -229,6 +229,7 @@ static func add_island(parent: Node3D, radius: float, rng: RandomNumberGenerator
 			CharacterModel.sphere(deco, rng.randf_range(0.5, 0.9), stone_base, pos + Vector3(0, 0.2, 0), Vector3(1.3, 0.7, 1.0))
 			continue
 		_tree(deco, String(th["trees"]), pos, rng)
+	CharacterModel.merge_scenery(deco)
 	return top_mi.material_override as StandardMaterial3D
 
 

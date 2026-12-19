@@ -150,7 +150,8 @@ func setup(k: String, w, difficulty: float, boss_power: float = 1.0) -> void:
 	model = CharacterModel.build_enemy(k, radius)
 	body = model.get_node("Body")
 	aura = model.get_node_or_null("Aura")
-	_outline(model, outline_for(String(w.map_data.get("theme", ""))))
+	var theme := String(w.map_data.get("theme", ""))
+	_outline(model, outline_for(theme), outline_for(theme, radius))
 	add_child(model)
 	emerge_total = 1.6 if is_boss else 0.7
 	emerge = emerge_total
@@ -160,26 +161,30 @@ func setup(k: String, w, difficulty: float, boss_power: float = 1.0) -> void:
 
 
 ## An outline shell that lifts the Blight off the ground: light on dark maps, dark ink on pale ones.
-static func outline_for(theme: String) -> StandardMaterial3D:
-	var key := "outline_" + theme
+## The shell grows in the mesh's own units. Separate parts are unit shapes scaled up by the
+## enemy's size, so a baked body (sized in world units) passes that size as `scale` to
+## keep the same width.
+static func outline_for(theme: String, scale: float = 1.0) -> StandardMaterial3D:
+	var key := "outline_%s_%.2f" % [theme, scale]
 	if not CharacterModel._mat_cache.has(key):
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.cull_mode = BaseMaterial3D.CULL_FRONT
 		m.grow = true
-		m.grow_amount = 0.045
+		m.grow_amount = 0.045 * scale
 		m.albedo_color = Color(0.93, 0.85, 1.0) if theme in LIGHT_OUTLINE else Color(0.1, 0.06, 0.14)
 		CharacterModel._mat_cache[key] = m
 	return CharacterModel._mat_cache[key]
 
 
-func _outline(node: Node, m: Material) -> void:
+## Baked details (eyes, spikes) get no shell: as small separate parts their shell was too thin to see.
+func _outline(node: Node, m: Material, baked: Material) -> void:
 	for c in node.get_children():
-		if c.name == "Aura":
+		if c.name == "Aura" or c.name == "MergedDetails":
 			continue
 		if c is MeshInstance3D:
-			(c as MeshInstance3D).material_overlay = m
-		_outline(c, m)
+			(c as MeshInstance3D).material_overlay = baked if c.name == "MergedParts" else m
+		_outline(c, m, baked)
 
 
 func _stats(h: float, s: float, d: float, r: float, xp: int, col: Color) -> void:

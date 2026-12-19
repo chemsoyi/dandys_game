@@ -52,6 +52,7 @@ static func add(parent: Node3D, theme_id: String, radius: float) -> Node3D:
 				_blob(root, _spot(rng, radius), Color(0.48, 0.36, 0.24), rng, 0.9, 0.04)
 	for mi: GeometryInstance3D in root.find_children("*", "GeometryInstance3D", true, false):
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	CharacterModel.merge_scenery(root)
 	return root
 
 
